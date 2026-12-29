@@ -26,12 +26,21 @@ export function defineOfflineRecipe({ id, view, operation = 'inspect', mode = 's
   });
 }
 
-export function executeOfflineRecipe(recipe, { args, observations }) {
+export class AnalysisOutputLimit extends RangeError {}
+
+// Each observation pairs the logical source with a parser-issued receipt handle.
+export function executeOfflineRecipe(recipe, { observations, selector, maxOutputBytes, maxTruncatedOutputBytes }) {
+  const { source } = observations[0];
   const options = {
-    project: args.source.project, session: args.source.session, build: args.source.build,
-    asset: args.source.asset, requestId: args.source.requestId,
+    project: source.project, session: source.session, build: source.build,
+    asset: source.asset, requestId: source.requestId,
     ...Object.fromEntries(Object.entries(recipe.selector.properties).filter(([, schema]) => schema.default !== undefined).map(([key, schema]) => [key, schema.default])),
-    ...args.selector, maxOutputBytes: args.maxOutputBytes,
+    ...selector, maxOutputBytes, maxTruncatedOutputBytes,
   };
-  return recipe.execute(recipe.mapInput({ args, observations, options }));
+  try {
+    return recipe.execute(recipe.mapInput({ observations, options }));
+  } catch (error) {
+    if (error instanceof AnalysisOutputLimit) return { state: 'omitted', reason: 'output_budget' };
+    throw error;
+  }
 }

@@ -13,6 +13,6 @@ export function indexWidgetEvents({ project, session, build, receipt, maxInputBy
 export const recipe = defineOfflineRecipe({
   id: 'analysis.widget.events', view: 'full', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxWidgets","maxNodes","maxEdges"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt }),
   execute: indexWidgetEvents,
 });

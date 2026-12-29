@@ -1,5 +1,5 @@
 import { snapshot } from '../snapshot.mjs';
-import { componentScalar } from '../blueprint/blueprint-batch.mjs';
+import { componentScalar } from '../contract/batch-primitives.mjs';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(value);
 const text = (value, max, allowEmpty = false) => typeof value === 'string' && (allowEmpty || value.length > 0) && value.length <= max && value.trim() === value && !/[\x00-\x1f\x7f-\x9f]/.test(value);

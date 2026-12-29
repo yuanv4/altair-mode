@@ -1,6 +1,6 @@
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_READ_BUILDS } from '../../../contract/wire.mjs';
 
 const packagePath = /^\/[A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)+$/;
@@ -22,8 +22,8 @@ export function joinWorldDirectDependencies({ project, session, build, worldRece
   if (inputs.length > maxReceipts) throw new RangeError('receipt budget exceeded');
   let bytes = 0;
   for (const input of inputs) {
-    if (typeof input !== 'string') invalid('receipts must be JSON strings');
-    bytes += Buffer.byteLength(input, 'utf8');
+    if (!isReceiptInput(input)) invalid('receipts must be JSON strings');
+    bytes += receiptBytes(input);
     if (bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   }
   const paths = new Map();
@@ -108,6 +108,6 @@ export const recipe = defineOfflineRecipe({
   id: 'analysis.world.dependencies', view: 'world', operation: 'inspect', mode: 'collection',
   budgetKeys: ["maxInputBytes","maxReceipts","maxComponents","maxEdges"],
   relatedViews: ["registry"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, worldReceipt: observations[0].text, registryReceipts: observations.slice(1).map(item => item.text) }),
+  mapInput: ({ options, observations }) => ({ ...options, worldReceipt: observations[0].receipt, registryReceipts: observations.slice(1).map(item => item.receipt) }),
   execute: joinWorldDirectDependencies,
 });

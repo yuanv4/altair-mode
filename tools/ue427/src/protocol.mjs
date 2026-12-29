@@ -169,6 +169,44 @@ function assertSchemaIdentity(data) {
   }
 }
 
+const isFlag = value => typeof value === 'boolean';
+const isByte = value => Number.isInteger(value) && value >= 0 && value <= 255;
+const isDistance = value => Number.isFinite(value) && Math.abs(value) <= 3.4028234663852886e38;
+function primitiveFields(fields) {
+  const entries = Object.entries(fields);
+  return value => isObject(value) && Object.keys(value).length === entries.length &&
+    entries.every(([key, valid]) => Object.hasOwn(value, key) && valid(value[key]));
+}
+
+const worldPrimitives = [
+  [WORLD_PRIMITIVE_SHADOW_CAPABILITY, 'primitive_shadow', primitiveFields({
+    cast_shadow: isFlag, cast_dynamic_shadow: isFlag, cast_static_shadow: isFlag,
+  })],
+  [WORLD_PRIMITIVE_RENDER_PASS_CAPABILITY, 'primitive_render_pass', primitiveFields({
+    render_in_main_pass: isFlag, render_in_depth_pass: isFlag, render_custom_depth: isFlag,
+  })],
+  [WORLD_PRIMITIVE_CUSTOM_DEPTH_CAPABILITY, 'primitive_custom_depth', primitiveFields({
+    stencil_value: n => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647, stencil_write_mask: isByte,
+  })],
+  [WORLD_PRIMITIVE_OWNER_VISIBILITY_CAPABILITY, 'primitive_owner_visibility', primitiveFields({
+    owner_no_see: isFlag, only_owner_see: isFlag,
+  })],
+  [WORLD_PRIMITIVE_DRAW_DISTANCE_CAPABILITY, 'primitive_draw_distance', primitiveFields({
+    min_draw_distance: isDistance, desired_max_draw_distance: isDistance, cached_max_draw_distance: isDistance,
+    never_distance_cull: isFlag, allow_cull_distance_volume: isFlag,
+  })],
+  [WORLD_PRIMITIVE_DECALS_CAPABILITY, 'primitive_receives_decals', isFlag],
+  [WORLD_PRIMITIVE_COLLISION_CAPABILITY, 'primitive_collision_enabled',
+    value => ['no_collision', 'query_only', 'physics_only', 'query_and_physics'].includes(value)],
+  [WORLD_PRIMITIVE_OBJECT_TYPE_CAPABILITY, 'primitive_collision_object_type', isByte],
+  [WORLD_PRIMITIVE_RESPONSES_CAPABILITY, 'primitive_collision_responses',
+    value => Array.isArray(value) && value.length === 32 && Array.from(value).every(isByte)],
+  [WORLD_PRIMITIVE_NOTIFY_COLLISION_CAPABILITY, 'primitive_notify_rigid_body_collision', isFlag],
+  [WORLD_PRIMITIVE_BODY_PHYSICS_CAPABILITY, 'primitive_body_physics', primitiveFields({
+    simulate_physics: isFlag, enable_gravity: isFlag, use_ccd: isFlag,
+  })],
+];
+
 function assertWorldComponents(value) {
   if (value.capabilities.includes('editor_world_static_materials_v1')) throw new Error(STRUCTURE_ERROR.world);
   const actors = value.world.levels.flatMap((level) => level.actors);
@@ -177,21 +215,13 @@ function assertWorldComponents(value) {
   const sceneFlags = value.capabilities.includes(WORLD_SCENE_FLAGS_CAPABILITY);
   const sceneVisibility = value.capabilities.includes(WORLD_SCENE_VISIBILITY_CAPABILITY);
   const relativeTransform = value.capabilities.includes(WORLD_RELATIVE_TRANSFORM_CAPABILITY);
-  const primitiveShadow = value.capabilities.includes(WORLD_PRIMITIVE_SHADOW_CAPABILITY);
-  const primitiveRenderPass = value.capabilities.includes(WORLD_PRIMITIVE_RENDER_PASS_CAPABILITY);
-  const primitiveCustomDepth = value.capabilities.includes(WORLD_PRIMITIVE_CUSTOM_DEPTH_CAPABILITY);
-  const primitiveOwnerVisibility = value.capabilities.includes(WORLD_PRIMITIVE_OWNER_VISIBILITY_CAPABILITY);
-  const primitiveDrawDistance = value.capabilities.includes(WORLD_PRIMITIVE_DRAW_DISTANCE_CAPABILITY);
-  const primitiveDecals = value.capabilities.includes(WORLD_PRIMITIVE_DECALS_CAPABILITY);
-  const primitiveCollision = value.capabilities.includes(WORLD_PRIMITIVE_COLLISION_CAPABILITY);
-  const primitiveObjectType = value.capabilities.includes(WORLD_PRIMITIVE_OBJECT_TYPE_CAPABILITY);
-  const primitiveResponses = value.capabilities.includes(WORLD_PRIMITIVE_RESPONSES_CAPABILITY);
-  const primitiveNotifyCollision = value.capabilities.includes(WORLD_PRIMITIVE_NOTIFY_COLLISION_CAPABILITY);
-  const primitiveBodyPhysics = value.capabilities.includes(WORLD_PRIMITIVE_BODY_PHYSICS_CAPABILITY);
+  const primitives = worldPrimitives.map(([capability, field, valid]) => ({
+    enabled: value.capabilities.includes(capability), field, valid,
+  }));
   const staticMesh = value.capabilities.includes(WORLD_STATIC_MESH_CAPABILITY);
   const objectTags = value.capabilities.includes(WORLD_OBJECT_TAGS_CAPABILITY);
   const validTags = (tags) => Array.isArray(tags) && tags.every((tag) => tag === null || (typeof tag === 'string' && tag.length > 0 && tag.toLowerCase() !== 'none'));
-  if (((componentState || sceneFlags || sceneVisibility || staticMesh || objectTags || primitiveShadow || primitiveRenderPass || primitiveCustomDepth || primitiveOwnerVisibility || primitiveDrawDistance || primitiveDecals || primitiveCollision || primitiveObjectType || primitiveResponses || primitiveNotifyCollision || primitiveBodyPhysics) && !capable) || (relativeTransform && !sceneFlags)) throw new Error(STRUCTURE_ERROR.world);
+  if (((componentState || sceneFlags || sceneVisibility || staticMesh || objectTags || primitives.some(spec => spec.enabled)) && !capable) || (relativeTransform && !sceneFlags)) throw new Error(STRUCTURE_ERROR.world);
   if (!capable) {
     if (actors.some((actor) => 'components' in actor || 'tags' in actor)) throw new Error(STRUCTURE_ERROR.world);
     return;
@@ -219,138 +249,20 @@ function assertWorldComponents(value) {
             stateFields.some((key) => key in component)) throw new Error(STRUCTURE_ERROR.world);
         if (objectTags ? !validTags(component.component_tags) : 'component_tags' in component) throw new Error(STRUCTURE_ERROR.world);
         addPath(component.object_path);
-        if (primitiveShadow) {
-          const shadow = component.primitive_shadow;
-          const keys = ['cast_shadow', 'cast_dynamic_shadow', 'cast_static_shadow'];
-          if (!Object.hasOwn(component, 'primitive_shadow') || (shadow !== null &&
-              (!isObject(shadow) || Object.keys(shadow).length !== keys.length ||
-               !keys.every((key) => Object.hasOwn(shadow, key) && typeof shadow[key] === 'boolean') || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && shadow === null) throw new Error(STRUCTURE_ERROR.world);
-        } else if ('primitive_shadow' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveRenderPass) {
-          const renderPass = component.primitive_render_pass;
-          const keys = ['render_in_main_pass', 'render_in_depth_pass', 'render_custom_depth'];
-          if (!Object.hasOwn(component, 'primitive_render_pass') || (renderPass !== null &&
-              (!isObject(renderPass) || Object.keys(renderPass).length !== keys.length ||
-               !keys.every((key) => Object.hasOwn(renderPass, key) && typeof renderPass[key] === 'boolean') || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && renderPass === null) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveShadow && (component.primitive_shadow === null) !== (renderPass === null)) throw new Error(STRUCTURE_ERROR.world);
-        } else if ('primitive_render_pass' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveCustomDepth) {
-          const depth = component.primitive_custom_depth;
-          const keys = ['stencil_value', 'stencil_write_mask'];
-          if (!Object.hasOwn(component, 'primitive_custom_depth') || (depth !== null &&
-              (!isObject(depth) || Object.keys(depth).length !== keys.length ||
-               !keys.every((key) => Object.hasOwn(depth, key)) ||
-               !Number.isInteger(depth.stencil_value) || depth.stencil_value < -2147483648 || depth.stencil_value > 2147483647 ||
-               !Number.isInteger(depth.stencil_write_mask) || depth.stencil_write_mask < 0 || depth.stencil_write_mask > 255 ||
-               component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && depth === null) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveShadow && (component.primitive_shadow === null) !== (depth === null)) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveRenderPass && (component.primitive_render_pass === null) !== (depth === null)) throw new Error(STRUCTURE_ERROR.world);
-        } else if ('primitive_custom_depth' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveOwnerVisibility) {
-          const visibility = component.primitive_owner_visibility;
-          const keys = ['owner_no_see', 'only_owner_see'];
-          if (!Object.hasOwn(component, 'primitive_owner_visibility') || (visibility !== null &&
-              (!isObject(visibility) || Object.keys(visibility).length !== keys.length ||
-               !keys.every((key) => Object.hasOwn(visibility, key) && typeof visibility[key] === 'boolean') || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && visibility === null) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveShadow && (component.primitive_shadow === null) !== (visibility === null)) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveRenderPass && (component.primitive_render_pass === null) !== (visibility === null)) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveCustomDepth && (component.primitive_custom_depth === null) !== (visibility === null)) throw new Error(STRUCTURE_ERROR.world);
-        } else if ('primitive_owner_visibility' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveDrawDistance) {
-          const distance = component.primitive_draw_distance;
-          const numbers = ['min_draw_distance', 'desired_max_draw_distance', 'cached_max_draw_distance'];
-          const flags = ['never_distance_cull', 'allow_cull_distance_volume'];
-          const keys = [...numbers, ...flags];
-          if (!Object.hasOwn(component, 'primitive_draw_distance') || (distance !== null &&
-              (!isObject(distance) || Object.keys(distance).length !== keys.length ||
-               !keys.every((key) => Object.hasOwn(distance, key)) ||
-               !numbers.every((key) => Number.isFinite(distance[key]) && Math.abs(distance[key]) <= 3.4028234663852886e38) ||
-               !flags.every((key) => typeof distance[key] === 'boolean') || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && distance === null) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveShadow && (component.primitive_shadow === null) !== (distance === null)) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveRenderPass && (component.primitive_render_pass === null) !== (distance === null)) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveCustomDepth && (component.primitive_custom_depth === null) !== (distance === null)) throw new Error(STRUCTURE_ERROR.world);
-          if (primitiveOwnerVisibility && (component.primitive_owner_visibility === null) !== (distance === null)) throw new Error(STRUCTURE_ERROR.world);
-        } else if ('primitive_draw_distance' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveDecals) {
-          const decals = component.primitive_receives_decals;
-          if (!Object.hasOwn(component, 'primitive_receives_decals') ||
-              (decals !== null && (typeof decals !== 'boolean' || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && decals === null) throw new Error(STRUCTURE_ERROR.world);
-          for (const [enabled, field] of [[primitiveShadow, 'primitive_shadow'], [primitiveRenderPass, 'primitive_render_pass'],
-            [primitiveCustomDepth, 'primitive_custom_depth'], [primitiveOwnerVisibility, 'primitive_owner_visibility'],
-            [primitiveDrawDistance, 'primitive_draw_distance']]) {
-            if (enabled && (component[field] === null) !== (decals === null)) throw new Error(STRUCTURE_ERROR.world);
+        // All enabled fields describe the same primitive, or are all null.
+        let primitivePresent;
+        for (const { enabled, field, valid } of primitives) {
+          if (!enabled) {
+            if (field in component) throw new Error(STRUCTURE_ERROR.world);
+            continue;
           }
-        } else if ('primitive_receives_decals' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveCollision) {
-          const collision = component.primitive_collision_enabled;
-          if (!Object.hasOwn(component, 'primitive_collision_enabled') ||
-              (collision !== null && (!['no_collision', 'query_only', 'physics_only', 'query_and_physics'].includes(collision) || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && collision === null) throw new Error(STRUCTURE_ERROR.world);
-          for (const [enabled, field] of [[primitiveShadow, 'primitive_shadow'], [primitiveRenderPass, 'primitive_render_pass'],
-            [primitiveCustomDepth, 'primitive_custom_depth'], [primitiveOwnerVisibility, 'primitive_owner_visibility'],
-            [primitiveDrawDistance, 'primitive_draw_distance'], [primitiveDecals, 'primitive_receives_decals']]) {
-            if (enabled && (component[field] === null) !== (collision === null)) throw new Error(STRUCTURE_ERROR.world);
-          }
-        } else if ('primitive_collision_enabled' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveObjectType) {
-          const objectType = component.primitive_collision_object_type;
-          if (!Object.hasOwn(component, 'primitive_collision_object_type') ||
-              (objectType !== null && (!Number.isInteger(objectType) || objectType < 0 || objectType > 255 || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && objectType === null) throw new Error(STRUCTURE_ERROR.world);
-          for (const [enabled, field] of [[primitiveShadow, 'primitive_shadow'], [primitiveRenderPass, 'primitive_render_pass'],
-            [primitiveCustomDepth, 'primitive_custom_depth'], [primitiveOwnerVisibility, 'primitive_owner_visibility'],
-            [primitiveDrawDistance, 'primitive_draw_distance'], [primitiveDecals, 'primitive_receives_decals'],
-            [primitiveCollision, 'primitive_collision_enabled']]) {
-            if (enabled && (component[field] === null) !== (objectType === null)) throw new Error(STRUCTURE_ERROR.world);
-          }
-        } else if ('primitive_collision_object_type' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveResponses) {
-          const responses = component.primitive_collision_responses;
-          if (!Object.hasOwn(component, 'primitive_collision_responses') ||
-              (responses !== null && (!Array.isArray(responses) || responses.length !== 32 ||
-               !Array.from(responses).every((response) => Number.isInteger(response) && response >= 0 && response <= 255) || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && responses === null) throw new Error(STRUCTURE_ERROR.world);
-          for (const [enabled, field] of [[primitiveShadow, 'primitive_shadow'], [primitiveRenderPass, 'primitive_render_pass'],
-            [primitiveCustomDepth, 'primitive_custom_depth'], [primitiveOwnerVisibility, 'primitive_owner_visibility'],
-            [primitiveDrawDistance, 'primitive_draw_distance'], [primitiveDecals, 'primitive_receives_decals'],
-            [primitiveCollision, 'primitive_collision_enabled'], [primitiveObjectType, 'primitive_collision_object_type']]) {
-            if (enabled && (component[field] === null) !== (responses === null)) throw new Error(STRUCTURE_ERROR.world);
-          }
-        } else if ('primitive_collision_responses' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveNotifyCollision) {
-          const notify = component.primitive_notify_rigid_body_collision;
-          if (!Object.hasOwn(component, 'primitive_notify_rigid_body_collision') ||
-              (notify !== null && (typeof notify !== 'boolean' || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && notify === null) throw new Error(STRUCTURE_ERROR.world);
-          for (const [enabled, field] of [[primitiveShadow, 'primitive_shadow'], [primitiveRenderPass, 'primitive_render_pass'],
-            [primitiveCustomDepth, 'primitive_custom_depth'], [primitiveOwnerVisibility, 'primitive_owner_visibility'],
-            [primitiveDrawDistance, 'primitive_draw_distance'], [primitiveDecals, 'primitive_receives_decals'],
-            [primitiveCollision, 'primitive_collision_enabled'], [primitiveObjectType, 'primitive_collision_object_type'],
-            [primitiveResponses, 'primitive_collision_responses']]) {
-            if (enabled && (component[field] === null) !== (notify === null)) throw new Error(STRUCTURE_ERROR.world);
-          }
-        } else if ('primitive_notify_rigid_body_collision' in component) throw new Error(STRUCTURE_ERROR.world);
-        if (primitiveBodyPhysics) {
-          const physics = component.primitive_body_physics;
-          const keys = ['simulate_physics', 'enable_gravity', 'use_ccd'];
-          if (!Object.hasOwn(component, 'primitive_body_physics') || (physics !== null &&
-              (!isObject(physics) || Object.keys(physics).length !== keys.length ||
-               !keys.every((key) => Object.hasOwn(physics, key) && typeof physics[key] === 'boolean') || component.scene === null))) throw new Error(STRUCTURE_ERROR.world);
-          if (staticMesh && component.static_mesh !== null && physics === null) throw new Error(STRUCTURE_ERROR.world);
-          for (const [enabled, field] of [[primitiveShadow, 'primitive_shadow'], [primitiveRenderPass, 'primitive_render_pass'],
-            [primitiveCustomDepth, 'primitive_custom_depth'], [primitiveOwnerVisibility, 'primitive_owner_visibility'],
-            [primitiveDrawDistance, 'primitive_draw_distance'], [primitiveDecals, 'primitive_receives_decals'],
-            [primitiveCollision, 'primitive_collision_enabled'], [primitiveObjectType, 'primitive_collision_object_type'],
-            [primitiveResponses, 'primitive_collision_responses'], [primitiveNotifyCollision, 'primitive_notify_rigid_body_collision']]) {
-            if (enabled && (component[field] === null) !== (physics === null)) throw new Error(STRUCTURE_ERROR.world);
-          }
-        } else if ('primitive_body_physics' in component) throw new Error(STRUCTURE_ERROR.world);
+          if (!Object.hasOwn(component, field)) throw new Error(STRUCTURE_ERROR.world);
+          const item = component[field];
+          primitivePresent ??= item !== null;
+          if (primitivePresent !== (item !== null) || (primitivePresent && !valid(item))) throw new Error(STRUCTURE_ERROR.world);
+        }
+        if ((primitivePresent && component.scene === null) ||
+            (primitivePresent === false && staticMesh && component.static_mesh !== null)) throw new Error(STRUCTURE_ERROR.world);
         if (staticMesh) {
           if (!Object.hasOwn(component, 'static_mesh') || (component.static_mesh !== null &&
               (!isObject(component.static_mesh) || Object.keys(component.static_mesh).length !== 1 ||
@@ -809,11 +721,15 @@ export function parseReceipt(text, expected) {
 
 /** Parse a receipt from offline storage, never a live bridge response. */
 export function parseOfflineReceipt(text, expected) {
+  return validateOfflineText(text, expected).report;
+}
+
+function validateOfflineText(text, expected) {
   // Descriptor-based snapshot rejects accessors without invoking them. Its depth
   // limit is not a total width, node, byte or resource bound; it does not defend
   // against hostile same-process JS Proxies.
   expected = offlineExpectation(expected);
-  return parseReceiptWithBuild(text, expected, expected.build, true);
+  return { request: expected.request, report: parseReceiptWithBuild(text, expected, expected.build, true) };
 }
 
 function offlineExpectation(input) {
@@ -855,9 +771,55 @@ function copyJson(value) {
   return root;
 }
 
+// The report and recipe results can expose any part of the parsed JSON tree.
+// Freeze it iteratively so nested values cannot invalidate a cached receipt.
+function freezeReceipt(report) {
+  const pending = [report];
+  while (pending.length) {
+    const value = Object.freeze(pending.pop());
+    for (const child of Array.isArray(value) ? value : Object.values(value)) {
+      if (child !== null && typeof child === 'object') pending.push(child);
+    }
+  }
+}
+
+// Only the offline parser can issue these handles. JSON objects supplied by
+// standalone callers cannot opt out of receipt validation.
+const validatedObservations = new WeakMap();
+export function parseOfflineObservation(raw, expected, maxBytes, remainingBytes) {
+  if (typeof raw !== 'string') throw new RangeError('Analysis source input byte budget exceeded');
+  const inputBytes = Buffer.byteLength(raw, 'utf8');
+  if (inputBytes > maxBytes) throw new RangeError('Analysis source input byte budget exceeded');
+  if (inputBytes > remainingBytes) throw new RangeError('Analysis aggregate source byte budget exceeded');
+  const { request, report } = validateOfflineText(raw, expected);
+  const query = request.operation === 'query';
+  const logical = query ? logicalQueryRequest(request) : request;
+  freezeReceipt(report);
+  const receipt = Object.freeze({ inputBytes });
+  validatedObservations.set(receipt, { value: query ? report.result : report, request: logical });
+  return { report, receipt };
+}
+
+export const isReceiptInput = input => typeof input === 'string' || validatedObservations.has(input);
+export function receiptBytes(input) {
+  if (validatedObservations.has(input)) return input.inputBytes;
+  if (typeof input !== 'string') throw new TypeError('Expected receipt text');
+  return Buffer.byteLength(input, 'utf8');
+}
+
+function matchesOfflineAsset(actual, asset) {
+  if (typeof actual !== 'string') return false;
+  const objectPath = asset + '.' + asset.slice(asset.lastIndexOf('/') + 1);
+  return actual.toLowerCase() === asset.toLowerCase() || actual.toLowerCase() === objectPath.toLowerCase();
+}
+
 export function readOfflineObservation(text, expectationFor, source) {
+  const observation = validatedObservations.get(text);
   let value;
-  if (source !== undefined) {
+  if (observation) {
+    if (source !== undefined) throw new TypeError('Cannot override a validated observation source');
+    value = observation.value;
+  } else if (source !== undefined) {
     source = snapshot(source, 0, 'observation source', 10);
     const keys = ['receiptPath', 'project', 'asset', 'session', 'build', 'requestId', 'operation', 'view', 'selection'];
     if (!isObject(source) || Object.keys(source).some(key => !keys.includes(key)) || keys.filter(key => key !== 'selection').some(key => !isText(source[key])) || !isObject(source.selection)) throw new TypeError('Observation requires a complete expected source');
@@ -881,6 +843,18 @@ export function readOfflineObservation(text, expectationFor, source) {
     }
   } else if (Array.isArray(value)) header = [];
   const expected = offlineExpectation(expectationFor(header));
+  if (observation) {
+    // Only identical requests can reuse validation. Other selectors must
+    // match the same echoes as a standalone receipt, without parsing again.
+    const { request, requestId, build } = expected;
+    if (observation.request.operation !== request.operation || value.view !== request.view ||
+        value.request_id !== requestId || value.build_id !== build || value.session !== request.session ||
+        value.project.toLowerCase() !== request.project.toLowerCase() ||
+        !matchesOfflineAsset(value.asset, request.asset)) {
+      throw new TypeError('receipt identity or scope mismatch');
+    }
+    if (sameReadSelection(observation.request, request)) return value;
+  }
   return validateReceiptValue(value, expected, expected.build, true);
 }
 
@@ -950,9 +924,7 @@ function validateReceiptValue(value, expected, expectedBuild, offline) {
         ('view' in value && value.view !== (blueprint ? 'structure' : request.view ?? 'full'))) {
       throw new Error('offline receipt status or view mismatch');
     }
-    if (!['discover_registry', 'cached_registry_subpaths'].includes(request.operation) && (typeof value.asset !== 'string' ||
-        ![request.asset, `${request.asset}.${request.asset.slice(request.asset.lastIndexOf('/') + 1)}`]
-          .some((path) => path.toLowerCase() === value.asset.toLowerCase()))) {
+    if (!['discover_registry', 'cached_registry_subpaths'].includes(request.operation) && !matchesOfflineAsset(value.asset, request.asset)) {
       throw new Error('receipt asset mismatch');
     }
   }

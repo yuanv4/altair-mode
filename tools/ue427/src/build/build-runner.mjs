@@ -2,12 +2,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { execFile, spawn } from 'node:child_process';
-import { editors, encoded, psQuote, registryEngine, reopen } from '../editor-process.mjs';
+import { editors, encoded, registryEngine, reopen } from '../editor-process.mjs';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { snapshot } from '../snapshot.mjs';
-import { CODES } from '../errors.mjs';
+import { CODES, fail } from '../errors.mjs';
 import { assertNoPathLinks } from '../path-safety.mjs';
+import { isStrictAbsolute } from '../fs-safety.mjs';
 import { checkUe427Project } from './ue427-static-check.mjs';
 import { diagnoseBuildLogFile } from './build-diagnostics.mjs';
 import { withBuildLock } from './build-lock.mjs';
@@ -50,14 +51,8 @@ function isSafeString(value, max = 512) {
   return typeof value === 'string' && value.length > 0 && value.length <= max && !CONTROL_C0.test(value);
 }
 
-function isLocalAbsolutePath(value) {
-  if (typeof value !== 'string' || !value.trim() || CONTROL_C0.test(value)) return false;
-  if (process.platform === 'win32') return /^[a-z]:[\\/]/i.test(value) && !value.slice(2).includes(':');
-  return path.isAbsolute(value);
-}
-
 async function safeEnginePath(p) {
-  if (!isLocalAbsolutePath(p)) {
+  if (!isStrictAbsolute(p, { rejectC1: true })) {
     throw Object.assign(new Error(`Invalid local path: ${p}`), { code: CODES.unsafePath });
   }
   return assertNoPathLinks(p, cursor => {
@@ -70,23 +65,20 @@ export async function resolveBuildEngineRoot(args, deps = {}) {
   const projectData = JSON.parse(await fs.readFile(args.project, 'utf8'));
   const raw = args.engineRoot ?? await registry(String(projectData.EngineAssociation ?? ''));
   if (!raw) return { engineRoot: null, buildBat: null, error: null };
-  if (!isLocalAbsolutePath(raw)) {
+  if (!isStrictAbsolute(raw, { rejectC1: true })) {
     return { engineRoot: null, buildBat: null, error: { code: CODES.unsafePath, message: `Engine root must be a local absolute drive path: ${raw}` } };
   }
-  let canonicalRoot;
   try {
-    canonicalRoot = await safeEnginePath(raw);
+    const engineRoot = await safeEnginePath(raw);
+    let info;
+    try { info = await fs.lstat(engineRoot); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (info && !info.isDirectory()) fail(CODES.invalidEngine, `Engine root must be a directory: ${raw}`);
+    const batch = path.join(engineRoot, 'Engine', 'Build', 'BatchFiles', 'Build.bat');
+    const buildBat = args.action === 'compile' ? await safeEnginePath(batch) : batch;
+    return { engineRoot, buildBat, error: null };
   } catch (error) {
     return { engineRoot: null, buildBat: null, error: { code: error.code ?? CODES.unsafePath, message: error.message } };
   }
-  let info;
-  try { info = await fs.lstat(canonicalRoot); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (info && !info.isDirectory()) {
-    return { engineRoot: null, buildBat: null, error: { code: CODES.invalidEngine, message: `Engine root must be a directory: ${raw}` } };
-  }
-  const engineRoot = canonicalRoot;
-  const buildBat = path.join(engineRoot, 'Engine', 'Build', 'BatchFiles', 'Build.bat');
-  return { engineRoot, buildBat, error: null };
 }
 
 export function parseBuildParams(input) {
@@ -100,13 +92,13 @@ export function parseBuildParams(input) {
   if (!ACTIONS.includes(action)) throw new TypeError('invalid build action');
 
   if (action === 'diagnose_log') {
-    if (!isSafeString(value.logPath, 1024) || !isLocalAbsolutePath(value.logPath)) {
+    if (!isSafeString(value.logPath, 1024) || !isStrictAbsolute(value.logPath, { rejectC1: true })) {
       throw new TypeError('diagnose_log requires an absolute logPath');
     }
     return { action, logPath: value.logPath };
   }
 
-  if (!isSafeString(value.project, 1024) || !isLocalAbsolutePath(value.project) || path.extname(value.project).toLowerCase() !== '.uproject') {
+  if (!isSafeString(value.project, 1024) || !isStrictAbsolute(value.project, { rejectC1: true }) || path.extname(value.project).toLowerCase() !== '.uproject') {
     throw new TypeError('project must be an absolute .uproject path');
   }
   if (action === 'check') {
@@ -125,7 +117,7 @@ export function parseBuildParams(input) {
     throw new TypeError('invalid build target');
   }
   if (value.session !== undefined && !isSafeString(value.session, 128)) throw new TypeError('invalid build session');
-  if (value.engineRoot !== undefined && (!isSafeString(value.engineRoot, 1024) || !isLocalAbsolutePath(value.engineRoot))) {
+  if (value.engineRoot !== undefined && (!isSafeString(value.engineRoot, 1024) || !isStrictAbsolute(value.engineRoot, { rejectC1: true }))) {
     throw new TypeError('engineRoot must be absolute');
   }
   for (const flag of ['headerChanged', 'skipStaticCheck', 'closeEditor', 'reopenEditor']) {
@@ -201,16 +193,18 @@ async function defaultCloseEditor(pids, signal) {
 async function defaultRunProcess(lock, command, args, { cwd, timeoutMs, signal, logPath }) {
   // On Windows a killed PowerShell wrapper can exit with code 1 while UBT is still running.
   const finished = path.join(lock.owner, 'finished');
-  const build = `$ErrorActionPreference='Stop'; & ${[command, ...args].map(psQuote).join(' ')}; exit $LASTEXITCODE`;
+  // /s strips the outer pair. Keep every preflight-checked argument quoted for cmd.exe.
+  const build = `/d /v:off /s /c "${[command, ...args].map(value => `"${value}"`).join(' ')}"`;
+  const env = { ...process.env, UE427_BUILD_ARGS: build, UE427_BUILD_FINISHED: finished };
   // Start-Process -Wait covers the whole tree, including work that outlives Build.bat.
   const script = `$ErrorActionPreference='Stop'; $job = Start-Process -Wait -PassThru -NoNewWindow ` +
-    `-FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '${encoded(build).join(' ')}'; ` +
-    `[IO.File]::Open(${psQuote(finished)}, 'CreateNew').Close(); exit $job.ExitCode`;
+    `-FilePath (Join-Path ([Environment]::SystemDirectory) 'cmd.exe') -ArgumentList $env:UE427_BUILD_ARGS; ` +
+    `[IO.File]::Open($env:UE427_BUILD_FINISHED, 'CreateNew').Close(); exit $job.ExitCode`;
   const log = await fs.open(logPath, 'wx');
   try {
     signal?.throwIfAborted();
     const result = await new Promise((resolve, reject) => {
-      const child = spawn('powershell.exe', encoded(script), { cwd, signal, windowsHide: true, stdio: ['ignore', log.fd, log.fd] });
+      const child = spawn('powershell.exe', encoded(script), { cwd, env, signal, windowsHide: true, stdio: ['ignore', log.fd, log.fd] });
       lock.pending = Boolean(child.pid);
       let timedOut = false;
       const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs);
@@ -227,8 +221,41 @@ async function defaultRunProcess(lock, command, args, { cwd, timeoutMs, signal, 
 
 export { assertLiveCodingReceipt } from './live-coding-receipt.mjs';
 
-export async function runBuildTool(rawArgs, deps = {}, { signal } = {}) {
+function blocked(action, { code, message }) {
+  return { action, ok: false, stage: 'preflight', route: 'blocked', errorCode: code, message };
+}
+
+function samePath(a, b) {
+  return a === b || (process.platform === 'win32' && a !== null && b !== null && a.toLowerCase() === b.toLowerCase());
+}
+
+/** Supplied policy hooks must approve explicitly. Resolve again inside the project lock before touching the Editor. */
+export async function runBuildTool(rawArgs, deps = {}, { signal, toolName = 'ue427_build', assertWritable, authorize } = {}) {
   const args = parseBuildParams(rawArgs);
+  const readOnly = BUILD_READ_ACTIONS.includes(args.action);
+  const context = { opId: `build.${args.action}`, toolName, operation: 'build', action: args.action };
+  let approved;
+  if (!readOnly) {
+    signal?.throwIfAborted();
+    if (assertWritable !== undefined && await assertWritable({ ...context }) !== true) {
+      fail(CODES.approvalDenied, 'UE4.27 build writes are unavailable');
+    }
+    signal?.throwIfAborted();
+    args.project = await fs.realpath(args.project);
+    if (path.extname(args.project).toLowerCase() !== '.uproject') throw new TypeError('Expected a real .uproject file');
+    approved = await resolveBuildEngineRoot(args, deps);
+    if (approved.error) return blocked(args.action, approved.error);
+  }
+  const approval = {
+    ...context, viewOnly: readOnly, signal,
+    ...(approved && { resolvedEngineRoot: approved.engineRoot, buildBat: approved.buildBat }),
+    denial: 'UE4.27 build operation not approved',
+    reason: readOnly
+      ? `Inspect UE4.27 build configuration, static C++ invariants, or build logs (${args.action}). Read-only.`
+      : `Compile UE4.27 project ${args.project} (target=${args.target ?? 'auto'}, platform=${args.platform}, config=${args.configuration}, engine=${approved.engineRoot ?? 'unresolved'}).` +
+        (args.closeEditor ? ` Request a normal Editor exit before UBT${args.reopenEditor ? ' and reopen after success' : ''}.` : ''),
+  };
+  if (authorize !== undefined && await authorize(approval) !== true) fail(CODES.approvalDenied, approval.denial);
 
   if (args.action === 'diagnose_log') {
     return { action: 'diagnose_log', ...diagnoseBuildLogFile(args.logPath) };
@@ -240,15 +267,18 @@ export async function runBuildTool(rawArgs, deps = {}, { signal } = {}) {
 
   if (args.action === 'plan') return runBuild(args, deps, signal);
   signal?.throwIfAborted();
-  args.project = await fs.realpath(args.project);
-  if (path.extname(args.project).toLowerCase() !== '.uproject') throw new TypeError('Expected a real .uproject file');
-  return withBuildLock(args.project, lock => runBuild(args, deps, signal, lock));
+  return withBuildLock(args.project, lock => runBuild(args, deps, signal, lock, approved));
 }
 
-async function runBuild(args, deps, signal, lock) {
+async function runBuild(args, deps, signal, lock, approved) {
   signal?.throwIfAborted();
+  const resolved = await resolveBuildEngineRoot(args, deps);
+  if (resolved.error) return blocked(args.action, resolved.error);
+  const { engineRoot, buildBat } = resolved;
+  if (approved && (!samePath(engineRoot, approved.engineRoot) || !samePath(buildBat, approved.buildBat))) {
+    return blocked(args.action, { code: CODES.engineChanged, message: 'Engine root or Build.bat changed after approval. Check the engine selection before requesting a new build.' });
+  }
   const ops = {
-    registryEngine: deps.registryEngine ?? defaultRegistryEngine,
     findEditorPids: deps.findEditorPids ?? defaultFindEditorPids,
     closeEditor: deps.closeEditor ?? defaultCloseEditor,
     reopenEditor: deps.reopenEditor ?? ((engineRoot, project) => reopen({ engineRoot, project })),
@@ -257,18 +287,6 @@ async function runBuild(args, deps, signal, lock) {
     logDir: deps.logDir ?? path.join(os.tmpdir(), 'ue427-build-logs'),
   };
 
-  const resolvedEngine = await resolveBuildEngineRoot(args, deps);
-  if (resolvedEngine.error) {
-    return {
-      action: args.action,
-      ok: false,
-      stage: 'preflight',
-      route: 'blocked',
-      errorCode: resolvedEngine.error.code,
-      message: resolvedEngine.error.message,
-    };
-  }
-  const { engineRoot, buildBat } = resolvedEngine;
   const targets = await discoverTargets(args.project);
   const projectBase = path.basename(args.project, path.extname(args.project));
 
@@ -423,6 +441,9 @@ async function runBuild(args, deps, signal, lock) {
         message: 'UE4.27 EngineAssociation not found; supply engineRoot.',
         plan,
       };
+    }
+    if ([buildBat, ...ubtArgs].some(value => CONTROL_C0.test(value) || /["%!]/.test(value))) {
+      return { ...blocked(args.action, { code: CODES.unsafePath, message: 'Unsafe character in Build.bat command or arguments' }), plan };
     }
     if (!deps.runProcess) {
       try {

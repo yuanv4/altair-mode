@@ -16,12 +16,13 @@ export const APPROVED_UE_POLICY = freeze({
     },
   },
 });
+const objectPathPattern = /^\/(?=.+\..)(?!.*["'\\])[\x21-\x7e]+$/;
 export const QUERY_SPEC_SCHEMA = freeze({
   type: 'object', additionalProperties: false, required: ['version', 'source', 'target'],
   properties: {
     version: { type: 'string', const: QUERY_VERSION },
     source: { type: 'string', minLength: 1, maxLength: 65536 },
-    target: { type: 'object', additionalProperties: false, required: ['type'], properties: { type: { type: 'string', enum: ['UTexture2D'] }, objectPath: { type: 'string', minLength: 1, maxLength: 4096 } } },
+    target: { type: 'object', additionalProperties: false, required: ['type'], properties: { type: { type: 'string', enum: ['UTexture2D'] }, objectPath: { type: 'string', pattern: objectPathPattern.source, maxLength: 4096 } } },
     parameters: { type: 'object', additionalProperties: true },
     limits: { type: 'object', additionalProperties: false, properties: {
       maxOperations: { type: 'integer', minimum: 1, maximum: 1000000 }, maxOutputBytes: { type: 'integer', minimum: 1, maximum: 16777216 }, maxInputBytes: { type: 'integer', minimum: 1, maximum: 16777216 }, compileTimeoutMs: { type: 'integer', minimum: 1, maximum: 120000 }, executionTimeoutMs: { type: 'integer', minimum: 1, maximum: 30000 },
@@ -37,7 +38,10 @@ export function validateQuerySpec(spec) {
   for (const key of Object.keys(spec)) if (!Object.hasOwn(QUERY_SPEC_SCHEMA.properties, key)) invalid(`Unknown public query field ${key}`);
   if (!object(spec.target) || typeof spec.target.type !== 'string') invalid('target.type is required');
   for (const key of Object.keys(spec.target)) if (!['type', 'objectPath'].includes(key)) invalid(`Unknown target field ${key}`);
-  if (spec.target.objectPath !== undefined && (typeof spec.target.objectPath !== 'string' || !spec.target.objectPath.length || spec.target.objectPath.length > 4096)) invalid('target.objectPath must contain 1..4096 characters');
+  const { objectPath } = spec.target;
+  if (objectPath !== undefined && (typeof objectPath !== 'string' || objectPath.length > 4096 || !objectPathPattern.test(objectPath))) {
+    invalid('target.objectPath must be a printable ASCII /Package.Asset path of at most 4096 characters without spaces, quotes or backslashes');
+  }
   for (const key of ['parameters', 'expectedRuntime', 'limits']) if (spec[key] !== undefined && !object(spec[key])) invalid(`${key} must be an object`);
   for (const [key, value] of Object.entries(spec.expectedRuntime ?? {})) if (!Object.hasOwn(QUERY_SPEC_SCHEMA.properties.expectedRuntime.properties, key) || typeof value !== 'string' || !value.length || value.length > 4096 || value.trim() !== value || /[\x00-\x1f\x7f]/.test(value)) invalid(`Invalid runtime identity ${key}`);
   for (const key of Object.keys(spec.limits ?? {})) if (!Object.hasOwn(QUERY_SPEC_SCHEMA.properties.limits.properties, key)) invalid(`Unknown limit ${key}`);

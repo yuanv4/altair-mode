@@ -183,10 +183,13 @@ test('accepts omitted observation log and detects ordering and focus coverage', 
   assert.equal(run(f).focus.error.code,'FOCUS_STATE');
 });
 
-test('rejects aggregate floating-point overflow fail-closed without leaking Infinity or NaN', () => {
+test('both frame analyzers reject finite frame times whose sum overflows', () => {
   const f = fixture();
   frameTimes(f, [1e308, 1e308, 10, 10]);
-  const result = run(f);
-  assert.equal(result.validation.state, 'invalid');
-  assert.equal(result.validation.errors[0].code, 'METRICS_RANGE');
+  for (const result of [summarizeFrameCsv(Buffer.from('FrameTime\n1e308\n1e308\n')), run(f)]) {
+    assert.equal(result.validation.state, 'invalid');
+    assert.equal(result.validation.errors[0].code, 'METRICS_RANGE');
+    assert.equal(result.metrics, undefined);
+    assert.equal(result.window, undefined);
+  }
 });

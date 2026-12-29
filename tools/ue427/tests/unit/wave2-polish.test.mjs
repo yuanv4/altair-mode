@@ -3,11 +3,22 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readInlineScreenshot } from '../../mcp/ue427/result.mjs';
+import { readInlineScreenshot, sameFileIdentity } from '../../mcp/ue427/result.mjs';
 import { parseSavePackages, assertSavePackagesReceipt } from '../../src/asset-save.mjs';
 import { parseActorBatch } from '../../src/actor/actor-batch.mjs';
 import { publicRequest } from '../../src/request.mjs';
 import { BUILD_ID, makeReceipt, parseWith, project } from '../fixtures/support.mjs';
+
+test('screenshot identity distinguishes NTFS file IDs and timestamps beyond Number precision', () => {
+  const stat = { dev: 1n, ino: 2n ** 54n, size: 70n, mtimeNs: 1700000000000000000n };
+  assert.ok(sameFileIdentity(stat, { ...stat }));
+  assert.equal(Number(stat.ino), Number(stat.ino + 1n));
+  for (const field of ['dev', 'ino', 'size', 'mtimeNs']) {
+    assert.equal(sameFileIdentity(stat, { ...stat, [field]: stat[field] + 1n }), false);
+    const rounded = { ...stat, [field]: Number(stat[field]) };
+    assert.equal(sameFileIdentity(rounded, rounded), false);
+  }
+});
 
 test('readInlineScreenshot attaches verified inline PNG image content for successful screenshot', async () => {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ue427-shot-')));

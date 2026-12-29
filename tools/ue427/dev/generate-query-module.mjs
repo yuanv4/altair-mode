@@ -2,30 +2,39 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { cppString } from '../src/query/compiler.mjs';
 import { APPROVED_UE_POLICY, validateQuerySpec, generateQueryModule as compileQueryModule, queryIdentity } from '../src/query/index.mjs';
 
 const ueRoot = fileURLToPath(new URL('../', import.meta.url));
-const blueprint = ['BlueprintReport', 'WidgetAnimationReport'];
-const def = (operation, view, sources) => Object.freeze({ operation, view, sources });
+const def = (operation, view, dispatch, sources, headers = []) =>
+  Object.freeze({ operation, view, dispatch, sources: Object.freeze(sources), headers: Object.freeze(headers) });
+
+const properties = def('read', 'properties', 'DispatchProperties.cpp', ['PropertyInspection']);
+const blueprint = view => def('inspect', view, 'DispatchBlueprintFull.cpp', ['BlueprintReport', 'WidgetAnimationReport'], ['DispatchBlueprintCommon.h']);
+const full = blueprint('full');
+const data = def('inspect', 'data', 'DispatchData.cpp', ['DataInspection']);
+const material = def('inspect', 'material', 'DispatchMaterial.cpp', ['MaterialInspection']);
 export const RECIPE_DEFINITIONS = Object.freeze({
-  properties: def('read', 'properties', ['PropertyInspection']),
-  'texture.settings': def('read', 'properties', ['PropertyInspection']),
-  blueprint: def('inspect', 'full', blueprint),
-  'blueprint.graphs': def('inspect', 'full', blueprint),
-  'blueprint.functions': def('inspect', 'functions', blueprint),
-  'blueprint.variables': def('inspect', 'full', blueprint),
-  'blueprint.defaults': def('inspect', 'defaults', ['BlueprintDefaults']),
-  'data.asset': def('inspect', 'data', ['DataInspection']),
-  'data.rows': def('inspect', 'data', ['DataInspection']),
-  'material.graph': def('inspect', 'material', ['MaterialInspection']),
-  'material.structure': def('inspect', 'material', ['MaterialInspection']),
-  'material.overrides': def('inspect', 'material', ['MaterialInspection']),
-  'material.local-overrides': def('inspect', 'material', ['MaterialInspection']),
-  'niagara.structure': def('inspect_niagara', 'full', ['NiagaraInspection']),
-  'widget.tree': def('inspect', 'full', blueprint),
-  'widget.animations': def('inspect', 'full', blueprint),
-  'world.actors': def('inspect', 'world', ['WorldInspection']),
+  properties,
+  'texture.settings': properties,
+  blueprint: full,
+  'blueprint.graphs': full,
+  'blueprint.functions': blueprint('functions'),
+  'blueprint.variables': full,
+  'blueprint.defaults': def('inspect', 'defaults', 'DispatchBlueprintDefaults.cpp', ['BlueprintDefaults'], ['DispatchBlueprintCommon.h']),
+  'data.asset': data,
+  'data.rows': data,
+  'material.graph': material,
+  'material.structure': material,
+  'material.overrides': material,
+  'material.local-overrides': material,
+  'niagara.structure': def('inspect_niagara', 'full', 'DispatchNiagara.cpp', ['NiagaraInspection']),
+  'widget.tree': full,
+  'widget.animations': full,
+  'world.actors': def('inspect', 'world', 'DispatchWorld.cpp', ['WorldInspection']),
 });
+const recipeSupport = ['AssetResolver.h', 'AssetResolver.cpp', 'RecipeRequest.h', 'RecipeParameters.cpp',
+  'RecipeDispatch.h', 'RecipeEntry.cpp', 'RecipeSelectors.h', 'RecipeSelectors.cpp'];
 const shared = ['BridgeUtils.h', 'ReflectedFields.h', 'ReflectedFields.cpp', 'ReflectedValueWriter.h', 'ReflectedValueWriter.cpp', 'ReflectedValueTraversal.h', 'PropertyReadTypes.h'];
 const bridgeSupport = ['ReceiptBuilder.h', 'ReceiptBuilder.cpp', 'ViewContract.h', 'ViewContract.cpp'];
 const modules = ['Core', 'CoreUObject', 'Engine', 'UnrealEd', 'Slate', 'SlateCore', 'UMG', 'UMGEditor', 'MovieScene', 'MovieSceneTracks', 'BlueprintGraph', 'Json', 'Projects'];
@@ -50,28 +59,10 @@ export async function generateRecipeModule({ recipeId, queryHash, identity = {},
     const sources = path.join(ueRoot, 'native/QueryRecipes/Source');
     for (const name of shared) await fs.copyFile(path.join(ueRoot, 'native/Shared', name), path.join(sourceDir, name));
     for (const name of bridgeSupport) await fs.copyFile(path.join(bridge, name), path.join(sourceDir, name));
-    for (const name of ['AssetResolver.h', 'AssetResolver.cpp', 'RecipeRequest.h', 'RecipeParameters.cpp', 'RecipeDispatch.h', 'RecipeEntry.cpp']) await fs.copyFile(path.join(sources, name), path.join(sourceDir, name));
-    await fs.copyFile(path.join(sources, 'RecipeSelectors.h'), path.join(sourceDir, 'RecipeSelectors.h'));
-    await fs.copyFile(path.join(sources, 'RecipeSelectors.cpp'), path.join(sourceDir, 'RecipeSelectors.cpp'));
-    for (const name of recipe.sources) for (const ext of ['.cpp', '.h']) await fs.copyFile(path.join(sources, name + ext), path.join(sourceDir, name + ext));
-    const dispatch = (await fs.readFile(path.join(sources, 'RecipeDispatch.cpp'), 'utf8')).replace(/\r\n/g, '\n');
-    const selected = recipe.operation === 'read' ? 'Properties' : recipe.operation === 'inspect_niagara' ? 'Niagara' : ({ material: 'Material', data: 'Data', defaults: 'Blueprint', full: 'Blueprint', functions: 'Blueprint' })[recipe.view];
-    let body;
-    if (recipe.view === 'world') body = `Receipt.SetEnvelope(Contract, Request.View); Receipt.Get()->SetStringField(TEXT("asset"), Request.Asset); FString Error; if (InspectEditorWorld(Request.Asset, Receipt.Get(), Error)) { Receipt.Get()->SetStringField(TEXT("asset_kind"), TEXT("editor_world")); Receipt.CompleteEnvelope(Contract, true); Receipt.SetStatus(TEXT("ok")); } else Receipt.Fail(Error, TEXT("unsupported"));`;
-    else body = `Dispatch${selected}(Request, Contract, Receipt);`;
-    let functions = '';
-    if (selected && recipe.view !== 'world') {
-      const start = dispatch.indexOf(`void Dispatch${selected}(`);
-      if (start < 0) throw new Error(`Missing recipe acquisition body ${selected}`);
-      const opening = dispatch.indexOf('{', start);
-      let cursor = opening + 1, depth = 1;
-      while (depth && cursor < dispatch.length) { if (dispatch[cursor] === '{') depth++; else if (dispatch[cursor] === '}') depth--; cursor++; }
-      if (depth) throw new Error(`Incomplete recipe acquisition body ${selected}`);
-      functions = dispatch.slice(start, cursor);
-      if (selected === 'Blueprint') functions = functions.replace(/const bool bOk = Request.View == TEXT\("defaults"\)[\s\S]*?: BuildBlueprintReport\(BP, Receipt.Get\(\), Request.View, Request.MemberNames, bPartial, Error\);/, recipe.view === 'defaults' ? 'const bool bOk = InspectBlueprintDefaults(BP, Receipt.Get(), Request.PropertyNames, Error);' : 'const bool bOk = BuildBlueprintReport(BP, Receipt.Get(), Request.View, Request.MemberNames, bPartial, Error);');
+    const collectors = recipe.sources.flatMap(name => [name + '.cpp', name + '.h']);
+    for (const name of [...recipeSupport, recipe.dispatch, ...recipe.headers, ...collectors]) {
+      await fs.copyFile(path.join(sources, name), path.join(sourceDir, name));
     }
-    const includes = recipe.sources.map(n => `#include "${n}.h"`).join('\n');
-    await fs.writeFile(path.join(sourceDir, 'RecipeDispatch.cpp'), `#include "RecipeDispatch.h"\n#include "RecipeRequest.h"\n#include "ReceiptBuilder.h"\n#include "AssetResolver.h"\n#include "BridgeUtils.h"\n#include "ReflectedFields.h"\n#include "Engine/Blueprint.h"\n#include "UObject/Package.h"\n#include "Misc/PackageName.h"\n${includes}\nnamespace {\nFString ObjectPathForPackage(const FString& Asset) { return Asset + TEXT(".") + FPackageName::GetShortName(Asset); }\n${functions}\n}\nvoid DispatchRecipeRequest(const FRecipeRequest& Request, FReceiptBuilder& Receipt) { FViewContract Contract; if (!FindViewContract(Request.Operation, Request.View, Contract)) { Receipt.Fail(TEXT("invalid_recipe_contract")); return; } ${body} }\n`);
     await fs.writeFile(path.join(sourceDir, 'RecipeBinding.h'), `#pragma once\n#define UE427_RECIPE_ID TEXT(${JSON.stringify(recipeId)})\n#define UE427_RECIPE_OPERATION TEXT(${JSON.stringify(recipe.operation)})\n#define UE427_RECIPE_VIEW TEXT(${JSON.stringify(recipe.view)})\n#define UE427_QUERY_HASH TEXT(${JSON.stringify(queryHash)})\n`);
     await fs.writeFile(path.join(sourceDir, `${moduleName}.cpp`), `#include "Modules/ModuleManager.h"\nIMPLEMENT_MODULE(FDefaultModuleImpl, ${moduleName})\n`);
     await fs.writeFile(path.join(sourceDir, `${moduleName}.Build.cs`), `using UnrealBuildTool;\npublic class ${moduleName} : ModuleRules { public ${moduleName}(ReadOnlyTargetRules Target) : base(Target) { PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs; bUseUnity = false; PrivateIncludePaths.Add(ModuleDirectory); PrivateDependencyModuleNames.AddRange(new string[] { ${modules.map(n => JSON.stringify(n)).join(', ')} }); } }\n`);
@@ -129,7 +120,9 @@ export async function generateConstrainedQueryModule({ spec, identity = {}, host
         !(*QuerySpec)->TryGetObjectField(TEXT("target"), TargetSpec) || !TargetSpec ||
         !(*TargetSpec)->TryGetStringField(TEXT("type"), Type) || Type != TEXT("UTexture2D")) throw std::runtime_error("target_binding_mismatch");
     (*TargetSpec)->TryGetStringField(TEXT("objectPath"), TargetPath);
-    if (TargetPath != TEXT(${JSON.stringify(objectPath)})) throw std::runtime_error("target_path_mismatch");
+    const std::string ExpectedTargetPathUtf8 = ${cppString(objectPath)};
+    const FString ExpectedTargetPath(UTF8_TO_TCHAR(ExpectedTargetPathUtf8.c_str()));
+    if (TargetPath != ExpectedTargetPath) throw std::runtime_error("target_path_mismatch");
     if (TargetPath.IsEmpty()) TargetPath = Asset + TEXT(".") + FPackageName::GetShortName(Asset);
     if (FPackageName::ObjectPathToPackageName(TargetPath) != Asset) throw std::runtime_error("target_package_mismatch");
     UTexture2D* Resident = FindObject<UTexture2D>(nullptr, *TargetPath);

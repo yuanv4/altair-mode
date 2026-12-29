@@ -1,22 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { localPath, readBytes } from '../../mcp/ue427/files.mjs';
-import { OPS_ABI, normalizeImports } from './ops-contract.mjs';
+import { localPath, readBytes } from '../fs-safety.mjs';
+import { OPS_ABI, OPS_DOMAINS, OPS_EXPORTS, normalizeImports } from './ops-contract.mjs';
+export { OPS_DOMAINS, OPS_EXPORTS };
 import { identity, publishOpsCandidate, sha256, verifyOpsCandidate } from './ops-store.mjs';
 import { buildNativeModule } from './native-module-builder.mjs';
 import { isProductionSourceEntry } from './production-source.mjs';
 import { fail } from '../errors.mjs';
 
-const domain = (operations, capabilities) => Object.freeze({ operations: Object.freeze(operations), capabilities: Object.freeze(capabilities) });
-export const OPS_DOMAINS = Object.freeze({
-  ActorOps: domain(['actor_batch'], ['actor_batch_v1']),
-  DataOps: domain(['data_batch', 'read_data_structure'], ['data_batch_typed_containers_v10', 'data_structure_typed_containers_v8']),
-  MaterialOps: domain(['material_batch', 'read_material_structure'], ['material_batch_v5', 'material_structure_v4']),
-  BlueprintOps: domain(['create_blueprint', 'blueprint_batch', 'read_blueprint_structure', 'discover_blueprint_graph'],
-    ['blueprint_create_v3', 'blueprint_batch_v4', 'blueprint_unlua_bind_v1', 'blueprint_delete_nodes_v1',
-      'widget_set_variable_v1', 'widget_animation_playback_range_v1', 'blueprint_structure_v3', 'blueprint_graph_discovery_v2']),
-});
-export const OPS_EXPORTS = Object.freeze(['UE427OpsDescribe', 'UE427OpsValidate', 'UE427OpsRun']);
 const sharedByDomain = {
   ActorOps: ['ComponentScalar.cpp', 'ComponentScalar.h', 'OpsAbi.h'],
   DataOps: ['BatchScalarParsing.cpp', 'BatchScalarParsing.h', 'BridgeUtils.h', 'ComponentScalar.cpp', 'ComponentScalar.h',

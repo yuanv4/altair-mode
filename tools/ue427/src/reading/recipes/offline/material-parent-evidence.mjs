@@ -1,6 +1,6 @@
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_READ_BUILDS } from '../../../contract/wire.mjs';
 
 const packagePattern = /^\/[A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)+$/;
@@ -84,8 +84,8 @@ export function collectMaterialParentEvidence({ project, session, build, startAs
   const reason = code => { if (!result.reasons.includes(code)) result.reasons.push(code); };
   if (!packageForObject(start)) { reason('unsupported_start_asset'); return result; }
   for (const input of receipts) {
-    if (typeof input !== 'string') throw new TypeError('receipts must be JSON strings');
-    result.input_bytes += Buffer.byteLength(input, 'utf8');
+    if (!isReceiptInput(input)) throw new TypeError('receipts must be JSON strings');
+    result.input_bytes += receiptBytes(input);
     if (result.input_bytes > maxInputBytes) { reason('input_bytes_budget'); return result; }
   }
   const byPackage = new Map();
@@ -160,6 +160,6 @@ export function collectMaterialParentEvidence({ project, session, build, startAs
 export const recipe = defineOfflineRecipe({
   id: 'analysis.material.parents', view: 'material', operation: 'inspect', mode: 'collection',
   budgetKeys: ["maxInputBytes","maxDepth","maxRecords"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, startAsset: args.source.asset, receipts: observations.map(item => item.text) }),
+  mapInput: ({ options, observations }) => ({ ...options, startAsset: options.asset, receipts: observations.map(item => item.receipt) }),
   execute: collectMaterialParentEvidence,
 });

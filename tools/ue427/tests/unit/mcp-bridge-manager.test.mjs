@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { discoverOpsSources } from '../../src/ops/ops-builder.mjs';
-import { dllName, identity, opsCache, opsTrustPath, readOpsTransaction, readOpsTrust, readOpsProvenance, sha256, opsProductRoot } from '../../src/ops/ops-store.mjs';
+import { dllName, identity, opsCache, opsTransactionPath, opsTrustPath, readOpsTransaction, readOpsTrust, readOpsProvenance, sha256, opsProductRoot } from '../../src/ops/ops-store.mjs';
 import { sourceDigest } from '../../src/ops/native-module-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -905,6 +905,9 @@ async function opsFixture(t) {
       assert.deepEqual(grant.approvedImports, { ActorOps: ['kernel32.dll'] });
       assert.ok(grant.expires <= Math.floor(Date.now() / 1000) + 30 && grant.expires > Date.now() / 1000);
       await assert.rejects(beforeOpsReloadPublish(requestId), /repeated/);
+      if (counters.mode === 'cancel_before_link') throw Object.assign(new Error('cancelled before publication'), {
+        code: 'cancelled', recovery: { publication: 'not_published', outcome: 'not_executed' },
+      });
       counters.reloads++;
       if (counters.mode === 'reject') throw Object.assign(new Error('busy'), { rejectedBeforeExecution: true, code: 'editor_busy' });
       if (!['ok', 'reuse_generation'].includes(counters.mode)) throw Object.assign(new Error('interrupted'), { code: counters.mode });
@@ -1048,6 +1051,25 @@ test('Ops rejects simultaneous cache DLL and manifest forgery, and unapproved im
   assert.equal(await readOpsTrust(c), null);
 });
 
+test('Ops recovery commits an active journal after interruption without another reload', async t => {
+  const { c, invoke, hot, counters, put } = await opsFixture(t);
+  counters.failCommit = true;
+  const { transactionId } = await invoke(hot);
+  const tx = await readOpsTransaction(c, transactionId);
+  assert.equal(tx.state, 'activated_not_committed');
+  assert.equal(await readOpsTrust(c), null);
+  // Restore the journal as it was immediately before the commit attempt.
+  await put(opsTransactionPath(c, transactionId), { ...tx, state: 'active' });
+  counters.failCommit = false;
+  const result = await invoke({ recoverTransactionId: transactionId });
+  assert.equal(result.state, 'committed', result.error);
+  assert.equal(result.diskCommitted, true);
+  assert.equal((await readOpsTrust(c)).activeManifestSha256, hot.candidateManifestSha256);
+  assert.equal((await readOpsTransaction(c, transactionId)).state, 'committed');
+  assert.equal(counters.reloads, 1);
+  assert.equal(counters.grants, 1);
+});
+
 test('Ops activation commit failure recovers only exact runtime, without reloading or swapping the kernel', async t => {
   const f = await opsFixture(t);
   const { c, invoke, hot, counters, runtime } = f;
@@ -1121,13 +1143,18 @@ test('Ops cold deployment honors locks, performs no IPC and preserves previous p
   assert.equal(f.counters.reloads, 0);
 });
 
-test('Ops definite rejection fails and each interrupted activation persists an unknown ID without replay', async t => {
+test('Ops distinguishes pre-publication cancellation from interrupted activation without replay', async t => {
   const f = await opsFixture(t);
-  for (const mode of ['reject', 'timeout', 'cancelled', 'lost_response']) {
+  for (const mode of ['cancel_before_link', 'reject', 'timeout', 'cancelled', 'lost_response']) {
     f.counters.mode = mode;
     const reply = await f.invoke(f.hot);
-    assert.equal(reply.state, mode === 'reject' ? 'failed' : 'unknown', reply.error);
-    assert.equal(reply.category, reply.state);
+    assert.equal(reply.state, ['reject', 'cancel_before_link'].includes(mode) ? 'failed' : 'unknown', reply.error);
+    if (mode === 'cancel_before_link') {
+      assert.equal(reply.runtimeActivated, false);
+      assert.equal(reply.replayAllowed, false);
+      assert.equal(f.counters.reloads, 0);
+    }
+    assert.equal(reply.category, mode === 'cancel_before_link' ? 'cancelled' : reply.state);
     const tx = await readOpsTransaction(f.c, reply.transactionId);
     assert.equal(tx.state, reply.state);
     assert.equal(tx.requestId, reply.requestId);

@@ -1,17 +1,21 @@
 import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, open, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { CODES, fail } from './errors.mjs';
+import { assertNoPathLinks } from './path-safety.mjs';
 import { encodeWire as encode } from './request-body.mjs';
 
 const MAX_RESPONSE = 8 * 1024 * 1024 + 4096;
 const normalize = (path) => resolve(path).replace(/\\/g, '/').toLowerCase();
 const pause = (ms) => new Promise(resolveWait => setTimeout(resolveWait, ms));
+const unsafePath = () => fail(CODES.unsafePath, 'Symbolic link or junction refused in Editor transport path');
 
 export async function discoverEndpoint(dir, project) {
   let endpoint;
   try {
-    const file = await open(resolve(dir, 'endpoint.json'), 'r');
+    const path = await assertNoPathLinks(resolve(dir, 'endpoint.json'), unsafePath, dirname(resolve(project)));
+    const file = await open(path, 'r');
     try { const stat = await file.stat(); if (!stat.isFile() || stat.size > 16384) throw new Error(); endpoint = JSON.parse(await file.readFile('utf8')); } finally { await file.close(); }
     const http = new URL(endpoint.http_url), ws = new URL(endpoint.ws_url);
     const validUrl = (url, protocol) => url.protocol === protocol && url.hostname === '127.0.0.1' && Number(url.port) > 0 && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash;
@@ -42,36 +46,61 @@ function post(endpoint, path, body, signal) {
   });
 }
 
-async function publish(path, temporary, data) {
-  const file = await open(temporary, 'wx');
-  try { try { await file.writeFile(data, 'utf8'); } finally { await file.close(); } await link(temporary, path); } finally { await rm(temporary, { force: true }); }
-}
 export async function submitHttp(endpoint, envelope, signal) { return post(endpoint, '/request', encode(envelope), signal); }
-async function readResult(path, signal) {
+async function readResult(path, signal, checked) {
   const deadline = Date.now() + 2000;
   while (Date.now() < deadline && !signal?.aborted) {
-    try { const file = await open(path, 'r'); try { const stat = await file.stat(); if (!stat.isFile() || stat.size > MAX_RESPONSE) throw new Error(); return JSON.parse(await file.readFile('utf8')); } finally { await file.close(); } }
-    catch (error) { if (error.code !== 'ENOENT') throw new Error('invalid Editor transport response'); }
+    try {
+      const file = await open(await checked(path), 'r');
+      try { const stat = await file.stat(); if (!stat.isFile() || stat.size > MAX_RESPONSE) throw new Error(); return JSON.parse(await file.readFile('utf8')); } finally { await file.close(); }
+    } catch (error) {
+      if (error.code === CODES.unsafePath) throw error;
+      if (error.code !== 'ENOENT') throw new Error('invalid Editor transport response');
+    }
     await pause(50);
   }
   throw Object.assign(new Error(signal?.aborted ? 'request wait cancelled' : 'Editor transport response unavailable'), { code: signal?.aborted ? 'cancelled' : 'timeout' });
 }
-export async function submitMailbox(endpoint, dir, envelope, signal) {
-  const requests = resolve(dir, 'requests'), results = resolve(dir, 'submission-results');
-  await mkdir(requests, { recursive: true }); await mkdir(results, { recursive: true });
-  const id = envelope.request.request_id, nonce = randomUUID(), path = resolve(requests, id + '.json'), output = resolve(results, nonce + '.json');
-  await publish(path, path + '.tmp', encode({ ...envelope, submission_id: nonce, token: endpoint.token }));
-  try { return await readResult(output, signal); }
-  finally { await rm(output, { force: true }); }
+async function exchangeMailbox(dir, signal, { requests, results, id, nonce, data, removeRequest, onLinked }) {
+  if (signal?.aborted) fail(CODES.cancelled, 'request cancelled before publication');
+  const projectDir = dirname(dirname(resolve(dir)));
+  const checked = target => assertNoPathLinks(target, unsafePath, projectDir);
+  const path = resolve(dir, requests, id + '.json'), output = resolve(dir, results, nonce + '.json');
+  if (dirname(path) !== resolve(dir, requests)) unsafePath();
+  await mkdir(await checked(dirname(path)), { recursive: true });
+  await mkdir(await checked(dirname(output)), { recursive: true });
+  await checked(output);
+  await checked(path);
+  const temporary = path + '.tmp';
+  const file = await open(await checked(temporary), 'wx');
+  try {
+    try { await file.writeFile(data, 'utf8'); } finally { await file.close(); }
+    const source = await checked(temporary);
+    const destination = await checked(path);
+    // No await between the final cancellation check and making the request visible.
+    if (signal?.aborted) fail(CODES.cancelled, 'request cancelled before publication');
+    await link(source, destination);
+    onLinked?.();
+  } finally { await rm(await checked(temporary), { force: true }); }
+  try { return await readResult(output, signal, checked); }
+  finally {
+    if (removeRequest) await rm(await checked(path), { force: true });
+    await rm(await checked(output), { force: true });
+  }
+}
+export async function submitMailbox(endpoint, dir, envelope, signal, onLinked) {
+  const nonce = randomUUID();
+  return exchangeMailbox(dir, signal, {
+    requests: 'requests', results: 'submission-results', id: envelope.request.request_id, nonce, onLinked,
+    data: encode({ ...envelope, submission_id: nonce, token: endpoint.token }), removeRequest: false,
+  });
 }
 async function lookupMailbox(endpoint, dir, query, signal) {
-  const nonce = randomUUID(), requests = resolve(dir, 'lookups'), results = resolve(dir, 'lookup-results');
-  await mkdir(requests, { recursive: true }); await mkdir(results, { recursive: true });
-  const path = resolve(requests, nonce + '.json'), output = resolve(results, nonce + '.json');
-  await publish(path, path + '.tmp', encode({ ...query, token: endpoint.token }));
-  try {
-    return await readResult(output, signal);
-  } finally { await rm(path, { force: true }); await rm(output, { force: true }); }
+  const nonce = randomUUID();
+  return exchangeMailbox(dir, signal, {
+    requests: 'lookups', results: 'lookup-results', id: nonce, nonce,
+    data: encode({ ...query, token: endpoint.token }), removeRequest: true,
+  });
 }
 export async function lookup(endpoint, dir, query, signal) {
   try { return await post(endpoint, '/lookup', encode(query), signal); }

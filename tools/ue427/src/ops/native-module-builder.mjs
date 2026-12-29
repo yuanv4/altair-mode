@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { inside, localPath, readBytes, utf8 } from '../../mcp/ue427/files.mjs';
+import { inside, localPath, readBytes, utf8 } from '../fs-safety.mjs';
 import { queryDigest } from '../reading/query-contract.mjs';
 
 const run = promisify(execFile);

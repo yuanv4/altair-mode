@@ -12,7 +12,7 @@ const moved = new Set(['AssetResolver.cpp', 'DataInspection.cpp', 'NiagaraInspec
 const read = name => readFileSync(moved.has(name) ? `${querySourceDir}${name}` : `${dir}Source/UE427EditorBridge/${name}`, 'utf8');
 const contract = read('ViewContract.cpp');
 const gate = readFileSync(`${querySourceDir}RecipeParameters.cpp`, 'utf8');
-const dispatcher = readFileSync(`${querySourceDir}RecipeDispatch.cpp`, 'utf8');
+const dispatcher = readFileSync(`${querySourceDir}DispatchData.cpp`, 'utf8');
 const resolver = read('AssetResolver.cpp');
 const data = read('DataInspection.cpp');
 
@@ -35,13 +35,11 @@ test('data routing and validation use shared contracts', () => {
     assert.ok(contract.includes(limitation), limitation);
   }
   assert.match(data, /bool InspectDataAsset\(/);
-  assert.match(dispatcher, /void DispatchData\(/);
+  assert.match(dispatcher, /void DispatchRecipeRequest\(/);
 });
 
 test('data resolution fails closed for nonresident loads', () => {
-  const branch = /void DispatchData\([^]*?\n\}/.exec(dispatcher)?.[0];
-  assert.ok(branch, 'data dispatcher exists');
-  assert.match(branch, /FResolvedAsset Resolved = ResolveAsset\(ObjectPathForPackage\(Request\.Asset\), Request\.bLoadIfNeeded\);\s*WriteResidency\(Receipt\.Get\(\), Resolved\);\s*if \(!Resolved\.ErrorCode\.IsEmpty\(\)\)\s*\{\s*Receipt\.Fail\(Resolved\.ErrorCode, TEXT\("unsupported"\)\);\s*return;\s*\}/);
+  assert.match(dispatcher, /FResolvedAsset Resolved = ResolveAsset\(ObjectPathForPackage\(Request\.Asset\), Request\.bLoadIfNeeded\);\s*WriteResidency\(Receipt\.Get\(\), Resolved\);\s*if \(!Resolved\.ErrorCode\.IsEmpty\(\)\)\s*\{\s*Receipt\.Fail\(Resolved\.ErrorCode, TEXT\("unsupported"\)\);\s*return;\s*\}/);
   assert.match(resolver, /if \(!Resolved\.Asset\) Resolved\.ErrorCode = TEXT\("asset_not_loaded"\);\s*return Resolved;/);
   assert.match(resolver, /if \(!Resolved\.Asset && bLoadIfNeeded\)\s*\{[^}]*Resolved\.ErrorCode = TEXT\("asset_loading_disabled_pending_registry_synchronization"\);\s*return Resolved;/);
   assert.doesNotMatch(resolver, /GetAssetByObjectPath|StaticLoadObject|LoadObject\s*</);
@@ -96,6 +94,8 @@ test('Niagara stays optional for every non-Niagara view', () => {
   assert.doesNotMatch(build, /"Niagara(?:Editor)?"/);
   assert.match(read('NiagaraInspection.cpp'), /bool IsNiagaraAvailable\(\)/);
   assert.ok(read('NiagaraInspection.h').includes('No Niagara link dependency'));
-  assert.ok(dispatcher.includes('IsNiagaraAvailable()'));
-  assert.match(dispatcher, /Receipt\.Fail\(TEXT\("niagara_unavailable"\), TEXT\("unsupported"\)\)/);
+  const niagara = readFileSync(querySourceDir + 'DispatchNiagara.cpp', 'utf8');
+  assert.doesNotMatch(dispatcher, /Niagara/);
+  assert.ok(niagara.includes('IsNiagaraAvailable()'));
+  assert.match(niagara, /Receipt\.Fail\(TEXT\("niagara_unavailable"\), TEXT\("unsupported"\)\)/);
 });

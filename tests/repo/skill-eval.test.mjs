@@ -243,6 +243,11 @@ test('preparePlan separates suite and variant hashes, handles mounts and trigger
     { blind_id: packMeta.item_ids[1], invalid: true, invalid_reason: 'environment contamination' },
   ];
   const card = unblind(expDir, { locked: true, review_pack_sha256: pack.review_pack_sha256, reviews });
+  const manifest = JSON.parse(readFileSync(join(expDir, 'coordinator', 'manifest.json'), 'utf8'));
+  for (const key of ['plan_sha256', 'suite_sha256']) {
+    assert.match(card[key], /^[a-f0-9]{64}$/);
+    assert.equal(card[key], manifest[key]);
+  }
   assert.equal(card.coverage.totalRuns, 2);
   assert.equal(card.coverage.scored, 1);
   assert.equal(card.coverage.invalid, 1);

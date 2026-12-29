@@ -12,7 +12,7 @@ const querySourceDir = fileURLToPath(new URL('../../native/QueryRecipes/Source/'
 const read = name => readFileSync(['AssetResolver.cpp', 'MaterialInspection.cpp'].includes(name) ? `${querySourceDir}${name}` : `${dir}Source/UE427EditorBridge/${name}`, 'utf8');
 const contract = read('ViewContract.cpp');
 const gate = readFileSync(`${querySourceDir}RecipeParameters.cpp`, 'utf8');
-const dispatcher = readFileSync(`${querySourceDir}RecipeDispatch.cpp`, 'utf8');
+const dispatcher = readFileSync(`${querySourceDir}DispatchMaterial.cpp`, 'utf8');
 const resolver = read('AssetResolver.cpp');
 const material = read('MaterialInspection.cpp');
 
@@ -32,15 +32,13 @@ test('material protocol is distinct and rejects every filter', () => {
     assert.ok(gate.includes(`TEXT("${error}")`), error);
   }
   assert.match(material, /bool InspectMaterialAsset\(/);
-  assert.match(dispatcher, /void DispatchMaterial\(const FRecipeRequest&/);
+  assert.match(dispatcher, /void DispatchRecipeRequest\(const FRecipeRequest&/);
   assert.match(readFileSync(new URL('../../native/Shared/ReflectedFields.h', import.meta.url), 'utf8'), /FReadFieldSets/);
   assert.ok(contract.includes('local-material-properties-expression-inputs-or-instance-overrides'));
 });
 
 test('material resolution preserves resident assets and fails closed on nonresident loads', () => {
-  const branch = /void DispatchMaterial\([^]*?\n\}/.exec(dispatcher)?.[0];
-  assert.ok(branch, 'material dispatcher exists');
-  assert.match(branch, /FResolvedAsset Resolved = ResolveAsset\(ObjectPathForPackage\(Request\.Asset\), Request\.bLoadIfNeeded\);\s*WriteResidency\(Receipt\.Get\(\), Resolved\);\s*if \(!Resolved\.ErrorCode\.IsEmpty\(\)\)\s*\{\s*Receipt\.Fail\(Resolved\.ErrorCode, TEXT\("unsupported"\)\);\s*return;\s*\}/);
+  assert.match(dispatcher, /FResolvedAsset Resolved = ResolveAsset\(ObjectPathForPackage\(Request\.Asset\), Request\.bLoadIfNeeded\);\s*WriteResidency\(Receipt\.Get\(\), Resolved\);\s*if \(!Resolved\.ErrorCode\.IsEmpty\(\)\)\s*\{\s*Receipt\.Fail\(Resolved\.ErrorCode, TEXT\("unsupported"\)\);\s*return;\s*\}/);
   assert.match(resolver, /if \(!Resolved\.Asset\) Resolved\.ErrorCode = TEXT\("asset_not_loaded"\);\s*return Resolved;/);
   assert.match(resolver, /if \(!Resolved\.Asset && bLoadIfNeeded\)\s*\{[^}]*Resolved\.ErrorCode = TEXT\("asset_loading_disabled_pending_registry_synchronization"\);\s*return Resolved;/);
   assert.doesNotMatch(resolver, /GetAssetByObjectPath|StaticLoadObject|LoadObject\s*</);

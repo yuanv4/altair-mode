@@ -40,12 +40,37 @@ const onlyFileWith = (pattern) => cppFiles.filter(name => count(name, pattern) >
 
 test('native grants and image exports require case-sensitive matches before loading code', () => {
   assert.match(files['NativeModule.h'], /Value\.Equals\(Expected, ESearchCase::CaseSensitive\)/);
-  const action = files['ActionHost.cpp'];
-  for (const key of ['requestId', 'epoch', 'session', 'slot', 'input', 'manifest', 'previousPin']) {
-    assert.ok(action.includes('Matches(Grant, TEXT("' + key + '")'));
+  const common = files['NativeModule.h'];
+  for (const key of ['version', 'requestId', 'epoch', 'session']) {
+    assert.ok(common.includes('Matches(Grant, TEXT("' + key + '")'));
   }
-  assert.ok(files['QueryHost.cpp'].includes('Matches(Grant, TEXT("manifestSha256")'));
+  assert.match(common, /FGuid::ParseExact\(Request.RequestId, EGuidFormats::DigitsWithHyphens/);
+  assert.match(common, /UserSettingsDir\(\)[^]*FPaths::IsRelative\(Base\)/);
+  assert.match(common, /NormalizePath\(GrantProject\)\.Equals\(NormalizePath\(Request.Project\), ESearchCase::IgnoreCase\)/);
+  assert.match(common, /Out.Expires > Now && Out.Expires <= Now \+ 30/);
+  for (const [host, fields] of [
+    ['ActionHost.cpp', ['slot', 'input', 'manifest', 'previousPin']],
+    ['QueryHost.cpp', ['queryHash', 'manifestSha256', 'previousPin']],
+    ['OpsHost.cpp', ['transactionId', 'expectedRuntimeManifestSha256', 'candidateManifestSha256']],
+  ]) {
+    for (const key of fields) assert.ok(files[host].includes('Matches(Grant, TEXT("' + key + '")'), host + '.' + key);
+    assert.match(files[host], /ReadGrantDocument\(Request,/);
+    assert.equal(files[host].includes('DeleteFileW(*Document.Path)'), host !== 'QueryHost.cpp');
+  }
+  assert.match(files['OpsHost.cpp'], /ExactSet\(Keys, Fields\)[^]*approvedImports[^]*FloorToDouble\(Document.Expires\)/);
   assert.match(files['QueryImagePolicy.cpp'], /return Name\.Equals\(Entry, ESearchCase::CaseSensitive\)/);
+});
+
+test('all native hosts use the same lossless UTF-8 decoder for grants, manifests and DLL output', () => {
+  const common = files['NativeModule.h'];
+  assert.match(common, /DecodeStrictJson[^]*!Bytes.Num\(\) \|\| Bytes.Contains\(0\)[^]*FUTF8ToTCHAR[^]*FTCHARToUTF8[^]*Encoded.Length\(\) != Bytes.Num\(\)[^]*FMemory::Memcmp[^]*Deserialize/);
+  assert.match(common, /ReadGrantDocument[^]*FLockedImage File[^]*File.Read\([^]*DecodeStrictJson\(Bytes, Out.Json\)/);
+  for (const host of ['ActionHost.cpp', 'QueryHost.cpp', 'OpsHost.cpp']) {
+    assert.doesNotMatch(files[host], /Decode(?:Ops)?Json\(/);
+    assert.match(files[host], /DecodeStrictJson\((?:Manifest)?Bytes, (?:Manifest|Object)\)/);
+    assert.match(files[host], /DecodeStrictJson\(Output.Bytes, Result\)/);
+  }
+  assert.match(files['OpsHost.cpp'], /DecodeStrictJson\(Out.Bytes, Description\)/);
 });
 
 test('query identities use exact strings while Windows paths keep case-insensitive checks', () => {
@@ -108,21 +133,21 @@ test('legacy readers stay resident-only and Blueprint loading uses its guarded s
   assert.match(resolver, /Resolved\.Asset = FindObject<UObject>\(nullptr, \*ObjectPath\);\s*Resolved\.bWasLoaded = Resolved\.Asset != nullptr;/);
   assert.match(resolver, /if \(!Resolved\.Asset && bLoadIfNeeded\)\s*\{[^}]*Resolved\.ErrorCode = TEXT\("asset_loading_disabled_pending_registry_synchronization"\);\s*return Resolved;/);
   assert.match(resolver, /if \(!Resolved\.Asset\) Resolved\.ErrorCode = TEXT\("asset_not_loaded"\);\s*return Resolved;/);
-  const blueprint = /void DispatchBlueprint\([^]*?\n\}/.exec(files['RecipeDispatch.cpp'])?.[0];
-  assert.ok(blueprint, 'DispatchBlueprint exists');
+  const blueprint = files['DispatchBlueprintCommon.h'];
+  assert.match(blueprint, /if \(BP->bBeingCompiled\)[^]*blueprint_compiling[^]*return nullptr;/);
   assert.match(blueprint, /UBlueprint\* BP = FindObject<UBlueprint>\(nullptr, \*ObjectPathName\);\s*Resolved\.bWasLoaded = BP != nullptr;\s*Resolved\.Asset = BP;/);
-  assert.match(blueprint, /if \(!BP\) Resolved\.ErrorCode = Request\.bLoadIfNeeded\s*\? TEXT\("asset_loading_disabled_pending_registry_synchronization"\)\s*:\s*TEXT\("asset_not_loaded"\);\s*WriteResidency\(Receipt\.Get\(\), Resolved\);\s*if \(!Resolved\.ErrorCode\.IsEmpty\(\)\)\s*\{\s*Receipt\.Fail\(Resolved\.ErrorCode\);\s*return;\s*\}/);
+  assert.match(blueprint, /if \(!BP\) Resolved\.ErrorCode = Request\.bLoadIfNeeded\s*\? TEXT\("asset_loading_disabled_pending_registry_synchronization"\)\s*:\s*TEXT\("asset_not_loaded"\);\s*WriteResidency\(Receipt\.Get\(\), Resolved\);\s*if \(!Resolved\.ErrorCode\.IsEmpty\(\)\)\s*\{\s*Receipt\.Fail\(Resolved\.ErrorCode\);\s*return nullptr;\s*\}/);
   assert.doesNotMatch(blueprint, /\b(?:StaticLoadObject|LoadObject|LoadPackage)\s*(?:<|\()/);
   assert.match(files['AssetResolver.h'], /void WriteResidency/);
-  assert.deepEqual(onlyFileWith(/WriteResidency\(/g).sort(), ['AssetResolver.cpp', 'RecipeDispatch.cpp']);
+  assert.deepEqual(onlyFileWith(/WriteResidency\(/g).sort(), [
+    'AssetResolver.cpp', 'DispatchData.cpp', 'DispatchMaterial.cpp', 'DispatchNiagara.cpp', 'DispatchProperties.cpp',
+  ]);
 });
 
 test('recipe collectors report resolver errors with residency before returning', () => {
-  const dispatcher = files['RecipeDispatch.cpp'];
-  const views = ['Niagara', 'Material', 'Data'];
-  for (const view of views) {
-    const body = new RegExp(`void Dispatch${view}\\([^]*?\\n\\}`).exec(dispatcher)?.[0];
-    assert.ok(body, `Dispatch${view} exists`);
+  for (const view of ['Niagara', 'Material', 'Data']) {
+    const body = files['Dispatch' + view + '.cpp'];
+    assert.match(body, /void DispatchRecipeRequest\(/);
     assert.match(body, new RegExp(`FResolvedAsset Resolved = ResolveAsset\\(ObjectPathForPackage\\(Request\\.Asset\\), Request\\.bLoadIfNeeded\\);\\s*WriteResidency\\(Receipt\\.Get\\(\\), Resolved\\);\\s*if \\(!Resolved\\.ErrorCode\\.IsEmpty\\(\\)\\)\\s*\\{\\s*Receipt\\.Fail\\(Resolved\\.ErrorCode, TEXT\\("unsupported"\\)\\);\\s*return;\\s*\\}`), view);
     if (view === 'Niagara') {
       assert.match(body, /if \(!IsNiagaraAvailable\(\)\)\s*\{\s*Receipt\.Fail\(TEXT\("niagara_unavailable"\), TEXT\("unsupported"\)\);\s*return;\s*\}\s*FResolvedAsset Resolved = ResolveAsset\(/);
@@ -207,8 +232,8 @@ test('the kernel queues a frozen input only after resolving an active Ops domain
   assert.match(gate, /ops_module_unavailable[^]*Serialize\(Body,[^]*TCondensedJsonPrintPolicy<TCHAR>[^]*&Request\.OpsInputUtf8[^]*if \(!BindOpsRequest\(Request, Result\.ErrorCode\)\) return Result;\s*Result\.bAccepted = true;/);
   assert.doesNotMatch(gate, /Deserialize/);
   assert.doesNotMatch(dispatcher, /HasActiveOps|#include "(?:Blueprint|Actor|Data|Material)/);
-  assert.match(dispatcher, /if \(!Request\.OpsBound\.Domain\.IsEmpty\(\) \|\| Request\.OpsBound\.bBoundToOpsHost\)\s*\{\s*ExecuteOpsRequest\(Request, Receipt\); return;\s*\}\s*FString Reason;\s*if \(IsEditorBusy\(Reason\)\)/);
-  for (const op of ['save_packages', 'live_coding', 'exec_python', 'search_assets', 'query']) {
+  assert.match(dispatcher, /if \(!Request\.OpsBound\.Domain\.IsEmpty\(\) \|\| Request\.OpsBound\.bBoundToOpsHost\)\s*\{\s*ExecuteOpsRequest\(Request, Receipt\); return;\s*\}\s*if \(Request\.Operation == TEXT\("live_coding"\)\)/);
+  for (const op of ['save_packages', 'exec_python', 'search_assets', 'query']) {
     assert.ok(dispatcher.indexOf('Request.Operation == TEXT("' + op + '")') > dispatcher.indexOf('IsEditorBusy(Reason)'), op);
   }
   assert.deepEqual(onlyFileWith(/bool NativeModule::Executing\s*=/), ['NativeModule.cpp']);
@@ -312,7 +337,7 @@ test('one canonical reflected-value writer carries every per-view policy', () =>
   assert.match(writer, /static const FReflectedValuePolicy Table\[\]/);
   for (const scope of ['Defaults', 'Data', 'Material', 'Niagara']) assert.ok(writer.includes(`EReflectedValueScope::${scope}`), scope);
   // Lazy reflection pointers are guarded, never dereferenced blindly.
-  assert.match(writer, /if \(!EnumProperty->GetEnum\(\)\) return Omit\(TEXT\("enum_unavailable"\)\)/);
+  assert.match(writer, /FNumericProperty\* Underlying = EnumProperty->GetUnderlyingProperty\(\);\s*if \(!EnumProperty->GetEnum\(\) \|\| !Underlying\) return Omit\(TEXT\("enum_unavailable"\)\);\s*const int64 Number = Underlying->GetSignedIntPropertyValue\(Data\);/);
   assert.match(writer, /if \(!StructProperty->Struct\) return Omit\(TEXT\("struct_unavailable"\)\)/);
   assert.ok(writer.includes('enum_unknown_numeric'));
   assert.ok(writer.includes('raw_parameter_bytes_not_decoded'));
@@ -424,6 +449,19 @@ test('status handshake bypasses busy while queries still honour it', () => {
   assert.match(dispatcher, /legacy_read_operation_disabled/);
 });
 
+test('Live Coding handles PIE after all other busy checks and before the general busy gate', () => {
+  const dispatcher = files['Dispatcher.cpp'];
+  const live = dispatcher.indexOf('if (Request.Operation == TEXT("live_coding"))');
+  const busy = dispatcher.indexOf('if (IsEditorBusy(Reason))');
+  assert.ok(live >= 0 && live < busy);
+  assert.match(dispatcher.slice(live, busy), /if \(IsEditorBusy\(LiveCodingBusy\) && LiveCodingBusy != TEXT\("pie_active"\)\)\s*\{ Receipt\.Fail\(LiveCodingBusy, TEXT\("busy"\)\); return; \}[^]*DispatchLiveCoding\(/);
+  const checks = files['EditorBusy.cpp'];
+  for (const reason of ['not_game_thread', 'garbage_collection', 'package_save', 'object_loading', 'async_loading']) {
+    assert.ok(checks.indexOf(reason) >= 0 && checks.indexOf(reason) < checks.indexOf('pie_active'), reason);
+  }
+  assert.match(files['LiveCodingBridge.cpp'], /SetBoolField\(TEXT\("pie_active"\), bPieActive\)[^]*if \(Action == TEXT\("status"\)\)\s*\{\s*Receipt\.SetStatus\(TEXT\("ok"\)\);\s*return;\s*\}\s*if \(bPieActive\)\s*\{\s*Receipt\.Fail\(TEXT\("live_coding_disabled_during_pie"\), TEXT\("busy"\)\)/);
+});
+
 test('readers take resolved assets and no longer write envelope or residency facts', () => {
   const resolverInclude = /#include "AssetResolver\.h"/;
   assert.match(files['DataInspection.h'], resolverInclude);
@@ -513,7 +551,6 @@ test('OpsHost limits declarations to the same nine official operations as the bu
   assert.equal(Object.values(OPS_DOMAINS).flatMap(d => d.operations).length, 9);
   assert.match(host, /ValidateOpsModuleDeclaration[\s\S]*ExactSet\(Operations, Allowed\.Operations\)/);
   assert.match(host, /Describe\(nullptr, 0, &Out, &CopyOutput\)/);
-  assert.match(host, /NormalizePath\(GrantProject\)\.Equals\(NormalizePath\(Request.Project\), ESearchCase::IgnoreCase\)/);
   assert.match(host, /Active->Validate\([^]*ops_validation_failed[^]*!Out.bExceeded && OpsRouting::IsValidationCode[^]*FUTF8ToTCHAR/);
   assert.match(host, /OpsRouting::Generation\(Previous, Pair.Value, LastGeneration\)/);
   for (const name of ['Describe', 'Validate', 'Run']) {

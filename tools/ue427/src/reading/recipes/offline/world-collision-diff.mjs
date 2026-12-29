@@ -1,3 +1,4 @@
+import { isReceiptInput, receiptBytes } from '../../../protocol.mjs';
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
 import { indexWorldCollision } from './world-collision-index.mjs';
@@ -10,8 +11,8 @@ export function diffWorldCollision({ project, session, build, asset, before, aft
   for (const n of [maxInputBytes, maxActors, maxComponents, maxChanges]) {
     if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
   }
-  if (typeof before !== 'string' || typeof after !== 'string') throw new TypeError('receipts must be strings');
-  const bytes = Buffer.byteLength(before, 'utf8') + Buffer.byteLength(after, 'utf8');
+  if (!isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError('receipts must be strings');
+  const bytes = receiptBytes(before) + receiptBytes(after);
   if (bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   const index = receipt => indexWorldCollision({ project, session, build, asset, receipt, maxInputBytes, maxActors, maxComponents });
   const left = index(before), right = index(after);
@@ -100,6 +101,6 @@ export function diffWorldCollision({ project, session, build, asset, before, aft
 export const recipe = defineOfflineRecipe({
   id: 'analysis.world.collision-diff', view: 'world', operation: 'inspect', mode: 'pair',
   budgetKeys: ["maxInputBytes","maxActors","maxComponents","maxChanges"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, before: observations[0].text, after: observations[1].text, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
+  mapInput: ({ options, observations }) => ({ ...options, before: observations[0].receipt, after: observations[1].receipt, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
   execute: diffWorldCollision,
 });

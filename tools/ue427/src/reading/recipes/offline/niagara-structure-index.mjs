@@ -1,6 +1,6 @@
-import { defineOfflineRecipe } from './recipe.mjs';
+import { AnalysisOutputLimit, defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { createRequest } from '../../../request.mjs';
 import { OFFLINE_READ_BUILDS, NIAGARA_SECTIONS } from '../../../contract/wire.mjs';
 
@@ -9,11 +9,11 @@ const text = value => typeof value === 'string' && value.trim().length > 0;
 const bytes = value => Buffer.byteLength(JSON.stringify(value), 'utf8');
 
 /** Offline index of one receipt. Selectors and identity are caller-supplied, not inferred from its echoes. */
-export function indexNiagaraStructure({ project, session, build, asset, requestId, sections, objectPaths, receipt, maxInputBytes, maxRecords, maxOutputBytes }) {
-  if (![project, session, asset, requestId].every(text) || !OFFLINE_READ_BUILDS.includes(build) || typeof receipt !== 'string') throw new TypeError('invalid identity or receipt');
-  for (const n of [maxInputBytes, maxRecords, maxOutputBytes]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
+export function indexNiagaraStructure({ project, session, build, asset, requestId, sections, objectPaths, receipt, maxInputBytes, maxRecords, maxOutputBytes, maxTruncatedOutputBytes = maxOutputBytes }) {
+  if (![project, session, asset, requestId].every(text) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError('invalid identity or receipt');
+  for (const n of [maxInputBytes, maxRecords, maxOutputBytes, maxTruncatedOutputBytes]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
   const request = createRequest({ operation: 'inspect_niagara', project, session, asset, sections, objectPaths });
-  const inputBytes = Buffer.byteLength(receipt, 'utf8');
+  const inputBytes = receiptBytes(receipt);
   if (inputBytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   const r = readOfflineObservation(receipt, header => {
     if (!object(header) || header.status !== 'ok' || header.project !== project || header.session !== session || header.build_id !== build || header.view !== 'full' || !text(header.asset) || ![asset, `${asset}.${asset.slice(asset.lastIndexOf('/') + 1)}`].includes(header.asset)) throw new TypeError('receipt identity mismatch');
@@ -128,18 +128,21 @@ export function indexNiagaraStructure({ project, session, build, asset, requestI
   }
   for (const section of requested) if (!sectionResults[section].reasons.length) sectionResults[section].status = 'observed';
   // Reasons added after admission are also part of the byte budget.
-  while (bytes(output) > maxOutputBytes && output.records.length) {
+  if (!exhausted && bytes(output) <= maxOutputBytes) return output;
+  output.status = 'truncated';
+  const limit = Math.min(maxOutputBytes, maxTruncatedOutputBytes);
+  while (bytes(output) > limit && output.records.length) {
     const removed = output.records.pop();
     reason(removed.section, 'output_bytes_budget');
     sectionResults[removed.section].status = 'unknown';
   }
-  if (bytes(output) > maxOutputBytes) throw new RangeError('output byte budget too small for metadata');
+  if (bytes(output) > limit) throw new AnalysisOutputLimit('output byte budget too small for metadata');
   return output;
 }
 
 export const recipe = defineOfflineRecipe({
   id: 'analysis.niagara.structure', view: 'full', operation: 'inspect_niagara', mode: 'single',
   budgetKeys: ["maxInputBytes","maxRecords"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, asset: args.source.asset.split('.')[0], sections: args.source.selection.sections, objectPaths: args.source.selection.objectPaths }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt, asset: options.asset.split('.')[0], sections: observations[0].source.selection.sections, objectPaths: observations[0].source.selection.objectPaths }),
   execute: indexNiagaraStructure,
 });

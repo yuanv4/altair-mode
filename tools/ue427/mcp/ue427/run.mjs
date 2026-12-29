@@ -15,11 +15,10 @@ const string = { type: 'string' };
 const integer = { type: 'integer' };
 const projectProp = description => ({ type: 'string', description });
 const pick = (obj, keys) => Object.fromEntries(keys.filter(key => Object.hasOwn(obj, key)).map(key => [key, structuredClone(obj[key])]));
-const annFor = name => MCP_TOOL_ANNOTATIONS[name];
 
 const structureContents = ['blueprint.structure', 'data.structure', 'material.structure'];
 const loadContents = [...structureContents, 'graph'];
-const nativeQueryContents = Object.keys(contents).filter(id => !contents[id].native && !contents[id].analysis);
+const nativeQueryContents = Object.keys(contents).filter(id => !contents[id].disabled && !contents[id].native && !contents[id].analysis);
 const nativeQueryRecipes = Object.keys(recipes).filter(id => recipes[id].executor === 'cpp_module');
 
 const searchProps = core.get('ue427_search').parameters.properties;
@@ -31,11 +30,10 @@ const pythonProps = core.get('ue427_python').parameters.properties;
 const bridgeProps = core.get('ue427_bridge').parameters.properties;
 const buildProps = core.get('ue427_build').parameters.properties;
 
-export const toolDefinitions = [
+const rawMcpToolDefinitions = [
   // 7 read-only / offline observation tools
   {
     name: 'ue427_read',
-    annotations: annFor('ue427_read'),
     description: 'Pure offline UE4.27 read catalog discovery (action=discover without target), edit schema lookup (editAction/op), offline edit/query preflight (validate_edit/validate_query), and historical receipt expansion/analysis/projection (source). Does not access the Editor or execute native DLLs. Use ue427_load for fixed structure reads and ue427_native mode=query for live resident queries.',
     parameters: {
       type: 'object',
@@ -53,7 +51,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_search',
-    annotations: annFor('ue427_search'),
     description: 'Search the bounded AssetRegistry disk index (action=assets, live IPC read without loading assets) or enumerate offline .uasset/.umap inventory under explicit content roots with optional receipt matching (action=inventory; offline, no Editor IPC). Use ue427_load content=graph for Blueprint graph discovery.',
     parameters: {
       type: 'object',
@@ -68,7 +65,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_inspect_runtime',
-    annotations: annFor('ue427_inspect_runtime'),
     description: 'Read-only Editor runtime inspection: bounded log entries with sequence cursor (action=logs), runtime state with dirty_packages and existing in-memory Blueprint compile diagnostics (action=state), PIE status (action=pie_status), Automation test list (action=automation_list), and Automation status (action=automation_status). Never compiles, loads assets, or starts PIE. Safe while PIE is active. Use ue427_screenshot to capture PNGs and ue427_play to control PIE/Automation.',
     parameters: {
       type: 'object',
@@ -84,7 +80,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_bridge',
-    annotations: annFor('ue427_bridge'),
     description: 'Inspect the UE4.27 Editor bridge without modifying files: status (live Editor handshake), preflight (live runtime identity/capability check without disk checks), check (disk and Editor scope, no IPC required), or verify (live compatibility check). Use ue427_bridge_maintain for prepare or deploy.',
     parameters: {
       type: 'object',
@@ -100,7 +95,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_build',
-    annotations: annFor('ue427_build'),
     description: 'Read-only UE4.27 build helpers: action=plan (offline target/engine/Live Coding discovery), action=check (fast static C++ and Runtime module boundary preflight on project source), or action=diagnose_log (offline structured first-causal-error extraction for UHT/UBT/MSVC/Clang/Linker/Cook/UAT/Gradle logs). Use ue427_compile to run a build.',
     parameters: {
       type: 'object',
@@ -119,7 +113,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_lookup',
-    annotations: annFor('ue427_lookup'),
     description: 'Look up the state or retained receipt of an existing Editor request by its original project, session and requestId. Never replay the request.',
     parameters: {
       type: 'object',
@@ -134,7 +127,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_performance',
-    annotations: annFor('ue427_performance'),
     description: 'Verify existing local CSV, engine log and capture metadata, or summarize an existing frame CSV offline.',
     parameters: {
       type: 'object',
@@ -159,7 +151,6 @@ export const toolDefinitions = [
   // 9 side-effect / loading / execution tools (truthful annotations; configure personal allowlists in host)
   {
     name: 'ue427_load',
-    annotations: annFor('ue427_load'),
     description: 'Load-capable fixed native UE4.27 inspections: blueprint.structure, data.structure, material.structure, and Blueprint graph discovery (content=graph). May load targets/dependencies and trigger PostLoad, compilation, or plugin callbacks. Does not save assets or execute dynamic native query DLLs.',
     parameters: {
       type: 'object',
@@ -178,7 +169,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_screenshot',
-    annotations: annFor('ue427_screenshot'),
     description: 'Capture an Editor or PIE PNG screenshot to an explicit absolute output_path inside the project directory and return its path in the receipt (set inlineImage=true to also attach the verified PNG as an MCP image content block). Disk write side effect; refuses symbolic links/junctions, refuses overwriting unless overwrite=true, and is unavailable under -NullRHI.',
     parameters: {
       type: 'object',
@@ -194,7 +184,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_edit',
-    annotations: annFor('ue427_edit'),
     description: 'Create a Blueprint or apply one ordered in-memory undo group (batch for Blueprint/UMG, data_batch, material_batch or actor_batch) outside PIE. Does NOT save to disk — use ue427_save separately. Inspect first and copy exact expected values including raw binary32 floats. Blueprint compilation updates the CDO before defaults match. Loading and compilation may run callbacks. Failure stops later operations and may leave changes. No automatic save or retry. Use ue427_read action=validate_edit for offline checks.',
     parameters: {
       type: 'object',
@@ -210,7 +199,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_save',
-    annotations: annFor('ue427_save'),
     description: 'Persist explicit /Game/... UE4.27 packages to disk outside PIE (no blind save_all). Always separate from ue427_edit; inspect dirty state and edit results before saving.',
     parameters: {
       type: 'object',
@@ -225,7 +213,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_play',
-    annotations: annFor('ue427_play'),
     description: 'Control Play-In-Editor (PIE) sessions and Automation runs (pie_start, pie_stop, automation_run, automation_stop). Refuses to start over or stop a user-owned PIE session. Stop requests report stop_requested and stopped honestly. Use ue427_inspect_runtime for pie_status, automation_list and automation_status.',
     parameters: {
       type: 'object',
@@ -240,7 +227,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_compile',
-    annotations: annFor('ue427_compile'),
     description: 'Run a project-locked UE4.27 UBT or native Live Coding compile. Refuses unsafe Hot Reload fallback and refuses Live Coding when headerChanged=true. Requires explicit closeEditor/reopenEditor to close or reopen a running Editor. Use ue427_build for plan, check or diagnose_log.',
     parameters: {
       type: 'object',
@@ -255,7 +241,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_bridge_maintain',
-    annotations: annFor('ue427_bridge_maintain'),
     description: 'Build cached UE4.27 bridge binaries (action=prepare; running Editor may stay open) or deploy the prepared cache into the shared engine plugin directory affecting ALL projects using that engine (action=deploy; requires an already-prepared cache, refuses closeEditor, and requires explicit enableProject=true if the .uproject must be modified to enable the plugin). For an Ops-only deployment specify reloadOps=true, session, candidateManifestSha256 and approvedImports. Use recoverTransactionId alone to finish a verified activation. Use ue427_bridge for check/status/preflight/verify.',
     parameters: {
       type: 'object',
@@ -272,7 +257,6 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_native',
-    annotations: annFor('ue427_native'),
     description: 'Execute a compiled native UE4.27 DLL inside the Editor process (full Editor process privileges). mode=query runs a resident cpp_module query or constrained cpp.query (pass queryCandidate to stage/pin a new DLL, omit to reuse a session pin). mode=action runs a synchronous edit.*/write.*/control.* action DLL (pass actionCandidate to add/replace code, omit to reuse a session pin). No automatic compilation. Writes short-lived host grants verified by the C++ bridge.',
     parameters: {
       type: 'object',
@@ -299,21 +283,28 @@ export const toolDefinitions = [
   },
   {
     name: 'ue427_python',
-    annotations: annFor('ue427_python'),
     description: core.get('ue427_python').description,
     parameters: {
       type: 'object',
       additionalProperties: false,
       required: ['project', 'session', 'code'],
       properties: {
-        ...pick(pythonProps, ['project', 'session', 'code', 'execution_mode', 'undo_group', 'undo_label', 'max_output_bytes']),
+        ...pick(pythonProps, ['project', 'session', 'code', 'execution_mode', 'file_execution_scope', 'unattended', 'undo_group', 'undo_description']),
         project: projectProp('Absolute local .uproject path.'),
       },
     },
   },
 ];
 
-const toolNames = new Set(toolDefinitions.map(t => t.name));
+const toolNames = new Set(rawMcpToolDefinitions.map(t => t.name));
+const annotatedNames = Object.keys(MCP_TOOL_ANNOTATIONS);
+if (toolNames.size !== rawMcpToolDefinitions.length || toolNames.size !== annotatedNames.length ||
+    annotatedNames.some(name => !toolNames.has(name))) {
+  throw new Error('MCP definitions must match ToolAnnotations exactly, with no duplicate or missing names');
+}
+export const toolDefinitions = rawMcpToolDefinitions.map(tool => ({
+  ...tool, annotations: MCP_TOOL_ANNOTATIONS[tool.name],
+}));
 
 const queryOnlyKeys = ['content', 'recipe', 'fields', 'rows', 'query', 'subject', 'selector', 'projection', 'budget', 'maxOutputBytes', 'queryCandidate', 'action'];
 const actionOnlyKeys = ['slot', 'params', 'actionCandidate'];

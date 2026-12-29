@@ -1,5 +1,5 @@
 import { snapshot } from '../snapshot.mjs';
-import { preflightDataBatchInput } from '../data/data-batch.mjs';
+import { preflightBatchDescriptor } from '../contract/batch-primitives.mjs';
 const exact = (v, keys) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v,k));
 const text = (v,max) => typeof v === 'string' && v.length > 0 && v.length <= max && v.trim() === v && !/[\x00-\x1f\x7f-\x9f]/.test(v);
 const number = v => typeof v === 'number' && Number.isFinite(v) && Math.fround(v) === v;
@@ -16,7 +16,7 @@ export function materialScalarObservation(v) {
   return Buffer.byteLength(JSON.stringify(v),'utf8') <= 2048;
 }
 export function parseMaterialBatch(input) {
-  preflightDataBatchInput(input); const value=snapshot(input,0,'material batch',32);
+  preflightBatchDescriptor(input); const value=snapshot(input,0,'material batch',32);
   if (!exact(value,['expectedDirty','operations']) || typeof value.expectedDirty !== 'boolean' || !Array.isArray(value.operations) || value.operations.length < 1 || value.operations.length > 16) throw new TypeError('invalid material batch');
   const ids=new Set(); for (const op of value.operations) { if (!exact(op,['opId','expected','value']) || typeof op.opId !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(op.opId) || ids.has(op.opId) || !materialScalarObservation(op.expected) || !(op.expected.kind==='scalar' ? number(op.value) : op.expected.kind==='vector' ? Array.isArray(op.value) && op.value.length===4 && op.value.every(number) : op.expected.kind==='static_switch' ? typeof op.value==='boolean' : text(op.value,1024) && /^\/Game\/(?:[^\s./\\:]+\/)*([^\s./\\:]+)\.\1$/.test(op.value))) throw new TypeError('invalid material operation'); ids.add(op.opId); }
   return Object.freeze(value);

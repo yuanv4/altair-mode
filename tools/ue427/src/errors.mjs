@@ -38,8 +38,8 @@ export const CODES = Object.freeze({
 
 export const MAX_ERROR_MESSAGE_BYTES = 4096;
 
-export function withRecovery(error, { published, operation, requestId, receiptPath, receiptReceived = false }) {
-  const mayModify = operationEffect(operation) !== 'read';
+export function withRecovery(error, { published, operation, effect = operationEffect(operation), requestId, receiptPath, receiptReceived = false }) {
+  const mayModify = effect !== 'read';
   error.requestId = requestId;
   error.receiptPath = receiptPath;
   error.recovery = {

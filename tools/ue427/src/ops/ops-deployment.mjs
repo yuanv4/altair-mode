@@ -120,8 +120,8 @@ export async function commitDeployment(c, tx) {
 export async function deployLive(c, args, permission) {
   if (args.recoverTransactionId) {
     const tx = await readOpsTransaction(c, args.recoverTransactionId);
-    if (tx.state !== 'activated_not_committed' || tx.project !== c.project || !tx.session || (args.session && args.session !== tx.session))
-      fail('ops_recovery_invalid', 'Recovery requires a matching activated_not_committed transaction');
+    if (!['activated_not_committed', 'active'].includes(tx.state) || tx.project !== c.project || !tx.session || (args.session && args.session !== tx.session))
+      fail('ops_recovery_invalid', 'Recovery requires a matching active or activated_not_committed transaction');
     if (((await readOpsTrust(c))?.activeManifestSha256 ?? '') !== tx.expectedDiskManifestSha256)
       fail('ops_stale_transaction', 'A newer OpsTrust deployment superseded this transaction');
     const candidate = await stagedEvidence(c, tx);
@@ -170,9 +170,10 @@ export async function deployLive(c, args, permission) {
     const activatedGenerations = generations(c, report.ops_pack, candidate, runtime);
     tx = await transitionOpsTransaction(c, tx, 'active', { activatedEpoch: report.ops_pack.epoch, activatedGenerations });
   } catch (error) {
-    const interrupted = submitted && (c.signal?.aborted || [CODES.cancelled, CODES.timeout].includes(error.code));
-    const refused = !interrupted && (!submitted || error.code === CODES.approvalDenied || error.rejectedBeforeExecution || error.recovery?.publication === 'not_published' ||
-      (error.recovery?.outcome === 'rejected' && error.report?.possibly_modified === false));
+    const interrupted = c.signal?.aborted || [CODES.cancelled, CODES.timeout].includes(error.code);
+    const refused = !submitted || error.recovery?.publication === 'not_published' ||
+      (!interrupted && (error.code === CODES.approvalDenied || error.rejectedBeforeExecution ||
+        (error.recovery?.outcome === 'rejected' && error.report?.possibly_modified === false)));
     const state = refused ? 'failed' : 'unknown';
     const journal = await transitionOpsTransaction(c, tx, state).then(() => ({}), e => ({ journalError: e.message }));
     return { ...facts(), ...journal, state, outcome: state, runtimeActivated: refused ? false : null,

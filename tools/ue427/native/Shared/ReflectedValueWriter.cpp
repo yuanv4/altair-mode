@@ -130,9 +130,9 @@ TSharedPtr<FJsonValue> FReflectedValueWriter::WriteValue(FProperty* Property, co
     }
     if (FEnumProperty* EnumProperty = CastField<FEnumProperty>(Property))
     {
-        // Guard the lazy enum pointer: a missing enum must omit, never dereference.
-        if (!EnumProperty->GetEnum()) return Omit(TEXT("enum_unavailable"));
-        const int64 Number = EnumProperty->GetUnderlyingProperty()->GetSignedIntPropertyValue(Data);
+        FNumericProperty* Underlying = EnumProperty->GetUnderlyingProperty();
+        if (!EnumProperty->GetEnum() || !Underlying) return Omit(TEXT("enum_unavailable"));
+        const int64 Number = Underlying->GetSignedIntPropertyValue(Data);
         const FString Name = EnumProperty->GetEnum()->GetNameStringByValue(Number);
         if (Name.IsEmpty())
         {

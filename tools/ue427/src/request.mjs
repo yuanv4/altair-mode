@@ -3,7 +3,8 @@ import { isAbsolute } from 'node:path';
 import { queryRequestData } from './reading/query-contract.mjs';
 import { rejectLive } from './live-policy.mjs';
 import { propertyReadSelection, domainFieldSets } from './property-read-contract.mjs';
-import { parseDataBatch, preflightDataBatchInput } from './data/data-batch.mjs';
+import { preflightBatchDescriptor } from './contract/batch-primitives.mjs';
+import { parseDataBatch } from './data/data-batch.mjs';
 import { parseMaterialBatch, materialName } from './material/material-batch.mjs';
 import { parseActorBatch } from './actor/actor-batch.mjs';
 import { parseSavePackages } from './asset-save.mjs';
@@ -155,7 +156,7 @@ export function createRequest(input) {
   }
   if (input && Object.getOwnPropertyDescriptor(input, 'operation')?.value === 'actor_batch') {
     const rawBatch = Object.getOwnPropertyDescriptor(input, 'batch')?.value;
-    if (rawBatch !== undefined) preflightDataBatchInput(rawBatch);
+    if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
     const value = snapshot(input, 0, 'actor request', 32);
     assertAllowedKeys(value, ['operation', 'project', 'session', 'asset', 'batch'], 'invalid actor batch target');
     assertProjectAndSession(value, 'invalid actor batch target');
@@ -164,7 +165,7 @@ export function createRequest(input) {
   }
   if (input && ['read_material_structure','material_batch'].includes(Object.getOwnPropertyDescriptor(input, 'operation')?.value)) {
     const operation=Object.getOwnPropertyDescriptor(input,'operation').value;
-    const rawBatch=Object.getOwnPropertyDescriptor(input,'batch')?.value; if (rawBatch !== undefined) preflightDataBatchInput(rawBatch);
+    const rawBatch=Object.getOwnPropertyDescriptor(input,'batch')?.value; if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
     const value=snapshot(input,0,'material request',32), read=operation==='read_material_structure';
     const keys=read ? ['operation','project','session','asset','name','kind','association','index'] : ['operation','project','session','asset','batch'];
     assertAllowedKeys(value, keys, 'invalid material target');
@@ -191,7 +192,7 @@ export function createRequest(input) {
   }
   if (input && Object.getOwnPropertyDescriptor(input, 'operation')?.value === 'data_batch') {
     const rawBatch = Object.getOwnPropertyDescriptor(input, 'batch')?.value;
-    if (rawBatch !== undefined) preflightDataBatchInput(rawBatch);
+    if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
     const value = snapshot(input, 0, 'request', 32);
     assertAllowedKeys(value, ['operation', 'project', 'session', 'asset', 'batch'], 'invalid data batch target');
     assertProjectAndSession(value, 'invalid data batch target');
@@ -390,13 +391,13 @@ export function publicRequest(toolName, args) {
   }
   if (toolName === 'ue427_actor_batch') {
     const raw = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'batch')?.value : undefined;
-    if (raw !== undefined) preflightDataBatchInput(raw);
+    if (raw !== undefined) preflightBatchDescriptor(raw);
     const value = snapshot(args, 0, 'actor tool input', 32);
     assertAllowedKeys(value, ['project', 'session', 'asset', 'batch'], 'invalid actor tool input');
     return createRequest({ ...value, operation: 'actor_batch' });
   }
   if (toolName === 'ue427_material_inspect' || toolName === 'ue427_material_batch') {
-    const rawBatch=args && typeof args==='object' ? Object.getOwnPropertyDescriptor(args,'batch')?.value : undefined; if (rawBatch!==undefined) preflightDataBatchInput(rawBatch);
+    const rawBatch=args && typeof args==='object' ? Object.getOwnPropertyDescriptor(args,'batch')?.value : undefined; if (rawBatch!==undefined) preflightBatchDescriptor(rawBatch);
     const input=snapshot(args,0,'material request',32), read=toolName==='ue427_material_inspect';
     assertAllowedKeys(input, read ? ['project','session','asset','name','kind','association','index'] : ['project','session','asset','batch'], 'invalid material input');
     return createRequest({...input,operation:read ? 'read_material_structure' : 'material_batch'});
@@ -408,7 +409,7 @@ export function publicRequest(toolName, args) {
   }
   if (toolName === 'ue427_data_batch') {
     const rawBatch = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'batch')?.value : undefined;
-    if (rawBatch !== undefined) preflightDataBatchInput(rawBatch);
+    if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
     const input = snapshot(args, 0, 'request', 32);
     assertAllowedKeys(input, ['project', 'session', 'asset', 'batch'], 'invalid data batch request');
     return createRequest({ ...input, operation: 'data_batch' });
@@ -433,7 +434,7 @@ export function publicRequest(toolName, args) {
     const rawAction = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'action')?.value : undefined;
     const rawBatch = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'batch')?.value : undefined;
     if (rawBatch !== undefined) {
-      if (['data_batch', 'material_batch', 'actor_batch'].includes(rawAction)) preflightDataBatchInput(rawBatch);
+      if (['data_batch', 'material_batch', 'actor_batch'].includes(rawAction)) preflightBatchDescriptor(rawBatch);
       else if (rawAction === 'batch') preflightBatchInput(rawBatch);
     }
     const input = snapshot(args, 0, 'request', 32);

@@ -22,7 +22,8 @@
     "test:performance": "node --test --test-isolation=none tests/unit/performance-evidence.test.mjs",
     "test:python:audio": "python -B -m unittest discover -s tests/audio",
     "test:python:platform": "python -B -m unittest discover -s tests/platform",
-    "check": "npm run lint:invariants && npm run check:read && npm run test:unit && npm run test:package && npm run test:python:audio && npm run test:python:platform"
+    "test:python:performance": "python -B -m unittest discover -s tests/performance",
+    "check": "npm run lint:invariants && npm run check:read && npm run test:unit && npm run test:package && npm run test:python:audio && npm run test:python:platform && npm run test:python:performance"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

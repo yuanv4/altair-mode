@@ -1,7 +1,7 @@
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
 // Pure offline comparison of caller-supplied registry receipt JSON.
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_READ_BUILDS } from '../../../contract/wire.mjs';
 
 const pathPattern = /^\/[A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)+$/;
@@ -18,7 +18,7 @@ const fail = message => { throw new TypeError(message); };
  * A budget overrun yields unknown rather than a partial consistency claim.
  */
 export function analyzeRegistryConsistency({ project, session, build, registryReceipts, expectedPackages, maxInputBytes, maxPairs, maxEdges }) {
-  if (![project, session, build].every(x => typeof x === 'string' && x.trim()) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(registryReceipts) || !registryReceipts.every(x => typeof x === 'string') || !Array.isArray(expectedPackages)) fail('invalid input identity or receipts');
+  if (![project, session, build].every(x => typeof x === 'string' && x.trim()) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(registryReceipts) || !registryReceipts.every(isReceiptInput) || !Array.isArray(expectedPackages)) fail('invalid input identity or receipts');
   for (const n of [maxInputBytes, maxPairs, maxEdges]) if (!Number.isSafeInteger(n) || n < 0) fail('invalid budget');
   const names = new Map();
   function identity(name) {
@@ -33,7 +33,7 @@ export function analyzeRegistryConsistency({ project, session, build, registryRe
   const base = { project, session, build, expected_packages: [...expected].sort(cmp), limitations };
   const unknown = (reason, counts) => ({ ...base, status: 'unknown', has_observed_mismatch: false, reasons: [reason], pairs: [], external_edges: [], ...counts });
   let bytes = 0;
-  for (const input of registryReceipts) { bytes += Buffer.byteLength(input, 'utf8'); if (bytes > maxInputBytes) return unknown('maxInputBytes', { input_bytes: bytes }); }
+  for (const input of registryReceipts) { bytes += receiptBytes(input); if (bytes > maxInputBytes) return unknown('maxInputBytes', { input_bytes: bytes }); }
   const receipts = new Map(); const indexes = new Map(); const requests = new Set(); let edgeCount = 0;
   for (const input of registryReceipts) {
     const r = readOfflineObservation(input, r => {
@@ -112,6 +112,6 @@ export const recipe = defineOfflineRecipe({
   id: 'analysis.registry.consistency', view: 'registry', operation: 'inspect', mode: 'collection',
   budgetKeys: ["maxInputBytes","maxPairs","maxEdges"],
   selectors: {"expectedPackages":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","minLength":1}}},
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, registryReceipts: observations.map(item => item.text), expectedPackages: args.selector?.expectedPackages ?? observations.map(item => item.source.asset) }),
+  mapInput: ({ options, observations }) => ({ ...options, registryReceipts: observations.map(item => item.receipt), expectedPackages: options.expectedPackages ?? observations.map(item => item.source.asset) }),
   execute: analyzeRegistryConsistency,
 });

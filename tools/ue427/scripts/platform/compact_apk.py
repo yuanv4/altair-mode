@@ -57,23 +57,23 @@ def apk_payload(apk, target=None):
     return payload
 
 
-def verified_signer(apksigner, apk):
-    result = subprocess.run(apksigner + ["verify", "--verbose", "--print-certs", str(apk)],
-                            check=True, capture_output=True, text=True, errors="replace")
+def verified_signer(apksigner, apk, *, run_cmd=subprocess.run):
+    result = run_cmd(apksigner + ["verify", "--verbose", "--print-certs", str(apk)],
+                     check=True, capture_output=True, text=True, errors="replace")
     certificates = SIGNER_DIGEST.findall(result.stdout)
     if len(certificates) != 1:
         raise ValueError("This tool requires one verified APK signer.")
     return certificates[0].lower()
 
 
-def compact_apk(apk, output, build_tools, signing_gradle):
+def compact_apk(apk, output, build_tools, signing_gradle, *, run_cmd=subprocess.run):
     if output.exists() or output.is_symlink():
         raise FileExistsError("Output already exists; choose a new path.")
     keystore, credentials = signing_credentials(signing_gradle)
     apksigner = ["java", "-jar", str(build_tools / "lib" / "apksigner.jar")]
     zipalign = str(build_tools / ("zipalign.exe" if os.name == "nt" else "zipalign"))
     original = apk.stat()
-    certificate = verified_signer(apksigner, apk)
+    certificate = verified_signer(apksigner, apk, run_cmd=run_cmd)
 
     # Stage on the output volume so the verified file can be published without overwriting.
     with tempfile.TemporaryDirectory(prefix="apk-compact-", dir=output.parent) as directory:
@@ -81,18 +81,18 @@ def compact_apk(apk, output, build_tools, signing_gradle):
         unsigned, aligned, signed = (work / name for name in ("unsigned.apk", "aligned.apk", "signed.apk"))
         with zipfile.ZipFile(unsigned, "w") as rebuilt:
             expected = apk_payload(apk, rebuilt)
-        subprocess.run([zipalign, "-P", "16", "4", str(unsigned), str(aligned)], check=True)
+        run_cmd([zipalign, "-P", "16", "4", str(unsigned), str(aligned)], check=True)
         signing_env = {**os.environ, "APK_COMPACT_STORE_PASSWORD": credentials["storePassword"],
                        "APK_COMPACT_KEY_PASSWORD": credentials["keyPassword"]}
-        subprocess.run(apksigner + ["sign", "--ks", str(keystore),
-                       "--ks-key-alias", credentials["keyAlias"],
-                       "--ks-pass", "env:APK_COMPACT_STORE_PASSWORD",
-                       "--key-pass", "env:APK_COMPACT_KEY_PASSWORD",
-                       "--out", str(signed), str(aligned)], check=True, env=signing_env,
-                       capture_output=True)
-        if verified_signer(apksigner, signed) != certificate:
+        run_cmd(apksigner + [
+            "sign", "--ks", str(keystore), "--ks-key-alias", credentials["keyAlias"],
+            "--ks-pass", "env:APK_COMPACT_STORE_PASSWORD",
+            "--key-pass", "env:APK_COMPACT_KEY_PASSWORD",
+            "--out", str(signed), str(aligned),
+        ], check=True, env=signing_env, capture_output=True)
+        if verified_signer(apksigner, signed, run_cmd=run_cmd) != certificate:
             raise ValueError("Signing certificate changed.")
-        subprocess.run([zipalign, "-c", "-P", "16", "4", str(signed)], check=True)
+        run_cmd([zipalign, "-c", "-P", "16", "4", str(signed)], check=True)
         if apk_payload(signed) != expected:
             raise ValueError("APK payload or compression method changed.")
         signed_size = signed.stat().st_size
@@ -106,11 +106,13 @@ def compact_apk(apk, output, build_tools, signing_gradle):
             signed.rename(output)
         else:
             os.link(signed, output)
-    print(f"Original bytes: {original.st_size}")
-    print(f"Output bytes: {signed_size}")
-    print(f"Unchanged payload entries: {len(expected)}")
-    print(f"Unchanged signer SHA-256: {certificate}")
-    print(f"Verified output: {output.resolve()}")
+    return {
+        "original_bytes": original.st_size,
+        "output_bytes": signed_size,
+        "payload_entries": len(expected),
+        "signer_sha256": certificate,
+        "output_path": str(output.resolve()),
+    }
 
 
 def main():
@@ -121,7 +123,12 @@ def main():
     parser.add_argument("--signing-gradle", required=True, type=Path)
     args = parser.parse_args()
     try:
-        compact_apk(args.apk, args.output, args.build_tools, args.signing_gradle)
+        result = compact_apk(args.apk, args.output, args.build_tools, args.signing_gradle)
+        print(f"Original bytes: {result['original_bytes']}")
+        print(f"Output bytes: {result['output_bytes']}")
+        print(f"Unchanged payload entries: {result['payload_entries']}")
+        print(f"Unchanged signer SHA-256: {result['signer_sha256']}")
+        print(f"Verified output: {result['output_path']}")
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"APK compaction failed: {Path(error.cmd[0]).name} exited {error.returncode}.\n")
     except (OSError, ValueError, zipfile.BadZipFile, NotImplementedError) as error:

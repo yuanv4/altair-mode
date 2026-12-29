@@ -93,8 +93,10 @@ export const OPERATION_EFFECTS = Object.freeze({
 });
 export const OPERATION_CAPABILITIES = Object.freeze({ ops_reload: 'ops_pack_v1', search_assets: 'asset_index_search_v1', create_blueprint: 'blueprint_create_v3', blueprint_batch: 'blueprint_batch_v4', data_batch: 'data_batch_typed_containers_v10', read_data_structure: 'data_structure_typed_containers_v8', material_batch: 'material_batch_v5', actor_batch: 'actor_batch_v1', inspect_runtime: 'runtime_inspect_v1', play_control: 'play_control_v1', exec_python: 'python_exec_v1', native_action: 'native_action_v1', live_coding: 'live_coding_v1', save_packages: 'explicit_save_v1', read_material_structure: 'material_structure_v4', read_blueprint_structure: 'blueprint_structure_v3', discover_blueprint_graph: 'blueprint_graph_discovery_v2' });
 export const OPERATIONS = Object.freeze(Object.keys(OPERATION_EFFECTS));
-export function operationEffect(operation) {
+export function operationEffect(operation, request) {
   if (!Object.hasOwn(OPERATION_EFFECTS, operation)) throw new TypeError('unsupported bridge operation');
+  if (operation === 'inspect_runtime' && request?.runtime?.action === 'screenshot') return 'write';
+  if (operation === 'play_control' && ['pie_status', 'automation_list', 'automation_status'].includes(request?.play?.action)) return 'read';
   return OPERATION_EFFECTS[operation];
 }
 export const NIAGARA_SECTIONS = Object.freeze(['system', 'emitters', 'renderers', 'scripts', 'graphs']);

@@ -1,4 +1,4 @@
-import { componentScalar } from '../blueprint/blueprint-batch.mjs';
+import { componentScalar } from '../contract/batch-primitives.mjs';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const types = ['bool', 'int', 'float', 'name', 'string'];
 export const dataScalarValue = value => componentScalar(value) && !(value.type !== 'float' && typeof value.value === 'number' && Object.is(value.value, -0)) && (value.type !== 'float' || value.value === Math.fround(value.value));

@@ -70,6 +70,8 @@ function fixture(purpose = 'new_capability', riskTier = 'B', pruning = purpose =
       frozenBeforeUnblind: true, scaleMax: 10, minPassScore: 8, repsPerGroup: 3, appliedVariant: pruning ? 'C' : 'B', tasks,
     },
     scorecard: {
+      plan_sha256: identity.plan_sha256, suite_sha256: identity.suite_sha256,
+      variants: Object.fromEntries(groups.map(g => [g, { variant_sha256: identity.variant_sha256[g] }])),
       blinding: { locked: true, blindable: true, leakageWarnings: [], review_pack_sha256: identity.review_pack_sha256 },
       coverage: { totalRuns: runScores.length, reviewed: runScores.length, unreviewed: 0 }, byCase,
     },
@@ -151,6 +153,100 @@ test('uses exact even medians, ignores summaries, honors tighter thresholds and 
   blocked(e, 'equivalence_tolerance_exceeded');
   e.preregistration.minPassScore = 9;
   blocked(e, 'below_absolute_pass_bar');
+});
+
+test('locked failures count against the absolute bar even with high scores', () => {
+  const e = fixture('equivalence');
+  const runs = e.scorecard.byCase[1].variants.B.runs;
+  for (const run of runs) run.status = 'fail';
+  assert.equal(blocked(e, 'below_absolute_pass_bar').metrics[1].B.passRate, 0);
+  runs[0].status = 'pass';
+  blocked(e, 'below_absolute_pass_bar');
+  runs[1].status = 'pass';
+  assert.equal(validate(e).status, 'pass');
+});
+
+test('explicit passes cannot override a locked failure, low score, critical violation or pending review', () => {
+  for (const [locked, scored] of [
+    [{ status: 'fail' }, {}], [{ status: 'incomplete' }, {}], [{}, { score: 7 }],
+    [{ criticalFailure: true }, {}], [{}, { criticalViolation: true }], [{ pending: 1 }, {}], [{}, { pending: 1 }],
+  ]) {
+    const e = fixture();
+    Object.assign(e.scorecard.byCase[1].variants.B.runs[0], locked);
+    Object.assign(rows(e, 'B')[0], scored, { passed: true });
+    assert.throws(() => validate(e), /passed/);
+  }
+});
+
+test('requires locked variant digests for every group', () => {
+  for (const mutate of [
+    card => delete card.variants, card => delete card.variants.B, card => delete card.variants.C.variant_sha256,
+  ]) {
+    const e = fixture('pruning');
+    mutate(e.scorecard);
+    assert.throws(() => validate(e), /variant/);
+  }
+});
+
+test('compares decimal median drops at the exact tolerance and regression boundaries', () => {
+  const e = fixture('equivalence');
+  scores(e, 'A', [10, 10, 10]);
+  scores(e, 'B', [9.7, 9.7, 9.7]);
+  e.preregistration.tasks[0].equivalenceTolerance = 0.3;
+  assert.equal(validate(e).status, 'pass');
+  const h = fixture('new_capability', 'H');
+  scores(h, 'A', [9.9, 9.9, 9.9], '2');
+  scores(h, 'B', [7.9, 7.9, 7.9], '2');
+  blocked(h, 'adjacent_median_drop');
+  blocked(h, 'critical_task_regression');
+});
+
+test('zero tolerance rejects even a small representable median drop', () => {
+  const e = fixture('equivalence');
+  scores(e, 'A', Array(3).fill(10));
+  scores(e, 'B', Array(3).fill(9.9999999999999));
+  e.preregistration.tasks[0].equivalenceTolerance = 0;
+  blocked(e, 'equivalence_tolerance_exceeded');
+  e.preregistration.tasks[0].equivalenceTolerance = 1e-13;
+  assert.equal(validate(e).status, 'pass');
+  e.preregistration.tasks[0].equivalenceTolerance = 9.99e-14;
+  blocked(e, 'equivalence_tolerance_exceeded');
+});
+
+test('equivalence respects fractional tolerances without rounding the drop to a fixed precision', () => {
+  const e = fixture('equivalence');
+  scores(e, 'A', Array(3).fill(10));
+  scores(e, 'B', Array(3).fill(9.333333333333334));
+  e.preregistration.tasks[0].equivalenceTolerance = 2 / 3;
+  assert.equal(validate(e).status, 'pass');
+  scores(e, 'B', Array(3).fill(9.7));
+  e.preregistration.tasks[0].equivalenceTolerance = 0.29999999999999993;
+  blocked(e, 'equivalence_tolerance_exceeded');
+});
+
+test('even median comparisons retain a half-step that rounds away in the numeric summary', () => {
+  const e = fixture('equivalence');
+  for (const group of ['A', 'B']) addRun(e, group);
+  e.preregistration.repsPerGroup = 4;
+  scores(e, 'A', [10, 10, 10, 10]);
+  scores(e, 'B', [10, 9.999999999999998, 9, 10]);
+  e.preregistration.tasks[0].equivalenceTolerance = 0;
+  blocked(e, 'equivalence_tolerance_exceeded');
+  e.preregistration.tasks[0].equivalenceTolerance = 1e-15;
+  assert.equal(validate(e).status, 'pass');
+  scores(e, 'A', [8, 8, 8, 8]);
+  scores(e, 'B', [9, 8, 7.999999999999999, 7]);
+  blocked(e, 'below_absolute_pass_bar');
+});
+
+test('adjacent and critical medians just under a two-point drop still pass', () => {
+  const e = fixture('new_capability', 'H');
+  scores(e, 'A', Array(3).fill(10), '2');
+  scores(e, 'B', Array(3).fill(8.0000000000001), '2');
+  assert.equal(validate(e).status, 'pass');
+  scores(e, 'B', Array(3).fill(8), '2');
+  blocked(e, 'adjacent_median_drop');
+  blocked(e, 'critical_task_regression');
 });
 
 test('rejects malformed identity, registration, thresholds, purpose and individual scores', () => {
@@ -321,6 +417,18 @@ test('blind lock, absence of leaks and matching pack hash are all mandatory', ()
     const e = fixture();
     e.scorecard.blinding[key] = value;
     assert.equal(validate(e).status, 'blocked', key);
+  }
+});
+
+test('binds both plan and suite digests to the locked scorecard', () => {
+  for (const section of ['identity', 'scorecard']) {
+    for (const key of ['plan_sha256', 'suite_sha256']) {
+      const evidence = fixture();
+      evidence[section][key] = '0'.repeat(64);
+      assert.throws(() => validate(evidence), new RegExp(key));
+      delete evidence[section][key];
+      assert.throws(() => validate(evidence), new RegExp(key));
+    }
   }
 });
 

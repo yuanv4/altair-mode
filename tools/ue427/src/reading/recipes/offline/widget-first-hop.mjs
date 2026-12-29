@@ -89,6 +89,6 @@ export function indexWidgetFirstHop({ project, session, build, receipt, maxInput
 export const recipe = defineOfflineRecipe({
   id: 'analysis.widget.first-hop', view: 'full', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxWidgets","maxNodes","maxEdges","maxGraphs","maxPins","maxLinks"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt }),
   execute: indexWidgetFirstHop,
 });

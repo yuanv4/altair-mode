@@ -1,5 +1,8 @@
+import { componentScalar } from '../contract/batch-primitives.mjs';
 import { snapshot } from '../snapshot.mjs';
 import { BLUEPRINT_DELETE_NODES_CAPABILITY, MAX_DELETE_NODES, BLUEPRINT_UNLUA_BIND_CAPABILITY, WIDGET_SET_VARIABLE_CAPABILITY, WIDGET_ANIMATION_PLAYBACK_RANGE_CAPABILITY, OPERATION_CAPABILITIES, UNLUA_MODULE_MAX_LENGTH, UNLUA_MODULE_PATTERN } from '../contract/wire.mjs';
+
+export { componentScalar };
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(value);
 const name = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && value.trim() === value && !/[\x00-\x1f\x7f-\x9f]/.test(value);
@@ -58,16 +61,6 @@ export const frameRange = (value, allowOpen) => exact(value, ['lower', 'upper'])
   && (allowOpen || (value.lower.type === 'inclusive' && value.upper.type === 'exclusive' && value.lower.frame < value.upper.frame));
 const sameFrameBound = (a, b) => a.type === b.type && (a.type === 'open' || a.frame === b.frame);
 const sameFrameRange = (a, b) => sameFrameBound(a.lower, b.lower) && sameFrameBound(a.upper, b.upper);
-export function componentScalar(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  if (value.type === 'enum') return exact(value, ['type', 'enumPath', 'value']) && typeof value.enumPath === 'string' && value.enumPath.length > 0 && value.enumPath.length <= 1024 && value.enumPath.trim() === value.enumPath && !/[\x00-\x1f\x7f-\x9f]/.test(value.enumPath) && value.enumPath.startsWith('/') && name(value.value);
-  if (!exact(value, ['type', 'value'])) return false;
-  if (value.type === 'bool') return typeof value.value === 'boolean';
-  if (value.type === 'int') return Number.isInteger(value.value) && value.value >= -2147483648 && value.value <= 2147483647;
-  if (value.type === 'float') return typeof value.value === 'number' && Number.isFinite(value.value) && Number.isFinite(Math.fround(value.value));
-  if (value.type === 'name' || value.type === 'string') return typeof value.value === 'string' && value.value.length <= 1024 && !/[\x00-\x1f\x7f-\x9f]/.test(value.value);
-  return false;
-}
 const cases = {
   unlua_bind: item => exact(item, ['opId', 'op', 'expectedModule', 'module']) && (item.expectedModule === '' || unluaModule(item.expectedModule)) && unluaModule(item.module) && item.expectedModule !== item.module,
   add_variable: (item) => exact(item, ['opId', 'op', 'name', 'type']) && name(item.name) && item.name.length <= 100 && variableType(item.type),

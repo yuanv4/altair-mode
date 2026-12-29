@@ -1,7 +1,7 @@
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
 // Offline analysis of already acquired receipts. No UE, filesystem, or network access.
-import { parseOfflineReceipt, readOfflineObservation } from '../../../protocol.mjs';
+import { parseOfflineReceipt, isReceiptInput, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_READ_BUILDS } from '../../../contract/wire.mjs';
 const packagePattern = /^\/[A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)+$/;
 const objectPattern = /^\/[A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)+\.[A-Za-z0-9_]+$/;
@@ -33,7 +33,7 @@ export function analyzeImpactGraph({ project, session, build, root, registryRece
     return { request: { operation: 'inspect', view, asset: r.asset, project, session }, requestId: r.request_id, build };
   }
   function receipt(input, view, scope, version, caps) {
-    if (typeof input === 'string') return readOfflineObservation(input, r => {
+    if (isReceiptInput(input)) return readOfflineObservation(input, r => {
       header(r, view, scope, version, caps);
       return expectation(r, view);
     });
@@ -139,6 +139,6 @@ export const recipe = defineOfflineRecipe({
   budgetKeys: ["maxQueries","maxDepth","maxEdges","maxQueuedNodes"],
   relatedViews: ["registry","world"],
   maxPerView: { world: 1 },
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, root: args.source.asset.split('.')[0], registryReceipts: observations.filter(item => item.source.view === 'registry').map(item => item.text), worldReceipt: observations.find(item => item.source.view === 'world')?.text }),
+  mapInput: ({ options, observations }) => ({ ...options, root: options.asset.split('.')[0], registryReceipts: observations.filter(item => item.source.view === 'registry').map(item => item.receipt), worldReceipt: observations.find(item => item.source.view === 'world')?.receipt }),
   execute: analyzeImpactGraph,
 });

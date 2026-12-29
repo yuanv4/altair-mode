@@ -1,3 +1,4 @@
+import { isReceiptInput, receiptBytes } from '../../../protocol.mjs';
 import { defineOfflineRecipe } from './recipe.mjs';
 import { compareWorldIdentity } from './world-diff-identity-internal.mjs';
 import { prepareWorldSide, matchExact } from './world-diff-preparation-internal.mjs';
@@ -9,9 +10,9 @@ const text = v => typeof v === 'string' && v.trim().length > 0;
 
 /** Compare raw relative transform numbers on exact-path/class candidates, not effective transforms. */
 export function diffWorldRelativeTransform({ project, session, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
-  if (![project, session, build, asset].every(text) || !OFFLINE_READ_BUILDS.includes(build) || typeof before !== 'string' || typeof after !== 'string') throw new TypeError('invalid identity or receipt');
+  if (![project, session, build, asset].every(text) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError('invalid identity or receipt');
   for (const n of [maxInputBytes, maxActors, maxComponents, maxChanges]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
-  const input_bytes = Buffer.byteLength(before, 'utf8') + Buffer.byteLength(after, 'utf8');
+  const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   const options = { project, session, build, asset, maxActors, maxComponents };
   const left = prepareWorldSide(before, options), right = prepareWorldSide(after, options), changes = [], reasons = new Set(['non_atomic_scope']);
@@ -50,6 +51,6 @@ export function diffWorldRelativeTransform({ project, session, build, asset, bef
 export const recipe = defineOfflineRecipe({
   id: 'analysis.world.transform-diff', view: 'world', operation: 'inspect', mode: 'pair',
   budgetKeys: ["maxInputBytes","maxActors","maxComponents","maxChanges"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, before: observations[0].text, after: observations[1].text, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
+  mapInput: ({ options, observations }) => ({ ...options, before: observations[0].receipt, after: observations[1].receipt, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
   execute: diffWorldRelativeTransform,
 });

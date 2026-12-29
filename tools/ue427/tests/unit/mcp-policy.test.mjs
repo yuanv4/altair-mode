@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
-import { callTool } from '../../mcp/ue427/run.mjs';
+import Ajv from 'ajv/dist/2019.js';
+import { callTool, toolDefinitions } from '../../mcp/ue427/run.mjs';
+import { createUE427Service } from '../../src/core/index.js';
+import { pythonExecSchema } from '../../src/python-exec.mjs';
 import { MAX_INLINE_IMAGE_BYTES } from '../../mcp/ue427/result.mjs';
 import { fixture } from '../fixtures/mcp-fixture.mjs';
 
@@ -18,6 +21,25 @@ const effects = [
   ['ue427_native', { mode: 'query', target: '/Game/Test' }],
   ['ue427_native', { mode: 'action', slot: 'edit.bounds', target: '/Game/Test', params: {} }],
 ];
+
+test('ue427_native advertises only enabled query contents', () => {
+  const advertised = toolDefinitions.find(tool => tool.name === 'ue427_native').parameters.properties.content.enum;
+  assert.ok(advertised.includes('properties'));
+  for (const disabled of ['registry', 'registry.discovery', 'registry.subpaths', 'static_mesh']) {
+    assert.equal(advertised.includes(disabled), false, disabled);
+  }
+});
+
+test('ue427_python exposes the complete Python execution schema to MCP validation', () => {
+  const { parameters } = toolDefinitions.find(tool => tool.name === 'ue427_python');
+  const { project, session, ...properties } = parameters.properties;
+  assert.deepEqual(properties, pythonExecSchema.properties);
+  const validate = new Ajv({ strict: false, ownProperties: true, discriminator: true }).compile(parameters);
+  const args = { project: 'C:/Test/Demo.uproject', session: 's', code: 'task.py', execution_mode: 'execute_file',
+    file_execution_scope: 'private', unattended: true, undo_group: true, undo_description: 'Run task' };
+  assert.ok(validate(args), JSON.stringify(validate.errors));
+  for (const key of ['undo_label', 'max_output_bytes']) assert.equal(validate({ ...args, [key]: 1 }), false);
+});
 
 test('Live and effect tools require IPC before any bridge, Editor or build request', async t => {
   const { invoke, dir, calls } = fixture(t, { ipc: false });
@@ -249,6 +271,37 @@ test('screenshot rejects drive-less paths and canonicalizes output_path', async 
   await invoke('ue427_screenshot', { ...editor, output_path: nonCanonical });
   const shotReq = sentRequests.find(r => r.operation === 'inspect_runtime');
   assert.equal(shotReq.runtime.output_path, join(shotsDir, 'clean.png'));
+});
+
+test('registry errors propagate after writable permission and before compile approval, Editor calls or UBT', async t => {
+  const { project, deps, calls } = fixture(t);
+  const failure = new Error('registry lookup failed');
+  const unexpected = t.mock.fn(() => true);
+  const service = createUE427Service({
+    ...deps,
+    policy: { authorize: unexpected, assertWritable: () => true },
+    buildDependencies: { registryEngine() { throw failure; }, findEditorPids: unexpected, closeEditor: unexpected, runProcess: unexpected },
+  });
+  await assert.rejects(service.run('build.compile', { project }), error => error === failure);
+  assert.equal(unexpected.mock.callCount(), 0);
+  assert.deepEqual(calls, []);
+});
+
+test('ue427_compile refuses engine drift without closing the Editor or launching UBT', async t => {
+  const { dir, deps, invoke, calls } = fixture(t, { ipc: true });
+  const engines = ['engine-A', 'engine-B'].map(name => join(dir, name));
+  for (const engine of engines) mkdirSync(engine);
+  const registryEngine = t.mock.fn(() => engines.shift());
+  const closeEditor = t.mock.fn();
+  const runProcess = t.mock.fn();
+  deps.buildDependencies = { registryEngine, findEditorPids: () => [100], closeEditor, runProcess, logDir: dir };
+  const { result } = await invoke('ue427_compile', { mode: 'ubt', closeEditor: true }, 'failed');
+  assert.equal(result.errorCode, 'engine_changed');
+  assert.equal(result.route, 'blocked');
+  assert.equal(registryEngine.mock.callCount(), 2);
+  assert.equal(closeEditor.mock.callCount(), 0);
+  assert.equal(runProcess.mock.callCount(), 0);
+  assert.deepEqual(calls, []);
 });
 
 test('compile blocks unsafe registry engines before running UBT', async t => {

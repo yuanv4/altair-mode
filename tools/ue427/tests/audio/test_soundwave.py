@@ -1,11 +1,9 @@
 import importlib.util
 from pathlib import Path
 import shutil
-import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 import wave
 
 
@@ -69,26 +67,24 @@ class SoundWaveTest(unittest.TestCase):
         )
 
     def test_import_uses_requested_path_and_keeps_package_unsaved(self):
-        with patch.dict(sys.modules, unreal=self.editor([self.expected])):
-            actual = soundwave.import_soundwave(self.source, self.package)
+        actual = soundwave.import_soundwave(self.source, self.package, unreal_module=self.editor([self.expected]))
         self.assertIs(actual, self.expected)
         self.assertEqual((self.task.destination_path, self.task.destination_name), ('/Game/Audio', 'SW_Example'))
         self.assertFalse(self.task.replace_existing)
         self.assertFalse(self.task.save)
 
     def test_import_rejects_existing_without_opt_in_and_failed_reimport(self):
-        with patch.dict(sys.modules, unreal=self.editor([], existing=self.expected)):
-            with self.assertRaises(FileExistsError):
-                soundwave.import_soundwave(self.source, self.package)
-            with self.assertRaises(RuntimeError):
-                soundwave.import_soundwave(self.source, self.package, replace_existing=True)
+        editor = self.editor([], existing=self.expected)
+        with self.assertRaises(FileExistsError):
+            soundwave.import_soundwave(self.source, self.package, unreal_module=editor)
+        with self.assertRaises(RuntimeError):
+            soundwave.import_soundwave(self.source, self.package, replace_existing=True, unreal_module=editor)
         self.assertTrue(self.task.replace_existing)
 
     def test_export_refuses_overwrite_and_pcm_check_rejects_changed_samples(self):
-        with patch.dict(sys.modules, unreal=self.editor([])):
-            soundwave.export_soundwave(self.expected, self.export)
-            with self.assertRaises(FileExistsError):
-                soundwave.export_soundwave(self.expected, self.export)
+        soundwave.export_soundwave(self.expected, self.export, unreal_module=self.editor([]))
+        with self.assertRaises(FileExistsError):
+            soundwave.export_soundwave(self.expected, self.export, unreal_module=self.editor([]))
         self.assertEqual(soundwave.verify_wav_pcm(self.source, self.export).nchannels, 1)
         self.write_wav(self.export, b'\x02\x00')
         with self.assertRaises(ValueError):

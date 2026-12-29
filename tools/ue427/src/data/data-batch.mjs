@@ -1,9 +1,12 @@
+import { preflightBatchDescriptor } from '../contract/batch-primitives.mjs';
 import { snapshot } from '../snapshot.mjs';
 import { dataScalarValue } from './data-scalar-container.mjs';
 import { dataStructValue, sameDataStructShape } from './data-struct.mjs';
 import { dataContainerValue } from './data-container.mjs';
 import { dataReferenceValue } from './data-reference.mjs';
 import { dataRowValue } from './data-row.mjs';
+
+export { preflightBatchDescriptor as preflightDataBatchInput };
 
 const exact = (v, required, optional = []) => v && typeof v === 'object' && !Array.isArray(v) && required.every(k => Object.hasOwn(v, k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
 const text = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max && v.trim() === v && !/[\x00-\x1f\x7f-\x9f]/.test(v);
@@ -16,22 +19,8 @@ function target(v) {
   return Object.hasOwn(v, 'rowStructGuid') === Object.hasOwn(v, 'fieldGuid') && (!Object.hasOwn(v, 'fieldGuid') || (guid(v.rowStructGuid) && guid(v.fieldGuid)));
 }
 const rowTarget = v => exact(v, ['row', 'rowStruct'], ['rowStructGuid']) && text(v.row, 256) && v.row.toLowerCase() !== 'none' && path(v.rowStruct) && (!Object.hasOwn(v, 'rowStructGuid') || guid(v.rowStructGuid));
-export function preflightDataBatchInput(input) {
-  const seen = new WeakSet(); let remaining = 4096;
-  function visit(value, depth) {
-    if (--remaining < 0 || depth > 32 || (typeof value === 'string' && value.length > 2048)) throw new TypeError('invalid data batch size');
-    if (!value || typeof value !== 'object') return;
-    if (seen.has(value)) throw new TypeError('invalid data batch data'); seen.add(value);
-    if (Array.isArray(value) && value.length > 64) throw new TypeError('invalid data batch data');
-    const descriptors = Object.getOwnPropertyDescriptors(value), keys = Reflect.ownKeys(descriptors);
-    if (!Array.isArray(value) && keys.length > 16) throw new TypeError('invalid data batch data');
-    for (const key of keys) { if (key === 'length' && Array.isArray(value)) continue; const descriptor = descriptors[key]; if (!Object.hasOwn(descriptor, 'value')) throw new TypeError('invalid data batch data'); visit(descriptor.value, depth + 1); }
-    seen.delete(value);
-  }
-  visit(input, 0);
-}
 export function parseDataBatch(input) {
-  preflightDataBatchInput(input);
+  preflightBatchDescriptor(input);
   const batch = snapshot(input, 0, 'data batch', 32);
   if (!exact(batch, ['expectedDirty', 'operations']) || typeof batch.expectedDirty !== 'boolean' || !Array.isArray(batch.operations) || batch.operations.length < 1 || batch.operations.length > 64) throw new TypeError('invalid data batch');
   const ids = new Set();

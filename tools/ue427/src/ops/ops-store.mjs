@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
-import { localPath, readBytes, utf8 } from '../../mcp/ue427/files.mjs';
+import { localPath, readBytes, utf8 } from '../fs-safety.mjs';
 import { fail } from '../errors.mjs';
 import { OPS_ABI, isEpoch, isSha, isUuid, normalizeImports } from './ops-contract.mjs';
 

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { logicalQueryRequest, queryRequestData } from './reading/query-contract.mjs';
-import { parseOfflineReceipt } from './protocol.mjs';
+import { parseOfflineObservation } from './protocol.mjs';
 import { OFFLINE_READ_BUILDS, HISTORICAL_DATA_BUILD_ID } from './contract/wire.mjs';
 import { OFFLINE_RECIPES } from './reading/recipes/offline/index.mjs';
 import { executeOfflineRecipe } from './reading/recipes/offline/recipe.mjs';
@@ -54,21 +54,21 @@ function expectedRequest(source) {
   if (Object.keys(source.selection).some(key => !allowed.includes(key))) throw new TypeError('Invalid original analysis source selection');
   return { ...source.selection, project: source.project, asset: source.asset, session: source.session, operation: source.operation, view: source.view };
 }
-export async function runReadAnalysis(args, { readReceipt, signal, primary } = {}) {
+export async function runReadAnalysis(args, { readReceipt, signal, outputBudget, truncationOverhead = 0 } = {}) {
   const spec = validateAnalysisSelection(args);
-  const refs = [args.source, ...(args.relatedSources ?? [])];
   const observations = [];
-  let acceptedBytes = 0;
-  for (let index = 0; index < refs.length; index++) {
+  let remainingBytes = TOTAL_BYTES;
+  let maxOutputBytes = args.maxOutputBytes;
+  for (const source of [args.source, ...(args.relatedSources ?? [])]) {
     signal?.throwIfAborted();
-    const source = refs[index];
-    const raw = index === 0 && primary ? primary.text : await readReceipt(source.receiptPath, { signal, maxInputBytes: INPUT_BYTES });
+    const raw = await readReceipt(source.receiptPath, { signal, maxInputBytes: INPUT_BYTES });
     signal?.throwIfAborted();
-    if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > INPUT_BYTES) throw new RangeError('Analysis source input byte budget exceeded');
-    acceptedBytes += Buffer.byteLength(raw, 'utf8');
-    if (acceptedBytes > TOTAL_BYTES) throw new RangeError('Analysis aggregate source byte budget exceeded');
-    const report = index === 0 && primary ? primary.report : parseOfflineReceipt(raw, { request: expectedRequest(source), requestId: source.requestId, build: source.build });
-    observations.push(source.operation === 'query' ? { source: logicalSource(source), text: JSON.stringify(report.result), report: report.result } : { source, text: raw, report });
+    const expected = { request: expectedRequest(source), requestId: source.requestId, build: source.build };
+    const { report, receipt } = parseOfflineObservation(raw, expected, INPUT_BYTES, remainingBytes);
+    remainingBytes -= receipt.inputBytes;
+    if (!observations.length && outputBudget) maxOutputBytes = outputBudget(report);
+    observations.push({ source: logicalSource(source), receipt });
   }
-  return executeOfflineRecipe(spec, { args: { ...args, source: logicalSource(args.source), ...(args.relatedSources ? { relatedSources: args.relatedSources.map(logicalSource) } : {}) }, observations });
+  const maxTruncatedOutputBytes = Math.max(0, maxOutputBytes - truncationOverhead);
+  return executeOfflineRecipe(spec, { observations, selector: args.selector, maxOutputBytes, maxTruncatedOutputBytes });
 }

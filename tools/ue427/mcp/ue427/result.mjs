@@ -20,11 +20,11 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function sameFileIdentity(a, b) {
-  if (typeof a?.ino !== 'number' || typeof b?.ino !== 'number' || a.ino <= 0 || b.ino <= 0) return false;
-  if (typeof a?.dev !== 'number' || typeof b?.dev !== 'number' || a.dev <= 0 || b.dev <= 0) return false;
-  if (typeof a?.mtimeMs !== 'number' || typeof b?.mtimeMs !== 'number' || !Number.isFinite(a.mtimeMs) || !Number.isFinite(b.mtimeMs) || a.mtimeMs <= 0 || b.mtimeMs <= 0) return false;
-  return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs;
+export function sameFileIdentity(a, b) {
+  return typeof a?.ino === 'bigint' && a.ino > 0n && a.ino === b?.ino &&
+    typeof a.dev === 'bigint' && a.dev > 0n && a.dev === b.dev &&
+    typeof a.size === 'bigint' && a.size === b.size &&
+    typeof a.mtimeNs === 'bigint' && a.mtimeNs > 0n && a.mtimeNs === b.mtimeNs;
 }
 
 function isValidPngBuffer(bytes, report) {
@@ -80,36 +80,37 @@ export async function readInlineScreenshot(result, { project, verifiedPath, maxB
     if (relative(verifiedPath, resolved)) {
       return { media: [], omittedReason: 'path_mismatch' };
     }
-    const preStat = await lstat(resolved);
-    if (preStat.isSymbolicLink() || !preStat.isFile() || preStat.nlink > 1) {
+    const preStat = await lstat(resolved, { bigint: true });
+    if (preStat.isSymbolicLink() || !preStat.isFile() || preStat.nlink > 1n) {
       return { media: [], omittedReason: 'unsafe_file' };
     }
     const handle = await open(resolved, 'r');
     let bytes;
     let info;
     try {
-      info = await handle.stat();
-      if (!info.isFile() || info.nlink > 1 || !sameFileIdentity(preStat, info)) {
+      info = await handle.stat({ bigint: true });
+      if (!info.isFile() || info.nlink > 1n || !sameFileIdentity(preStat, info)) {
         return { media: [], omittedReason: 'unsafe_file' };
       }
-      if (info.size > maxBytes) {
+      if (info.size > BigInt(maxBytes)) {
         return { media: [], omittedReason: 'image_exceeds_budget' };
       }
-      if (info.size < MIN_PNG_BYTES) {
+      if (info.size < BigInt(MIN_PNG_BYTES)) {
         return { media: [], omittedReason: 'invalid_png' };
       }
-      if (Number.isInteger(report.bytes) && info.size !== report.bytes) {
+      if (Number.isInteger(report.bytes) && info.size !== BigInt(report.bytes)) {
         return { media: [], omittedReason: 'size_mismatch' };
       }
       // Strictly bounded read via single open handle (+1 byte sentinel to detect concurrent growth).
-      const buf = Buffer.allocUnsafe(info.size + 1);
+      const size = Number(info.size);
+      const buf = Buffer.allocUnsafe(size + 1);
       let offset = 0;
       while (offset < buf.length) {
         const { bytesRead } = await handle.read(buf, offset, buf.length - offset);
         if (!bytesRead) break;
         offset += bytesRead;
       }
-      if (offset !== info.size) {
+      if (offset !== size) {
         return { media: [], omittedReason: 'size_changed' };
       }
       bytes = buf.subarray(0, offset);
@@ -121,8 +122,8 @@ export async function readInlineScreenshot(result, { project, verifiedPath, maxB
     if (relative(verifiedPath, postResolved)) {
       return { media: [], omittedReason: 'path_changed' };
     }
-    const postStat = await lstat(postResolved);
-    if (postStat.isSymbolicLink() || !postStat.isFile() || postStat.nlink > 1 || !sameFileIdentity(info, postStat)) {
+    const postStat = await lstat(postResolved, { bigint: true });
+    if (postStat.isSymbolicLink() || !postStat.isFile() || postStat.nlink > 1n || !sameFileIdentity(info, postStat)) {
       return { media: [], omittedReason: 'path_changed' };
     }
     if (!isValidPngBuffer(bytes, report)) {

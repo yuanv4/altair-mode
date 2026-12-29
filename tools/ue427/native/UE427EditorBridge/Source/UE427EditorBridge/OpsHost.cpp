@@ -19,18 +19,6 @@ static_assert(std::is_same<UE427OpsAbi::FValidate, FEntry>::value, "Validate ABI
 static_assert(std::is_same<UE427OpsAbi::FRun, FEntry>::value, "Run ABI");
 static_assert(std::is_same<decltype(&CopyOutput), UE427OpsAbi::FEmit>::value, "Emitter ABI");
 
-// A lossy UTF-8 conversion must never turn malformed DLL output into a
-// successful business receipt. Also reject embedded NULs.
-bool DecodeOpsJson(const TArray<uint8>& Bytes, TSharedPtr<FJsonObject>& Object)
-{
-    if (!Bytes.Num() || Bytes.Contains(0)) return false;
-    FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
-    const FString Text(Decoded.Length(), Decoded.Get());
-    FTCHARToUTF8 Encoded(*Text);
-    if (Encoded.Length() != Bytes.Num() || FMemory::Memcmp(Encoded.Get(), Bytes.GetData(), Bytes.Num()) != 0) return false;
-    return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Object) && Object.IsValid();
-}
-
 struct FDomain
 {
     FString Name;
@@ -160,7 +148,7 @@ bool ReadDocument(const FString& Path, TSharedPtr<FJsonObject>& Object, const FS
     TArray<uint8> Bytes;
     FString Hash;
     return File.Read(Path, 256 * 1024, Bytes, Hash) && (Expected.IsEmpty() || Hash.Equals(Expected, ESearchCase::CaseSensitive)) &&
-        OpsHost::DecodeOpsJson(Bytes, Object);
+        NativeModule::DecodeStrictJson(Bytes, Object);
 }
 
 bool Identity(const TSharedPtr<FJsonObject>& Object, const TCHAR* Schema)
@@ -228,7 +216,7 @@ bool LoadDomain(const FString& Domain, const FString& Sha, const TArray<FString>
     TSharedPtr<FJsonObject> Description;
     if (!Resident->Describe || !Resident->Validate || !Resident->Run ||
         Resident->Describe(nullptr, 0, &Out, &CopyOutput) != 0 || Out.bExceeded ||
-        !OpsHost::DecodeOpsJson(Out.Bytes, Description) || !DescribeMatches(Description, Domain, Imports))
+        !NativeModule::DecodeStrictJson(Out.Bytes, Description) || !DescribeMatches(Description, Domain, Imports))
     {
         Resident->bQuarantined = true;
         Error = TEXT("ops_describe_invalid");
@@ -305,32 +293,21 @@ bool Activate(const FString& Sha, const TSharedPtr<FJsonObject>& Authority, bool
 
 bool ConsumeOpsGrant(const FValidatedRequest& Request, TSharedPtr<FJsonObject>& Grant)
 {
-    const FString Base = FPlatformProcess::UserSettingsDir();
-    FGuid Guid;
-    if (Base.IsEmpty() || FPaths::IsRelative(Base) || OpsSession.IsEmpty() ||
-        !Request.Session.Equals(OpsSession, ESearchCase::CaseSensitive) ||
-        !FGuid::ParseExact(Request.RequestId, EGuidFormats::DigitsWithHyphens, Guid)) return false;
-    const FString Path = FPaths::Combine(Base, TEXT("UE427EditorBridge/OpsApprovals"), OpsSession, Request.RequestId + TEXT(".json"));
-    if (!ReadDocument(Path, Grant)) return false;
-    const double Now = static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp());
-    double Expires = 0;
-    FString GrantProject;
+    FGrantDocument Document;
+    if (!ReadGrantDocument(Request, OpsSession, OpsEpoch, TEXT("UE427EditorBridge/OpsApprovals"),
+        TEXT("ue427-ops-reload-v1"), 256 * 1024, Document)) return false;
+    Grant = Document.Json;
     const TArray<FString> Fields = { TEXT("version"), TEXT("session"), TEXT("requestId"), TEXT("transactionId"),
         TEXT("project"), TEXT("epoch"), TEXT("expectedRuntimeManifestSha256"), TEXT("candidateManifestSha256"),
         TEXT("approvedImports"), TEXT("expires") };
     TArray<FString> Keys;
     Grant->Values.GetKeys(Keys);
-    return ExactSet(Keys, Fields) && Matches(Grant, TEXT("version"), TEXT("ue427-ops-reload-v1")) &&
-        Matches(Grant, TEXT("session"), OpsSession) && Matches(Grant, TEXT("requestId"), Request.RequestId) &&
-        Matches(Grant, TEXT("transactionId"), Request.TransactionId) && Matches(Grant, TEXT("epoch"), OpsEpoch) &&
+    return ExactSet(Keys, Fields) && Matches(Grant, TEXT("transactionId"), Request.TransactionId) &&
         Matches(Grant, TEXT("expectedRuntimeManifestSha256"), ActiveManifestSha256) &&
         Request.ExpectedRuntimeManifestSha256.Equals(ActiveManifestSha256, ESearchCase::CaseSensitive) &&
         Matches(Grant, TEXT("candidateManifestSha256"), Request.ManifestSha256) &&
         Grant->HasTypedField<EJson::Object>(TEXT("approvedImports")) &&
-        Grant->TryGetStringField(TEXT("project"), GrantProject) &&
-        NormalizePath(GrantProject).Equals(NormalizePath(Request.Project), ESearchCase::IgnoreCase) &&
-        Grant->HasTypedField<EJson::Number>(TEXT("expires")) && Grant->TryGetNumberField(TEXT("expires"), Expires) &&
-        Expires > Now && Expires <= Now + 30 && FMath::FloorToDouble(Expires) == Expires && DeleteFileW(*Path);
+        FMath::FloorToDouble(Document.Expires) == Document.Expires && DeleteFileW(*Document.Path);
 }
 #endif
 }
@@ -491,7 +468,7 @@ void ExecuteOpsRequest(const FValidatedRequest& Request, FReceiptBuilder& Receip
     TSharedPtr<FJsonObject> Result;
     FString Status;
     if ((Code != UE427OpsAbi::EReturnCode::Ok && Code != UE427OpsAbi::EReturnCode::Error) ||
-        Output.bExceeded || !OpsHost::DecodeOpsJson(Output.Bytes, Result) || !Result->HasTypedField<EJson::String>(TEXT("status")) ||
+        Output.bExceeded || !NativeModule::DecodeStrictJson(Output.Bytes, Result) || !Result->HasTypedField<EJson::String>(TEXT("status")) ||
         !Result->TryGetStringField(TEXT("status"), Status) ||
         !(Status.Equals(TEXT("ok")) || Status.Equals(TEXT("error")) || Status.Equals(TEXT("busy")) || Status.Equals(TEXT("unsupported")) || Status.Equals(TEXT("partial")) ||
           Status.Equals(TEXT("failed")) || Status.Equals(TEXT("rejected")) || Status.Equals(TEXT("cancelled"))))

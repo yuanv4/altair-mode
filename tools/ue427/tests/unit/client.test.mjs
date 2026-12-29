@@ -9,7 +9,7 @@ import { editorRequest, lookupEditorRequest } from '../../src/client.js';
 import { createServer } from 'node:http';
 import { summarize } from '../../src/presentation.mjs';
 import { createRequest, statusRequest, publicRequest, withSession, isRequest } from '../../src/request.mjs';
-import { MAX_MODEL_BYTES, MAX_REQUEST_BYTES } from '../../src/contract/wire.mjs';
+import { MAX_MODEL_BYTES, MAX_REQUEST_BYTES, operationEffect } from '../../src/contract/wire.mjs';
 import { BUILD_ID } from '../fixtures/support.mjs';
 
 async function fixture(t) {
@@ -35,6 +35,37 @@ async function respond(mailbox, request, extra = {}) {
   await writeFile(`${path}.tmp`, JSON.stringify({ schema: 'ue427-editor-receipt-v1', request_id: request.request_id, project: request.project, session: 'session-A', status: request.operation === 'status' ? 'ready' : 'ok', ...(request.operation === 'inspect' ? { capabilities: ['load_if_needed_v1'], load_if_needed: request.load_if_needed, was_loaded: true, loaded_by_request: false } : {}), ...extra }));
   await rename(`${path}.tmp`, path);
   return path;
+}
+
+test('wire effects retain operation defaults while distinguishing runtime and play actions', () => {
+  assert.equal(operationEffect('inspect_runtime'), 'read');
+  assert.equal(operationEffect('play_control'), 'write');
+  for (const action of ['logs', 'state']) assert.equal(operationEffect('inspect_runtime', { runtime: { action } }), 'read');
+  for (const action of ['pie_start', 'pie_stop', 'automation_run', 'automation_stop']) {
+    assert.equal(operationEffect('play_control', { play: { action } }), 'write');
+  }
+});
+
+for (const action of ['screenshot', 'automation_list', 'pie_status', 'automation_status']) {
+  test(`published ${action} timeout retains action-specific recovery without replay`, async t => {
+    const { project, root, mailbox } = await fixture(t);
+    const write = action === 'screenshot';
+    const request = createRequest({ project, session: 'session-A', ...(write
+      ? { operation: 'inspect_runtime', runtime: { action, output_path: resolve(root, 'viewport.png') } }
+      : { operation: 'play_control', play: { action } }) });
+    let time = 0;
+    await assert.rejects(editorRequest(request, { now: () => time += 20000 }), error => {
+      assert.equal(error.code, 'timeout');
+      assert.equal(error.recovery.publication, 'published');
+      assert.equal(error.recovery.outcome, 'unknown');
+      assert.equal(error.recovery.mayHaveModifiedAsset, write);
+      assert.equal(error.recovery.replayAllowed, false);
+      assert.equal(error.recovery.nextAction, write ? 'check_original_receipt_then_inspect_current_state' : 'check_original_receipt_before_new_read');
+      assert.equal(error.message.includes('published edit result may be unknown'), write);
+      return true;
+    });
+    assert.equal((await readdir(resolve(mailbox, 'requests'))).filter(name => name.endsWith('.json')).length, 1);
+  });
 }
 
 test('lookup rejection after published edit leaves outcome unknown', async t => {

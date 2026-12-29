@@ -1,5 +1,5 @@
 // Private seam for offline Blueprint indices; composed indices share one parsed receipt.
-import { readOfflineObservation } from '../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../protocol.mjs';
 import { OFFLINE_READ_BUILDS, BLUEPRINT_REPORT_VERSION, BLUEPRINT_FULL_SCOPE } from '../contract/wire.mjs';
 
 const text = x => typeof x === 'string' && x.trim().length > 0;
@@ -15,9 +15,9 @@ export function readVerifiedBlueprintObservation(input, budgetKeys = []) {
   const { project, session, build, receipt, maxInputBytes } = input;
   const expectsAsset = Object.hasOwn(input, 'asset');
   const asset = expectsAsset ? input.asset : undefined;
-  if (![project, session, build].every(text) || (expectsAsset && !text(asset)) || !OFFLINE_READ_BUILDS.includes(build) || typeof receipt !== 'string') throw new TypeError('invalid identity or receipt');
+  if (![project, session, build].every(text) || (expectsAsset && !text(asset)) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError('invalid identity or receipt');
   assertBudgets([maxInputBytes, ...budgetKeys.map(key => input[key])]);
-  const input_bytes = Buffer.byteLength(receipt, 'utf8');
+  const input_bytes = receiptBytes(receipt);
   if (input_bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   const value = readOfflineObservation(receipt, r => {
     if (!object(r) || r.project !== project || r.session !== session || r.build_id !== build || r.status !== 'ok' || r.view !== 'full' || r.report_version !== BLUEPRINT_REPORT_VERSION || r.scope !== BLUEPRINT_FULL_SCOPE || !Array.isArray(r.capabilities) || !text(r.request_id) || !text(r.asset) || (expectsAsset && r.asset !== asset) || typeof r.complete_for_scope !== 'boolean') throw new TypeError('receipt identity or scope mismatch');

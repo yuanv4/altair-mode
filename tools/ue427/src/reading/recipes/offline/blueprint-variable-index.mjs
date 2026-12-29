@@ -11,7 +11,11 @@ const key = x => typeof x === 'string' && /^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a
 const counts = xs => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return m; };
 
 /** Bounds input UTF-8 bytes and emitted declarations/graph nodes, not JSON parse heap or UE collection. */
-export function indexBlueprintVariables({ project, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes }) {
+export function indexBlueprintVariables(input) {
+  return observeBlueprintVariables(input).result;
+}
+
+export function observeBlueprintVariables({ project, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes }) {
   const { receipt: r, input_bytes } = readVerifiedBlueprintObservation(
     { project, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes }, ['maxVariables', 'maxNodes']);
   const reasons = new Set();
@@ -64,17 +68,18 @@ export function indexBlueprintVariables({ project, session, build, asset, receip
     if (status === 'unknown') reasons.add('unknown');
     output.push({ graph_path: graph.path ?? null, graph_guid: graph.guid ?? null, node_path: obj(node) && typeof node.path === 'string' ? node.path : null, node_guid: obj(node) && typeof node.guid === 'string' ? node.guid : null, observed_class, reference_name: referenceName, reference_guid: ref && typeof ref.member_guid === 'string' ? ref.member_guid : null, reported_native_resolution: res ? { state: typeof res.state === 'string' ? res.state : null, method: typeof res.method === 'string' ? res.method : null, reason: typeof res.reason === 'string' ? res.reason : null } : null, reported_native_declaration: decl ? { name: typeof decl.name === 'string' ? decl.name : null, guid: typeof decl.guid === 'string' ? decl.guid : null, owner_blueprint_path: typeof decl.owner_blueprint_path === 'string' ? decl.owner_blueprint_path : null } : null, status });
   }
-  return { project, session, build, asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], declarations, nodes: output, limitations: [OFFLINE_TRUST_LIMITATION,
+  const result = { project, session, build, asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], declarations, nodes: output, limitations: [OFFLINE_TRUST_LIMITATION,
     'Observed authored-self matches only; unknown is not evidence of an unused variable, deletion safety, compiler resolution or runtime behavior.',
     'Reported native resolution and declaration are selected fields from an unauthenticated receipt, not independently verified, compiler resolution or runtime facts. Native resolution reports a name and GUID pair, not independent name uniqueness. Any non-ASCII declaration makes name uniqueness unknown; this does not assert a Unicode collision in UE.',
     'Only exact native get/set classes qualify for a match; unknown classes are not inferred to be subclasses. Exact known non-variable classes are labels, not subclass classification. Links and runtime are not evaluated.',
     'Budgets bound UTF-8 input bytes and emitted declaration and node counts; they do not bound JSON.parse heap or UE collection.',
   ] };
+  return { result, requestId: r.request_id };
 }
 
 export const recipe = defineOfflineRecipe({
   id: 'analysis.blueprint.variables', view: 'full', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxVariables","maxNodes"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt }),
   execute: indexBlueprintVariables,
 });

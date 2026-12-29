@@ -79,6 +79,17 @@ void DispatchRequest(const FValidatedRequest& Request, FReceiptBuilder& Receipt)
         return;
     }
     if (!Request.OpsBound.Domain.IsEmpty() || Request.OpsBound.bBoundToOpsHost) { ExecuteOpsRequest(Request, Receipt); return; }
+    if (Request.Operation == TEXT("live_coding"))
+    {
+        FString LiveCodingBusy;
+        if (IsEditorBusy(LiveCodingBusy) && LiveCodingBusy != TEXT("pie_active")) { Receipt.Fail(LiveCodingBusy, TEXT("busy")); return; }
+        const TSharedRef<FJsonObject> Out = Receipt.Get();
+        Out->SetStringField(TEXT("build_id"), BridgeIdentity::BuildId());
+        WriteCapabilities(Out, { TEXT("live_coding_v1") });
+        if (!Request.LiveCodingParams.IsValid()) { Receipt.Fail(TEXT("invalid_live_coding_request")); return; }
+        DispatchLiveCoding(Request.LiveCodingParams.ToSharedRef(), Receipt);
+        return;
+    }
     FString Reason;
     if (IsEditorBusy(Reason)) { Receipt.Fail(Reason, TEXT("busy")); return; }
     if (Request.Operation == TEXT("save_packages"))
@@ -87,15 +98,6 @@ void DispatchRequest(const FValidatedRequest& Request, FReceiptBuilder& Receipt)
         Out->SetStringField(TEXT("build_id"), BridgeIdentity::BuildId());
         WriteCapabilities(Out, { TEXT("explicit_save_v1") });
         DispatchSavePackages(Request.SavePackages, Receipt);
-        return;
-    }
-    if (Request.Operation == TEXT("live_coding"))
-    {
-        const TSharedRef<FJsonObject> Out = Receipt.Get();
-        Out->SetStringField(TEXT("build_id"), BridgeIdentity::BuildId());
-        WriteCapabilities(Out, { TEXT("live_coding_v1") });
-        if (!Request.LiveCodingParams.IsValid()) { Receipt.Fail(TEXT("invalid_live_coding_request")); return; }
-        DispatchLiveCoding(Request.LiveCodingParams.ToSharedRef(), Receipt);
         return;
     }
     if (Request.Operation == TEXT("exec_python"))

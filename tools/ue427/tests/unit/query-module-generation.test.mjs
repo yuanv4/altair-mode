@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import Ajv from 'ajv/dist/2019.js';
 import { generateRecipeModule, generateConstrainedQueryModule, RECIPE_DEFINITIONS } from '../../dev/generate-query-module.mjs';
-import { queryIdentity } from '../../src/query/index.mjs';
+import { QUERY_SPEC_SCHEMA, queryIdentity, validateQuerySpec } from '../../src/query/index.mjs';
 
 const hash = 'a'.repeat(64);
 test('generates real UE plugin sources for a new constrained expression with an audited resident binding', async () => {
@@ -16,6 +17,10 @@ test('generates real UE plugin sources for a new constrained expression with an 
     const source = await fs.readFile(path.join(generated.sourceDir, 'ConstrainedQuery.cpp'), 'utf8');
     for (const required of ['FindObject<UTexture2D>', 'TStrongObjectPtr<UTexture2D>', 'UTexture2D::StaticClass()', 'ObjectPathToPackageName', 'RF_NeedPostLoad', 'IsGarbageCollecting()', 'IsAsyncLoading()', 'querySpec', 'target.GetSizeX()', 'target.GetSizeY()', 'UE427QueryRun']) assert.ok(source.includes(required), required);
     assert.ok(source.includes(generated.queryHash));
+    assert.ok(!source.includes(spec.target.objectPath));
+    const encodedPath = Array.from(Buffer.from(spec.target.objectPath), byte => '"\\x' + byte.toString(16) + '"').join('');
+    assert.ok(source.includes('ExpectedTargetPathUtf8 = std::string(' + encodedPath + ', ' + spec.target.objectPath.length + ')'));
+    assert.ok(source.includes('UTF8_TO_TCHAR(ExpectedTargetPathUtf8.c_str())'));
     assert.doesNotMatch(source, /LoadObject<|StaticLoadObject|GetDefaultObject\(true\)/);
     const rules = await fs.readFile(path.join(generated.sourceDir, `${generated.moduleName}.Build.cs`), 'utf8');
     assert.ok(rules.includes('bEnableExceptions = true'));
@@ -32,10 +37,36 @@ test('generates real UE plugin sources for a new constrained expression with an 
   } finally { await generated.cleanup(); }
   await assert.rejects(fs.stat(generated.root), { code: 'ENOENT' });
 });
+test('constrained object paths reject unsafe literals before source generation', async () => {
+  const validate = new Ajv().compile(QUERY_SPEC_SCHEMA);
+  const spec = { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D', objectPath: '/Game/T.T' }, source: 'emit("x", target.GetSizeX());' };
+  assert.ok(validate(spec));
+  for (const path of ['Game/T.T', '/Game/T', '/Game/T.', '/Game/T.T ', '/Game/T.T\n', '/Game/T.\0T', '/Game/T.贴图',
+    '/Game/\\T.T', '/Game/T.T");', "/Game/T.T'", '/Game/T.' + 'x'.repeat(4096)]) {
+    spec.target.objectPath = path;
+    assert.equal(validate(spec), false, JSON.stringify(path));
+    assert.throws(() => validateQuerySpec(spec), /target\.objectPath/);
+    await assert.rejects(generateConstrainedQueryModule({ spec }), /target\.objectPath/);
+  }
+});
 test('custom UE generation rejects unapproved APIs and forged public binding', async () => {
   const spec = { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D' }, source: 'emit("x", target.UpdateResource());' };
   await assert.rejects(generateConstrainedQueryModule({ spec }), error => error.diagnostic?.code === 'unapproved_member');
   await assert.rejects(generateConstrainedQueryModule({ spec: { ...spec, binding: { audited: true } } }), /Unknown public query field/);
+});
+const families = [
+  ['Properties', ['properties', 'texture.settings'], ['PropertyInspection'], 'InspectProperties'],
+  ['BlueprintFull', ['blueprint', 'blueprint.graphs', 'blueprint.functions', 'blueprint.variables', 'widget.tree', 'widget.animations'],
+    ['BlueprintReport', 'WidgetAnimationReport'], 'BuildBlueprintReport'],
+  ['BlueprintDefaults', ['blueprint.defaults'], ['BlueprintDefaults'], 'InspectBlueprintDefaults'],
+  ['Data', ['data.asset', 'data.rows'], ['DataInspection'], 'InspectDataAsset'],
+  ['Material', ['material.graph', 'material.structure', 'material.overrides', 'material.local-overrides'], ['MaterialInspection'], 'InspectMaterialAsset'],
+  ['Niagara', ['niagara.structure'], ['NiagaraInspection'], 'InspectNiagaraAsset'],
+  ['World', ['world.actors'], ['WorldInspection'], 'InspectEditorWorld'],
+];
+test('the 17 native recipes have an explicit dispatch family', () => {
+  assert.equal(Object.keys(RECIPE_DEFINITIONS).length, 17);
+  assert.deepEqual(Object.keys(RECIPE_DEFINITIONS).sort(), families.flatMap(([, ids]) => ids).sort());
 });
 for (const [recipeId, recipe] of Object.entries(RECIPE_DEFINITIONS)) {
   test(`generates actual isolated source module for ${recipeId}`, async () => {
@@ -44,32 +75,34 @@ for (const [recipeId, recipe] of Object.entries(RECIPE_DEFINITIONS)) {
       assert.equal(path.dirname(generated.root), os.tmpdir());
       assert.equal(JSON.parse(await fs.readFile(generated.pluginPath, 'utf8')).Modules[0].LoadingPhase, 'None');
       const names = await fs.readdir(generated.sourceDir);
-      for (const name of ['AssetResolver.h', 'AssetResolver.cpp', 'RecipeRequest.h']) {
-        assert.equal(await fs.readFile(path.join(generated.sourceDir, name), 'utf8'),
-          await fs.readFile(new URL(`../../native/QueryRecipes/Source/${name}`, import.meta.url), 'utf8'));
+      const [family, , collectors, entryPoint] = families.find(([, ids]) => ids.includes(recipeId));
+      assert.equal(recipe.dispatch, `Dispatch${family}.cpp`);
+      assert.deepEqual(recipe.sources, collectors);
+      const closure = {
+        'QueryRecipes/Source': ['RecipeRequest.h', 'RecipeEntry.cpp', 'RecipeDispatch.h', 'RecipeParameters.cpp',
+          'RecipeSelectors.cpp', 'RecipeSelectors.h', 'AssetResolver.cpp', 'AssetResolver.h', recipe.dispatch,
+          ...(family.startsWith('Blueprint') ? ['DispatchBlueprintCommon.h'] : []),
+          ...collectors.flatMap(name => [name + '.cpp', name + '.h'])],
+        Shared: ['BridgeUtils.h', 'PropertyReadTypes.h', 'ReflectedFields.cpp', 'ReflectedFields.h',
+          'ReflectedValueWriter.cpp', 'ReflectedValueWriter.h', 'ReflectedValueTraversal.h'],
+        'UE427EditorBridge/Source/UE427EditorBridge': ['ViewContract.cpp', 'ViewContract.h', 'ReceiptBuilder.cpp', 'ReceiptBuilder.h'],
+      };
+      assert.deepEqual(names.sort(), [...Object.values(closure).flat(), 'RecipeBinding.h',
+        generated.moduleName + '.cpp', generated.moduleName + '.Build.cs'].sort());
+      for (const [dir, files] of Object.entries(closure)) {
+        for (const name of files) {
+          assert.deepEqual(await fs.readFile(path.join(generated.sourceDir, name)),
+            await fs.readFile(new URL(`../../native/${dir}/${name}`, import.meta.url)), name);
+        }
       }
-      for (const name of ['BridgeUtils.h', 'PropertyReadTypes.h', 'ReflectedFields.cpp', 'ReflectedFields.h',
-        'ReflectedValueWriter.cpp', 'ReflectedValueWriter.h', 'ReflectedValueTraversal.h']) {
-        assert.deepEqual(await fs.readFile(path.join(generated.sourceDir, name)), await fs.readFile(new URL(`../../native/Shared/${name}`, import.meta.url)));
-      }
-      for (const name of names) assert.doesNotMatch(name, /^(?:RequestGate|\w+Batch|ComponentScalar|Material(?:Scalar|Vector|Static|Texture|Sources))\.h$/);
-      assert.ok(!names.includes('Tests'));
-      for (const source of recipe.sources) {
-        assert.ok(names.includes(`${source}.cpp`));
-        assert.equal(await fs.readFile(path.join(generated.sourceDir, `${source}.cpp`), 'utf8'), await fs.readFile(new URL(`../../native/QueryRecipes/Source/${source}.cpp`, import.meta.url), 'utf8'));
-      }
-      assert.ok(!names.includes('QueryHost.cpp'));
-      assert.ok(!names.includes('Dispatcher.cpp'));
-      assert.ok(!names.includes('RegistryInspection.cpp'));
-      assert.ok(!names.includes('StaticMeshInspection.cpp'));
-      const dispatch = await fs.readFile(path.join(generated.sourceDir, 'RecipeDispatch.cpp'), 'utf8');
+      const dispatch = await fs.readFile(path.join(generated.sourceDir, recipe.dispatch), 'utf8');
+      assert.ok(dispatch.includes('FindViewContract(Request.Operation, Request.View, Contract)'));
+      for (const [, , , fn] of families) assert.equal(dispatch.includes(fn + '('), fn === entryPoint, fn);
       assert.ok(!dispatch.includes('DispatchBlueprintEdit'));
       assert.ok(!dispatch.includes('void DispatchRequest'));
       const parameters = await fs.readFile(path.join(generated.sourceDir, 'RecipeParameters.cpp'), 'utf8');
       assert.doesNotMatch(dispatch + parameters, /edit_blueprint|edit_data_table|EditOperation|RequestGate|FValidatedRequest/);
       assert.match(dispatch, /DispatchRecipeRequest\(const FRecipeRequest&/);
-      const expected = ({ properties: 'InspectProperties', defaults: 'InspectBlueprintDefaults', data: 'InspectDataAsset', material: 'InspectMaterialAsset', world: 'InspectEditorWorld' })[recipe.view] ?? (recipe.operation === 'inspect_niagara' ? 'InspectNiagaraAsset' : 'BuildBlueprintReport');
-      assert.ok(dispatch.includes(`${expected}(`), expected);
       assert.ok(!dispatch.includes('static_mesh_inspection'));
       const binding = await fs.readFile(path.join(generated.sourceDir, 'RecipeBinding.h'), 'utf8');
       assert.ok(binding.includes(`TEXT("${recipeId}")`));

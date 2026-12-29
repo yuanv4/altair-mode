@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createUE427Service } from '../../src/core/index.js';
-import { READ_ANALYSES, validateAnalysisSelection } from '../../src/read-analyses.mjs';
+import { parseOfflineObservation, readOfflineObservation } from '../../src/protocol.mjs';
+import { READ_ANALYSES, runReadAnalysis, validateAnalysisSelection } from '../../src/read-analyses.mjs';
+import { indexNiagaraStructure } from '../../src/reading/recipes/offline/niagara-structure-index.mjs';
 import { contents, readArguments } from '../../src/reading/registry.mjs';
+import { queryArtifact, queryEnvelope } from '../fixtures/query-envelope.mjs';
+import { recipeQueryPlan } from '../../src/reading/query-contract.mjs';
 import { dataAsset, dataTable, full, materialInstance, material, niagaraSystem } from '../fixtures/receipts.mjs';
-import { PREVIOUS_READ_BUILD_ID } from '../../src/contract/wire.mjs';
+import { BLUEPRINT_WIDGET_ANIMATION_STRUCTURE_CAPABILITY, PREVIOUS_READ_BUILD_ID } from '../../src/contract/wire.mjs';
 
 const forbidden = () => { throw new Error('Analysis must not contact Editor, maintenance or authorization'); };
 function ref(report, name = report.request_id) {
@@ -83,9 +87,190 @@ test('analysis reads typed source identity once and preserves the existing conse
   assert.deepEqual(accesses, [source.receiptPath]);
   const raw = result.facts[args.content];
   const { indexDataAssetFields } = await import('../../src/reading/recipes/offline/data-asset-field-index.mjs');
-  assert.deepEqual(raw, indexDataAssetFields({ text: JSON.stringify(dataAsset), project: source.project, session: source.session, asset: source.asset, build: source.build, requestId: source.requestId, maxInputBytes: 67108864, maxFields: 4096 }));
+  const options = { ...source, maxInputBytes: 67108864, maxFields: 4096 };
+  assert.deepEqual(raw, indexDataAssetFields({ ...options, text: JSON.stringify(dataAsset) }));
+  const forged = { inputBytes: 1, report: dataAsset };
+  assert.throws(() => indexDataAssetFields({ ...options, text: forged }), TypeError);
+  assert.throws(() => indexDataAssetFields({ ...options, text: '{}', observation: forged }), /mismatch/);
   assert.ok(Buffer.byteLength(JSON.stringify(result), 'utf8') <= 16384);
 });
+
+test('Niagara receipt handles enforce the same section and object path echoes as receipt text', () => {
+  const { project, session, build, requestId } = ref(niagaraSystem);
+  const asset = niagaraSystem.asset.split('.')[0], sections = niagaraSystem.requested_sections;
+  const request = { project, session, asset, operation: 'inspect_niagara', view: 'full', sections };
+  const raw = JSON.stringify(niagaraSystem);
+  const options = { project, session, asset, requestId, build, sections, maxInputBytes: 65536, maxOutputBytes: 65536, maxRecords: 100 };
+  const { receipt } = parseOfflineObservation(raw, { request, requestId, build }, 65536, 65536);
+  assert.deepEqual(indexNiagaraStructure({ ...options, receipt }), indexNiagaraStructure({ ...options, receipt: raw }));
+  for (const override of [{ sections: ['graphs'] }, { objectPaths: [niagaraSystem.asset + ':Other'] }]) {
+    for (const input of [raw, receipt]) {
+      assert.throws(() => indexNiagaraStructure({ ...options, ...override, receipt: input }), /selector echo mismatch/);
+    }
+  }
+});
+
+test('mutations through returned reports and recipe inputs cannot change validated observations', () => {
+  const data = { ...dataAsset, project: path.resolve('Fixture.uproject'), load_if_needed: false };
+  const { project, session, build, requestId, selection } = ref(data);
+  const identity = { project, session, asset: data.asset.split('.')[0] };
+  const parameters = { operation: 'inspect', view: 'data', ...selection };
+  const request = { ...identity, ...parameters };
+  const query = { ...recipeQueryPlan('data.asset'), artifact: queryArtifact };
+  const wrapped = { ...identity, operation: 'query', view: 'query', query, parameters };
+  const expected = { request, requestId, build };
+  for (const [original, input] of [[request, data], [wrapped, queryEnvelope(wrapped, data)]]) {
+    const { report, receipt } = parseOfflineObservation(JSON.stringify(input), { ...expected, request: original }, 65536, 65536);
+    const exposed = report.result ?? report;
+    Reflect.set(exposed, 'status', 'error');
+    Reflect.set(exposed.data.schema[0], 'name', 'Changed');
+    const read = () => readOfflineObservation(receipt, () => expected);
+    const first = read();
+    assert.deepEqual(first, data);
+    Reflect.set(first.data.properties[0], 'value', 42);
+    assert.deepEqual(read(), data);
+    assert.throws(() => readOfflineObservation(receipt, () => ({
+      ...expected, request: { ...request, propertyNames: ['Other'] },
+    })), /filter mismatch/);
+  }
+});
+
+test('data and query-backed graph analyses parse only the original JSON and charge its UTF-8 bytes', async () => {
+  const query = { ...recipeQueryPlan('blueprint.graphs'), artifact: queryArtifact };
+  const parameters = { operation: 'inspect', view: 'full', loadIfNeeded: false };
+  const graph = queryEnvelope({ query }, { ...full, load_if_needed: false });
+  const graphSource = { ...ref(full), operation: 'query', view: 'query', selection: { query, parameters } };
+  for (const [content, source, report] of [
+    ['analysis.data.asset-fields', ref(dataAsset), dataAsset],
+    ['analysis.graph.links', graphSource, graph],
+  ]) {
+    const raw = JSON.stringify({ ...report, limitations: ['历史回执'] }, null, 2);
+    const maxInputBytes = Buffer.byteLength(raw, 'utf8');
+    const { core } = service({ [source.receiptPath]: raw });
+    const parse = JSON.parse;
+    const parsed = [];
+    let result;
+    try {
+      JSON.parse = (text, ...args) => {
+        const value = parse(text, ...args);
+        if (value?.request_id === source.requestId) parsed.push(text);
+        return value;
+      };
+      result = await core.execute('ue427_read', { source, content, selector: { maxInputBytes } });
+    } finally {
+      JSON.parse = parse;
+    }
+    assert.deepEqual(parsed, [raw], content);
+    assert.equal(result.facts?.[content]?.input_bytes, maxInputBytes, result.error?.message);
+    for (const overrides of [{ selector: { maxInputBytes: maxInputBytes - 1 } }, { source: { ...source, requestId: 'other' } }]) {
+      const rejected = await core.execute('ue427_read', { source, content, ...overrides });
+      assert.equal(rejected.status, 'failed');
+      assert.equal(rejected.facts, undefined);
+      assert.equal(rejected.recovery.automaticRetry, false);
+    }
+  }
+});
+
+test('a field cap propagates boolean analysis truncation without discarding the result', async () => {
+  const content = 'analysis.data.asset-fields', source = ref(dataAsset);
+  const { core } = service({ [source.receiptPath]: JSON.stringify(dataAsset) });
+  const result = await core.execute('ue427_read', { source, content, selector: { maxFields: 0 } });
+  assert.equal(result.facts[content].truncated, true);
+  assert.deepEqual(result.facts[content].fields, []);
+  assert.equal(result.output.complete, false);
+  assert.equal(result.output.omissions[0].content, content);
+  assert.equal(result.recovery.automaticRetry, false);
+});
+
+test('a direct analysis honors the numeric budget supplied by the host', async () => {
+  const content = 'analysis.niagara.structure';
+  const source = { ...ref(niagaraSystem), operation: 'inspect_niagara', selection: { sections: niagaraSystem.requested_sections } };
+  const payload = await runReadAnalysis({ action: 'read', source, content, maxOutputBytes: 16384 }, {
+    readReceipt: async () => JSON.stringify(niagaraSystem), outputBudget: () => 0,
+  });
+  assert.deepEqual(payload, { state: 'omitted', reason: 'output_budget' });
+});
+
+test('a minimal read budget preserves recovery when Niagara metadata alone cannot fit', async () => {
+  const content = 'analysis.niagara.structure';
+  const report = { ...niagaraSystem, limitations: ['x'.repeat(600)] };
+  const source = { ...ref(report), operation: 'inspect_niagara', selection: { sections: report.requested_sections } };
+  const { core } = service({ [source.receiptPath]: JSON.stringify(report) });
+  const result = await core.execute('ue427_read', { source, content, maxOutputBytes: 4096 });
+  assert.equal(result.facts[content].reason, 'output_budget');
+  assert.equal(result.output.complete, false);
+  assert.equal(result.recovery.automaticRetry, false);
+  assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 4096);
+});
+
+test('a complete analysis can fill its byte budget and record limits are visible in the envelope', async () => {
+  const content = 'analysis.niagara.structure';
+  const report = structuredClone(niagaraSystem);
+  report.niagara.emitters = Array(8).fill(report.niagara.emitters[0]);
+  const source = { ...ref(report), operation: 'inspect_niagara', selection: { sections: report.requested_sections } };
+  const { core } = service({ [source.receiptPath]: JSON.stringify(report) });
+  const read = options => core.execute('ue427_read', { source, content, ...options });
+  const full = await read({ maxOutputBytes: 8192 });
+  const exact = Buffer.byteLength(JSON.stringify(full));
+  assert.ok(exact >= 4096 && exact < 8192);
+  const complete = await read({ maxOutputBytes: exact });
+  assert.equal(complete.output.complete, true);
+  assert.deepEqual(complete.facts, full.facts);
+  assert.equal(complete.recovery, undefined);
+  const limited = await read({ selector: { maxRecords: 0 } });
+  assert.equal(limited.facts[content].status, 'truncated');
+  assert.equal(limited.output.complete, false);
+  assert.equal(limited.output.omissions[0].content, content);
+  assert.equal(limited.recovery.automaticRetry, false);
+});
+
+for (const maxOutputBytes of [4096, 16384, 65536]) {
+  for (const content of ['analysis.niagara.structure', 'analysis.widget.animations']) {
+    if (maxOutputBytes === 4096 && content === 'analysis.niagara.structure') continue;
+    test(`${content} retains truncated records within the ${maxOutputBytes}-byte envelope`, async () => {
+      const niagara = content === 'analysis.niagara.structure';
+      const report = structuredClone(niagara ? niagaraSystem : full);
+      const source = ref(report, '历史回执');
+      if (niagara) {
+        source.operation = 'inspect_niagara';
+        source.selection = { sections: report.requested_sections };
+        const [emitter] = report.niagara.emitters;
+        report.niagara.emitters = Array.from({ length: 256 }, (_, i) => ({ ...emitter, path: report.asset + ':粒子_' + i }));
+      } else {
+        report.umg_applicable = true;
+        report.capabilities.push(BLUEPRINT_WIDGET_ANIMATION_STRUCTURE_CAPABILITY);
+        report.widget_animation_structure = { version: 1, generated: [], authored: Array.from({ length: 512 }, (_, i) => ({
+          source: 'authored', path: report.asset + ':动画_' + i, owner: report.asset, name: 'Fade' + i,
+          animation_bindings: [], movie_scene_bindings: [], master_tracks: [],
+        })) };
+      }
+      const { core, accesses } = service({ [source.receiptPath]: JSON.stringify(report) });
+      const result = await core.execute('ue427_read', { source, content, maxOutputBytes });
+      assert.notEqual(result.status, 'failed', result.error?.message);
+      const facts = result.facts[content];
+      assert.notEqual(facts.state, 'omitted');
+      assert.equal(facts.status, 'truncated');
+      assert.ok(facts.records.length > 0);
+      assert.equal(result.output.maxBytes, maxOutputBytes);
+      assert.equal(result.output.complete, false);
+      assert.deepEqual(result.output.omissions, [{ content, reason: 'output_budget' }]);
+      assert.equal(result.recovery.automaticRetry, false);
+      assert.match(result.recovery.nextAction, /maxOutputBytes/);
+      assert.equal(result.nextCursor, undefined);
+      const size = Buffer.byteLength(JSON.stringify(result), 'utf8');
+      assert.ok(size <= maxOutputBytes);
+      assert.deepEqual(accesses, [source.receiptPath]);
+      if (!niagara && size - 7 >= 4096) {
+        // The last admitted record fits with status "ok", before it grows to "truncated".
+        const tight = await core.execute('ue427_read', { source, content, maxOutputBytes: size - 7 });
+        assert.equal(tight.facts?.[content].status, 'truncated', tight.error?.message);
+        assert.equal(tight.output.complete, false);
+        assert.equal(tight.recovery.automaticRetry, false);
+        assert.ok(Buffer.byteLength(JSON.stringify(tight), 'utf8') <= size - 7);
+      }
+    });
+  }
+}
 
 test('multi-source analysis validates each expected identity and preserves parent-chain unknowns', async () => {
   const child = structuredClone(materialInstance), parent = structuredClone(material);

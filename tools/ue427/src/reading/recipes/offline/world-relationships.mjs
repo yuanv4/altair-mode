@@ -1,6 +1,6 @@
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_READ_BUILDS, WORLD_ACTOR_OWNER_CAPABILITY, WORLD_COMPONENTS_CAPABILITY } from '../../../contract/wire.mjs';
 
 const scope = 'current-editor-world-attached-levels-streaming-levels-valid-actors-owned-components-and-cached-world-transforms';
@@ -28,9 +28,9 @@ function cycles(items) {
 
 /** Offline index of one receipt. Output budgets count unique actor and component paths. */
 export function indexWorldRelationships({ project, session, build, asset, receipt, maxInputBytes, maxActors, maxComponents }) {
-  if (![project, session, build, asset].every(text) || !OFFLINE_READ_BUILDS.includes(build) || typeof receipt !== 'string') throw new TypeError('invalid identity or receipt');
+  if (![project, session, build, asset].every(text) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError('invalid identity or receipt');
   for (const n of [maxInputBytes, maxActors, maxComponents]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
-  const input_bytes = Buffer.byteLength(receipt, 'utf8');
+  const input_bytes = receiptBytes(receipt);
   if (input_bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   const r = readOfflineObservation(receipt, r => {
     if (!r || typeof r !== 'object' || r.project !== project || r.session !== session || r.build_id !== build || r.asset !== asset || r.status !== 'ok' || r.view !== 'world' || r.scope !== scope || r.report_version !== 'ue427-world-report-v1' || !text(r.request_id) || !Array.isArray(r.capabilities) || typeof r.complete_for_scope !== 'boolean') throw new TypeError('receipt identity or scope mismatch');
@@ -107,6 +107,6 @@ export function indexWorldRelationships({ project, session, build, asset, receip
 export const recipe = defineOfflineRecipe({
   id: 'analysis.world.relationships', view: 'world', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxActors","maxComponents"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt }),
   execute: indexWorldRelationships,
 });

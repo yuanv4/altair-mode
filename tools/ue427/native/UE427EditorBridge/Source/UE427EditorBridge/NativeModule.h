@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "BridgeUtils.h"
+#include "RequestGate.h"
+#include "HAL/PlatformProcess.h"
 #include "Containers/StringConv.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonReader.h"
@@ -39,12 +41,18 @@ inline bool Matches(const TSharedPtr<FJsonObject>& Object, const TCHAR* Key, con
     return Object->HasTypedField<EJson::String>(Key) && Object->TryGetStringField(Key, Value) && Value.Equals(Expected, ESearchCase::CaseSensitive);
 }
 
-inline bool DecodeJson(const TArray<uint8>& Bytes, TSharedPtr<FJsonObject>& Out)
+// A lossy UTF-8 conversion must never turn malformed DLL output into a
+// successful business receipt. Also reject embedded NULs.
+inline bool DecodeStrictJson(const TArray<uint8>& Bytes, TSharedPtr<FJsonObject>& Out)
 {
-    if (Bytes.Num() == 0) return false;
-    FUTF8ToTCHAR Utf8(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
-    return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Utf8.Length(), Utf8.Get())), Out) && Out.IsValid();
+    if (!Bytes.Num() || Bytes.Contains(0)) return false;
+    FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
+    const FString Text(Decoded.Length(), Decoded.Get());
+    FTCHARToUTF8 Encoded(*Text);
+    if (Encoded.Length() != Bytes.Num() || FMemory::Memcmp(Encoded.Get(), Bytes.GetData(), Bytes.Num()) != 0) return false;
+    return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out) && Out.IsValid();
 }
+
 #if PLATFORM_WINDOWS
 inline bool HashBytesSha256(TArray<uint8>& Bytes, FString& Hash)
 {
@@ -170,6 +178,43 @@ public:
         return HashBytesSha256(Bytes, Hash);
     }
 };
+
+struct FGrantDocument
+{
+    FString Path;
+    TSharedPtr<FJsonObject> Json;
+    double Expires = 0;
+};
+
+// Release the file lock on return. Only the consuming host may delete a grant,
+// after its operation-specific checks have also succeeded.
+inline bool ReadGrantDocument(const FValidatedRequest& Request, const FString& Session, const FString& Epoch,
+    const TCHAR* Directory, const TCHAR* Version, int32 MaxBytes, FGrantDocument& Out)
+{
+    FGuid Id;
+    const FString Base = FPlatformProcess::UserSettingsDir();
+    if (Base.IsEmpty() || FPaths::IsRelative(Base) || Session.IsEmpty() ||
+        !Request.Session.Equals(Session, ESearchCase::CaseSensitive) ||
+        !FGuid::ParseExact(Request.RequestId, EGuidFormats::DigitsWithHyphens, Id) ||
+        !Request.RequestId.Equals(Id.ToString(EGuidFormats::DigitsWithHyphens), ESearchCase::IgnoreCase)) return false;
+
+    Out.Path = FPaths::Combine(Base, Directory, Session, Request.RequestId + TEXT(".json"));
+    FLockedImage File;
+    TArray<uint8> Bytes;
+    FString Ignored;
+    if (!File.Read(Out.Path, MaxBytes, Bytes, Ignored) || !DecodeStrictJson(Bytes, Out.Json)) return false;
+
+    const auto& Grant = Out.Json;
+    FString GrantProject;
+    const double Now = static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp());
+    return Matches(Grant, TEXT("version"), Version) &&
+        Matches(Grant, TEXT("session"), Session) && Matches(Grant, TEXT("epoch"), Epoch) &&
+        Matches(Grant, TEXT("requestId"), Request.RequestId) &&
+        Grant->HasTypedField<EJson::String>(TEXT("project")) && Grant->TryGetStringField(TEXT("project"), GrantProject) &&
+        NormalizePath(GrantProject).Equals(NormalizePath(Request.Project), ESearchCase::IgnoreCase) &&
+        Grant->HasTypedField<EJson::Number>(TEXT("expires")) && Grant->TryGetNumberField(TEXT("expires"), Out.Expires) &&
+        Out.Expires > Now && Out.Expires <= Now + 30;
+}
 #endif
 
 }

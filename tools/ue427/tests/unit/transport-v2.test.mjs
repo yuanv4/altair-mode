@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
+import fs, { mkdtemp, mkdir, readdir, readFile, rename, rmdir, symlink, writeFile, rm } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { editorRequest } from '../../src/client.js';
-import { statusRequest } from '../../src/request.mjs';
+import { editorRequest, lookupEditorRequest } from '../../src/client.js';
+import { createRequest, statusRequest } from '../../src/request.mjs';
 
 const token = 'a'.repeat(64), session = 'fixture-session';
+const saveRequest = project => createRequest({ project, session, operation: 'save_packages', packages: ['/Game/Test'] });
+const notPublished = {
+  publication: 'not_published', outcome: 'not_executed', mayHaveModifiedAsset: false,
+  replayAllowed: false, nextAction: 'resolve_failure_before_new_request',
+};
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 async function fixture(t, port) {
   const root = await mkdtemp(resolve(tmpdir(), 'ue427-v2-test-'));
@@ -26,6 +32,106 @@ async function requestFile(dir) {
   throw new Error('request was not published');
 }
 function snapshot(request, state, extra = {}) { return { schema: 'ue427.execution.v2', project: request.project, session: request.session, request_id: request.request_id, state, ...extra }; }
+
+async function redirectDirectory(t, path, target) {
+  try { await symlink(target, path, process.platform === 'win32' ? 'junction' : 'dir'); }
+  catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    t.skip('Windows denied junction creation');
+    return false;
+  }
+  return true;
+}
+
+test('endpoint discovery refuses a redirected bridge directory before publication', async t => {
+  const { root, project, dir } = await fixture(t, 1);
+  const outside = resolve(root, 'redirected');
+  await rename(dir, outside);
+  if (!await redirectDirectory(t, dir, outside)) return;
+  await assert.rejects(editorRequest(statusRequest(project)), { code: 'editor_endpoint_unavailable' });
+  assert.deepEqual(await readdir(resolve(outside, 'requests')), []);
+});
+
+test('cancelling a save during the final mailbox path check leaves no published or temporary file', async t => {
+  const { project, dir } = await fixture(t, 1);
+  const requests = resolve(dir, 'requests');
+  const controller = new AbortController();
+  const { lstat } = fs;
+  // Pin the abort after the write, during the last check of the destination, without a timer race.
+  const check = t.mock.method(fs, 'lstat', async (file, ...args) => {
+    if (file.startsWith(requests) && file.endsWith('.json') && (await lstat(file + '.tmp').catch(() => null))?.size) {
+      controller.abort();
+    }
+    return lstat(file, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(editorRequest(saveRequest(project), { signal: controller.signal }), {
+      code: 'cancelled', recovery: notPublished,
+    });
+  } finally {
+    check.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(controller.signal.aborted, true);
+  assert.deepEqual(await readdir(requests), []);
+});
+
+test('cancelling a linked save before acknowledgement preserves one request and an unknown outcome', async t => {
+  const { project, dir } = await fixture(t, 1);
+  const controller = new AbortController();
+  const pending = editorRequest(saveRequest(project), { signal: controller.signal });
+  const { name } = await requestFile(dir);
+  controller.abort();
+  await assert.rejects(pending, {
+    code: 'cancelled', recovery: {
+      publication: 'uncertain', outcome: 'unknown', mayHaveModifiedAsset: true,
+      replayAllowed: false, nextAction: 'check_original_receipt_then_inspect_current_state',
+    },
+  });
+  assert.deepEqual(await readdir(resolve(dir, 'requests')), [name]);
+});
+
+for (const folder of ['requests', 'submission-results', 'lookups', 'lookup-results']) {
+  test('mailbox refuses a redirected ' + folder + ' directory before publishing', async t => {
+    const { root, project, dir } = await fixture(t, 1);
+    const outside = resolve(root, 'redirected');
+    await mkdir(outside);
+    if (folder === 'requests') await rmdir(resolve(dir, folder));
+    if (!await redirectDirectory(t, resolve(dir, folder), outside)) return;
+    const lookup = folder.startsWith('lookup');
+    const pending = lookup
+      ? lookupEditorRequest({ project, session, requestId: '00000000-0000-4000-8000-000000000000' })
+      : editorRequest(saveRequest(project));
+    await assert.rejects(pending, {
+      code: 'unsafe_path',
+      ...(!lookup && { recovery: notPublished }),
+    });
+    assert.deepEqual(await readdir(outside), []);
+    assert.deepEqual(await readdir(resolve(dir, lookup ? 'lookups' : 'requests')).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return [];
+    }), []);
+  });
+}
+
+test('mailbox rechecks the result path before reading and cleaning up', async t => {
+  const { root, project, dir } = await fixture(t, 1);
+  const outside = resolve(root, 'redirected');
+  await mkdir(outside);
+  const pending = editorRequest(statusRequest(project)).catch(error => error);
+  const { envelope } = await requestFile(dir);
+  const name = envelope.submission_id + '.json';
+  await writeFile(resolve(outside, name), JSON.stringify(snapshot(envelope.request, 'rejected')));
+  const results = resolve(dir, 'submission-results');
+  await rename(results, resolve(root, 'original'));
+  if (!await redirectDirectory(t, results, outside)) { await pending; return; }
+  const error = await pending;
+  assert.equal(error.code, 'unsafe_path');
+  assert.equal(error.recovery.publication, 'uncertain');
+  assert.equal(error.recovery.outcome, 'unknown');
+  assert.deepEqual(await readdir(outside), [name]);
+});
 
 test('mailbox rejection is acknowledged for this submission without a lookup or replay', async t => {
   const { project, dir } = await fixture(t, 1);

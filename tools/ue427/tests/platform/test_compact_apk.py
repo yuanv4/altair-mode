@@ -5,10 +5,7 @@ import tempfile
 import unittest
 import warnings
 import zipfile
-from contextlib import redirect_stdout
-from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/platform"))
@@ -54,10 +51,16 @@ keyPassword "example-key-password"
 
     def test_smaller_copy_preserves_payload_and_refuses_overwrite(self):
         self.signed_digest = "a" * 64
-        with patch("compact_apk.subprocess.run", side_effect=self.signing_tools), redirect_stdout(StringIO()):
-            compact_apk(self.source, self.output, self.root, self.settings)
-            with self.assertRaises(FileExistsError):
-                compact_apk(self.source, self.output, self.root, self.settings)
+        result = compact_apk(self.source, self.output, self.root, self.settings, run_cmd=self.signing_tools)
+        self.assertEqual(result, {
+            "original_bytes": len(self.original),
+            "output_bytes": self.output.stat().st_size,
+            "payload_entries": 3,
+            "signer_sha256": self.signed_digest,
+            "output_path": str(self.output.resolve()),
+        })
+        with self.assertRaises(FileExistsError):
+            compact_apk(self.source, self.output, self.root, self.settings, run_cmd=self.signing_tools)
         payload = apk_payload(self.output)
         self.assertEqual(payload, apk_payload(self.source))
         self.assertIn("META-INF/services/service", payload)
@@ -67,9 +70,8 @@ keyPassword "example-key-password"
 
     def test_changed_signer_leaves_no_output(self):
         self.signed_digest = "b" * 64
-        with patch("compact_apk.subprocess.run", side_effect=self.signing_tools):
-            with self.assertRaisesRegex(ValueError, "certificate changed"):
-                compact_apk(self.source, self.output, self.root, self.settings)
+        with self.assertRaisesRegex(ValueError, "certificate changed"):
+            compact_apk(self.source, self.output, self.root, self.settings, run_cmd=self.signing_tools)
         self.assertFalse(self.output.exists())
         self.assertEqual(list(self.root.glob("apk-compact-*")), [])
 

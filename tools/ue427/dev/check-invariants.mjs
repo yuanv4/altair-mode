@@ -5,7 +5,7 @@ import { checkModuleBoundaries } from './module-boundaries.mjs';
 import { checkUe427CppDirectory, checkUe427ModuleBoundaries } from '../src/build/ue427-static-check.mjs';
 import { BUILD_ID } from '../src/contract/wire.mjs';
 import { MCP_TOOL_ANNOTATIONS, OPERATIONS } from '../src/contract/operations.mjs';
-import { toolDefinitions } from '../src/core/index.js';
+import { CORE_OPERATION_IDS, toolDefinitions } from '../src/core/index.js';
 import { contents, readCatalog, recipes } from '../src/reading/registry.mjs';
 import { toolDefinitions as mcpToolDefinitions } from '../mcp/ue427/run.mjs';
 
@@ -39,10 +39,11 @@ export function checkUe427Invariants() {
   for (const issue of modCheck.issues) check(false, issue.message);
 
   // 3. Standalone entry points must not depend on host adapters. Offline recipes also exclude the Editor.
-  const modules = directory => walk(join(ueRoot, directory), p => /\.[cm]?[jt]s$/.test(p))
-    .map(file => relative(ueRoot, file).replaceAll('\\', '/'));
+  const modules = directory => readdirSync(join(ueRoot, directory), { recursive: true, withFileTypes: true })
+    .filter(entry => !entry.isDirectory() && /\.[cm]?[jt]sx?$/i.test(entry.name))
+    .map(entry => relative(ueRoot, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
   errors.push(...checkModuleBoundaries({
-    standalone: [...modules('src/core'), ...modules('src/build'), 'mcp/server.mjs'],
+    standalone: [...modules('src'), 'mcp/server.mjs'],
     offline: [...modules('src/reading'), 'src/performance-evidence.mjs', 'src/asset-inventory.mjs', 'mcp/ue427/offline.mjs'],
   }, file => readFileSync(join(ueRoot, file), 'utf8')));
 
@@ -131,13 +132,7 @@ export function checkUe427Invariants() {
     'create_blueprint', 'blueprint_batch', 'data_batch', 'material_batch', 'actor_batch', 'save_packages',
     'exec_python', 'live_coding', 'native_action',
   ]);
-  const coreIndexSrc = readFileSync(join(ueRoot, 'src/core/index.js'), 'utf8');
-  const runBodyMatch = /async function run\([\s\S]*?\n  \}/.exec(coreIndexSrc);
-  check(Boolean(runBodyMatch), 'src/core/index.js: missing async function run()');
-  const strippedRunBody = runBodyMatch
-    ? runBodyMatch[0].replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
-    : '';
-  const coreRunCases = new Set([...strippedRunBody.matchAll(/case '([a-z0-9._]+)':/g)].map(m => m[1]));
+  const coreHandlers = new Set(CORE_OPERATION_IDS);
   const coveredTools = new Set();
   for (const [opId, spec] of Object.entries(OPERATIONS)) {
     check(spec.opId === opId, `OPERATIONS[${opId}].opId mismatch`);
@@ -158,13 +153,13 @@ export function checkUe427Invariants() {
       }
     }
     if (spec.layer === 'core') {
-      check(coreRunCases.has(opId), `OPERATIONS[${opId}] declares layer='core' but is missing from src/core/index.js run()`);
+      check(coreHandlers.has(opId), `OPERATIONS[${opId}] declares layer='core' but is missing from src/core/index.js run()`);
     } else {
-      check(!coreRunCases.has(opId), `OPERATIONS[${opId}] declares layer='${spec.layer}' but is dispatched in src/core/index.js run()`);
+      check(!coreHandlers.has(opId), `OPERATIONS[${opId}] declares layer='${spec.layer}' but is dispatched in src/core/index.js run()`);
     }
     coveredTools.add(spec.mcpTool);
   }
-  for (const dispatched of coreRunCases) {
+  for (const dispatched of coreHandlers) {
     check(Object.hasOwn(OPERATIONS, dispatched) && OPERATIONS[dispatched].layer === 'core', `src/core/index.js run() dispatches unregistered or non-core opId ${dispatched}`);
   }
   for (const name of expectedMcpTools) {
@@ -225,10 +220,6 @@ export function checkUe427Invariants() {
       check(!legacySkillName.test(rel) && !legacySkillName.test(source), `${rel}: legacy UE skill name`);
     }
   }
-
-  // 8. Performance evidence must retain aggregate floating-point overflow guard
-  const perfSrc = readFileSync(join(ueRoot, 'src/performance-evidence.mjs'), 'utf8');
-  check(/Number\.isFinite\s*\(\s*duration\s*\)/.test(perfSrc), 'src/performance-evidence.mjs: missing Number.isFinite(duration) overflow guard');
 
   return {
     errors,

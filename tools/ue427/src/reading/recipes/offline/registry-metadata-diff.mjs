@@ -1,5 +1,5 @@
 import { defineOfflineRecipe } from './recipe.mjs';
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_READ_BUILDS, REGISTRY_DISK_SIZE_CAPABILITY, REGISTRY_PACKAGE_FLAGS_CAPABILITY, REGISTRY_TAGS_CAPABILITY } from '../../../contract/wire.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
 
@@ -14,8 +14,8 @@ const limitations = [OFFLINE_TRUST_LIMITATION,
 /** Compare two trusted, raw single-package registry receipt strings offline. */
 export function diffRegistryMetadata({ project, build, asset, beforeSession, afterSession, before, after, maxInputBytes, maxAssets, maxFields }) {
   for (const value of [maxInputBytes, maxAssets, maxFields]) if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('invalid budget');
-  if (![project, build, asset, beforeSession, afterSession].every(x => typeof x === 'string' && x.trim()) || !OFFLINE_READ_BUILDS.includes(build) || typeof before !== 'string' || typeof after !== 'string') throw new TypeError('invalid identity or receipts');
-  const input_bytes = Buffer.byteLength(before, 'utf8') + Buffer.byteLength(after, 'utf8');
+  if (![project, build, asset, beforeSession, afterSession].every(x => typeof x === 'string' && x.trim()) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError('invalid identity or receipts');
+  const input_bytes = receiptBytes(before) + receiptBytes(after);
   const base = { project, build, asset, before_session: beforeSession, after_session: afterSession, input_bytes, limitations: [...limitations] };
   const unknown = reason => ({ ...base, status: 'unknown', complete: false, reasons: [reason], fields: [] });
   if (input_bytes > maxInputBytes) return unknown('maxInputBytes');
@@ -82,6 +82,6 @@ export function diffRegistryMetadata({ project, build, asset, beforeSession, aft
 export const recipe = defineOfflineRecipe({
   id: 'analysis.registry.diff', view: 'registry', operation: 'inspect', mode: 'pair',
   budgetKeys: ["maxInputBytes","maxAssets","maxFields"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, before: observations[0].text, after: observations[1].text, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
+  mapInput: ({ options, observations }) => ({ ...options, before: observations[0].receipt, after: observations[1].receipt, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
   execute: diffRegistryMetadata,
 });

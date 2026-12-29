@@ -9,7 +9,11 @@ const name = x => text(x) && x !== 'None';
 const raw = (o, k) => object(o) && Object.hasOwn(o, k) ? o[k] : null;
 
 /** Output budgets count widgets and individual raw parent/child declarations. */
-export function indexWidgetTree({ project, session, build, receipt, maxInputBytes, maxWidgets, maxEdges }) {
+export function indexWidgetTree(input) {
+  return observeWidgetTree(input).result;
+}
+
+export function observeWidgetTree({ project, session, build, receipt, maxInputBytes, maxWidgets, maxEdges }) {
   const { receipt: r, input_bytes } = readVerifiedBlueprintObservation(
     { project, session, build, receipt, maxInputBytes, maxWidgets, maxEdges }, ['maxWidgets', 'maxEdges']);
   const reasons = new Set();
@@ -108,16 +112,17 @@ export function indexWidgetTree({ project, session, build, receipt, maxInputByte
     widgets.push(output);
   }
   if (hasTruncation && source.length <= maxWidgets) reasons.add('budget_edges');
-  return { project, session, build, asset: r.asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], widgets, emitted_edges, limitations: [OFFLINE_TRUST_LIMITATION,
+  const result = { project, session, build, asset: r.asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], widgets, emitted_edges, limitations: [OFFLINE_TRUST_LIMITATION,
     'Only raw same-receipt name declarations are compared; cross-component references remain raw. panel_parent is the traversal parent name, not an independent GetParent or Slot parent check. Report field consistency does not establish runtime layout, visibility, event binding, or lifecycle.',
     'Missing, unmatched, unavailable, incomplete, or truncated data does not prove absence. Duplicate names, paths, or child declarations are ambiguous. Native traversal skips null children and revisited widgets; unreachable widgets and slot completeness are unknown, even with a complete report. Missing children arrays make coverage unknown, including for non-panel classes.',
     'Budgets bound input UTF-8 bytes and emitted widgets and raw parent/child declarations, not UE collection or JSON parsing memory; output budgets do not limit preprocessing, and other raw fields are not independently size-bounded.',
   ] };
+  return { result, requestId: r.request_id };
 }
 
 export const recipe = defineOfflineRecipe({
   id: 'analysis.widget.tree', view: 'full', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxWidgets","maxEdges"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt }),
   execute: indexWidgetTree,
 });

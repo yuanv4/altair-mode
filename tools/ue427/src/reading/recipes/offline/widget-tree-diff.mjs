@@ -1,6 +1,7 @@
+import { isReceiptInput, receiptBytes } from '../../../protocol.mjs';
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
-import { indexWidgetTree } from './widget-tree-index.mjs';
+import { observeWidgetTree } from './widget-tree-index.mjs';
 
 const text = value => typeof value === 'string' && value.trim().length > 0;
 
@@ -9,13 +10,14 @@ export function diffWidgetTrees({ project, asset, build, beforeSession, afterSes
   for (const n of [maxInputBytes, maxWidgets, maxEdges, maxChanges]) {
     if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
   }
-  if (!text(asset) || typeof before !== 'string' || typeof after !== 'string') throw new TypeError('invalid asset or receipts');
-  const input_bytes = Buffer.byteLength(before, 'utf8') + Buffer.byteLength(after, 'utf8');
+  if (!text(asset) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError('invalid asset or receipts');
+  const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
-  const index = (receipt, session) => indexWidgetTree({ project, session, build, receipt, maxInputBytes, maxWidgets, maxEdges });
-  const left = index(before, beforeSession), right = index(after, afterSession);
+  const index = (receipt, session) => observeWidgetTree({ project, session, build, receipt, maxInputBytes, maxWidgets, maxEdges });
+  const { result: left, requestId: beforeId } = index(before, beforeSession);
+  const { result: right, requestId: afterId } = index(after, afterSession);
   if (left.asset !== asset || right.asset !== asset) throw new TypeError('asset mismatch');
-  const provenance = (result, receipt) => ({ project: result.project, asset: result.asset, build: result.build, session: result.session, request_id: JSON.parse(receipt).request_id, input_bytes: result.input_bytes, complete: result.complete, reasons: result.reasons });
+  const provenance = (result, requestId) => ({ project: result.project, asset: result.asset, build: result.build, session: result.session, request_id: requestId, input_bytes: result.input_bytes, complete: result.complete, reasons: result.reasons });
   const groups = new Map(), folded = new Map();
   for (const [side, result] of [['before', left], ['after', right]]) for (const widget of result.widgets) {
     const path = widget.path;
@@ -60,7 +62,7 @@ export function diffWidgetTrees({ project, asset, build, beforeSession, afterSes
     if (changes[i].status === 'candidate_pair') changes[i] = { path: changes[i].path, status: 'unknown', reason: 'budget_changes' };
   }
   const reasons = [...new Set([...left.reasons, ...right.reasons, ...(unknown ? ['comparison_unknown'] : []), ...(omitted ? ['budget_changes'] : [])])];
-  return { before: provenance(left, before), after: provenance(right, after), input_bytes, changes, complete: left.complete && right.complete && !unknown && !omitted, truncated: omitted || reasons.includes('budget_widgets') || reasons.includes('budget_edges'), reasons, limitations: [OFFLINE_TRUST_LIMITATION,
+  return { before: provenance(left, beforeId), after: provenance(right, afterId), input_bytes, changes, complete: left.complete && right.complete && !unknown && !omitted, truncated: omitted || reasons.includes('budget_widgets') || reasons.includes('budget_edges'), reasons, limitations: [OFFLINE_TRUST_LIMITATION,
     'Exact widget paths are candidate pairs only, not proof of object identity. Each reported child name is resolved to its path within that receipt, then ordered path sequences are compared, not raw name sequences: the same name with a different path is different, while a different name with the same path is the same. These labels do not establish additions, removals, or unchanged runtime state.',
     'Missing widgets or children, incomplete coverage, aliases, cycles, duplicates and truncated output are unknown, never evidence of absence or no change. Missing children arrays remain unknown even for non-panel widgets. Non-ASCII identities are conservatively unknown.',
     'These offline observations do not establish native slot relationships, lifecycle, causality, temporal order, saves, or runtime behavior. Before and after are caller labels, not proof of chronology.',
@@ -71,6 +73,6 @@ export function diffWidgetTrees({ project, asset, build, beforeSession, afterSes
 export const recipe = defineOfflineRecipe({
   id: 'analysis.widget.tree-diff', view: 'full', operation: 'inspect', mode: 'pair',
   budgetKeys: ["maxInputBytes","maxWidgets","maxEdges","maxChanges"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, before: observations[0].text, after: observations[1].text, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
+  mapInput: ({ options, observations }) => ({ ...options, before: observations[0].receipt, after: observations[1].receipt, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
   execute: diffWidgetTrees,
 });

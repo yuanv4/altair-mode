@@ -2,11 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { repoRoot } from './build-paths.mjs';
+import { isStrictSemver } from './semver.mjs';
 
 const DEFAULT_CONFIG_DIR = join(repoRoot, 'config', 'plugin');
-const STRICT_SEMVER_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
-const isStrictSemver = version => typeof version === 'string' && STRICT_SEMVER_RE.test(version)
-  && version.split('.').every(raw => { const n = Number(raw); return Number.isSafeInteger(n) && String(n) === raw; });
 const EXPECTED_NAME = 'altair-mode';
 const EXPECTED_MCP_ARGS = ['${PLUGIN_ROOT}/tools/ue427/bin/server.mjs'];
 

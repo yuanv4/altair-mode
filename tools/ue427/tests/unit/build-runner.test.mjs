@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, realpathSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runBuildTool, parseBuildParams } from '../../src/build/build-runner.mjs';
@@ -8,8 +8,8 @@ import { BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 import { createRequest, isRequest } from '../../src/request.mjs';
 import { makeReceipt, parseWith } from '../fixtures/support.mjs';
 
-function makeProject(t, withStaticBug = false) {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ue427 build runner-')));
+function makeProject(t, withStaticBug = false, prefix = 'ue427 build runner-') {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'Source', 'Demo'), { recursive: true });
   writeFileSync(join(dir, 'Demo.uproject'), JSON.stringify({
@@ -30,6 +30,61 @@ test('parseBuildParams rejects unknown fields and relative paths', () => {
   assert.throws(() => parseBuildParams({ action: 'plan', project: 'Demo.uproject' }), /absolute/);
   assert.throws(() => parseBuildParams({ action: 'diagnose_log', logPath: 'ubt.log' }), /absolute/);
   assert.throws(() => parseBuildParams({ action: 'plan', project: 'C:\\Demo.uproject', extra: 1 }), /Unsupported/);
+});
+
+test('compile compares the approved engine under the project lock before any Editor or UBT action', async t => {
+  const { dir, project } = makeProject(t);
+  const a = join(dir, 'engine-A'), b = join(dir, 'engine-B');
+  mkdirSync(a);
+  mkdirSync(b);
+  const lock = project + '.ue427-build.lock';
+  for (const [first, second] of [[a, b], [a, null], [null, b]]) {
+    const steps = [];
+    const result = await runBuildTool({ action: 'compile', project, mode: 'ubt', closeEditor: true }, {
+      registryEngine() {
+        const locked = existsSync(lock);
+        steps.push(locked ? 'locked' : 'preview');
+        return locked ? second : first;
+      },
+      findEditorPids() { steps.push('probe'); return [4242]; },
+      closeEditor() { steps.push('close'); },
+      runProcess() { steps.push('launch'); },
+    }, {
+      assertWritable() { steps.push('writable'); return true; },
+      authorize(context) {
+        steps.push('authorize');
+        assert.equal(context.resolvedEngineRoot, first);
+        assert.equal(context.buildBat, first && join(first, 'Engine', 'Build', 'BatchFiles', 'Build.bat'));
+        return true;
+      },
+    });
+    assert.deepEqual(steps, ['writable', 'preview', 'authorize', 'locked']);
+    const { message, ...outcome } = result;
+    assert.match(message, /changed after approval/);
+    assert.deepEqual(outcome, { action: 'compile', ok: false, stage: 'preflight', route: 'blocked', errorCode: 'engine_changed' });
+    assert.equal(existsSync(lock), false);
+  }
+});
+
+test('compile hooks fail closed and reject redirected Build.bat paths and C1 characters before approval', async t => {
+  const { dir, project } = makeProject(t);
+  const args = { action: 'compile', project, engineRoot: dir };
+  const unexpected = t.mock.fn(() => []);
+  const deps = { registryEngine: unexpected, findEditorPids: unexpected, runProcess: unexpected };
+  for (const decision of [false, undefined]) {
+    for (const target of [project, join(dir, 'absent.uproject')]) {
+      await assert.rejects(runBuildTool({ action: 'compile', project: target }, deps,
+        { assertWritable: () => decision, authorize: unexpected }), { code: 'approval_denied' });
+    }
+    await assert.rejects(runBuildTool(args, deps, { assertWritable: () => decision, authorize: unexpected }), { code: 'approval_denied' });
+    await assert.rejects(runBuildTool(args, deps, { authorize: () => decision }), { code: 'approval_denied' });
+  }
+  symlinkSync(join(dir, 'Source'), join(dir, 'Engine'), 'junction');
+  const hooks = { assertWritable: () => true, authorize: unexpected };
+  assert.equal((await runBuildTool(args, deps, hooks)).errorCode, 'unsafe_path');
+  const registryEngine = () => join(dir, 'UE\x85');
+  assert.equal((await runBuildTool({ action: 'compile', project }, { ...deps, registryEngine }, hooks)).errorCode, 'unsafe_path');
+  assert.equal(unexpected.mock.callCount(), 0);
 });
 
 test('runBuildTool plan discovers targets, engineRoot, and Live Coding availability', async t => {
@@ -123,6 +178,31 @@ test('Windows batch launch preserves paths with spaces and propagates the exit c
   const result = await runBuildTool({ action: 'compile', engineRoot, project }, { logDir: dir, findEditorPids: async () => [] });
   assert.equal(result.exitCode, 6);
   assert.equal(result.firstCausalError.message, `-Project=${project}`);
+});
+
+test('Windows batch launch keeps metacharacters literal without spaces', { skip: process.platform !== 'win32' }, async t => {
+  const { dir, project } = makeProject(t, false, 'R&injected.cmd&D(1)^-');
+  const batch = join(dir, 'Engine', 'Build', 'BatchFiles');
+  mkdirSync(batch, { recursive: true });
+  writeFileSync(join(dir, 'injected.cmd'), '@echo injected>marker.txt\r\n');
+  writeFileSync(join(batch, 'Build.bat'), '@echo off\r\nset "received=%~4"\r\nset received>received.txt\r\nexit /b 6\r\n');
+  const result = await runBuildTool({ action: 'compile', engineRoot: dir, project }, { logDir: dir, findEditorPids: async () => [] });
+  assert.equal(existsSync(join(dir, 'marker.txt')), false);
+  assert.equal(readFileSync(join(dir, 'received.txt'), 'utf8').trim(), `received=-Project=${project}`);
+  assert.equal(result.exitCode, 6);
+});
+
+test('unsafe batch expansion characters block UBT before closing the editor', async t => {
+  const { dir, project } = makeProject(t);
+  for (const name of ['UE%PATH%', 'UE!']) {
+    const engineRoot = join(dir, name);
+    const batch = join(engineRoot, 'Engine', 'Build', 'BatchFiles');
+    mkdirSync(batch, { recursive: true });
+    writeFileSync(join(batch, 'Build.bat'), 'exit /b 0\r\n');
+    const result = await runBuildTool({ action: 'compile', engineRoot, project, mode: 'ubt', closeEditor: true },
+      { findEditorPids: async () => [123], closeEditor: () => assert.fail('closed editor') });
+    assert.equal(result.errorCode, 'unsafe_path');
+  }
 });
 
 test('a failed, cancelled or unconfirmed editor close prevents UBT', async t => {

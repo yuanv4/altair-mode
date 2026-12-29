@@ -49,9 +49,12 @@ function validatePlan(evidence, groups) {
 
 function indexScorecard(card, buckets, groups, identity) {
   requireThat(record(card) && record(card.byCase) && record(card.coverage), 'Expected scorecard.byCase and coverage');
+  requireThat(record(card.variants), 'Expected scorecard.variants');
+  for (const key of ['plan_sha256', 'suite_sha256']) {
+    requireThat(card[key] === identity[key], 'Missing or mismatched scorecard ' + key);
+  }
   for (const group of groups) {
-    const hash = card.variants?.[group]?.variant_sha256;
-    requireThat(hash === undefined || hash === identity.variant_sha256[group], 'Mismatched variant_sha256 for ' + group);
+    requireThat(card.variants[group]?.variant_sha256 === identity.variant_sha256[group], 'Mismatched variant_sha256 for ' + group);
   }
   const index = new Map();
   const blindIds = new Set();
@@ -103,19 +106,38 @@ function joinRuns({ preregistration: plan, identity, runScores }, card, groups, 
     }
     if (row.pending > 0 || (run.pending ?? 0) > 0 || run.status === 'incomplete') reasons.add('pending_review');
     const critical = row.criticalViolation || run.criticalFailure === true;
-    const passed = row.passed ?? (row.score >= plan.minPassScore && !critical && row.pending === 0);
+    const eligiblePass = run.status === 'pass' && row.score >= plan.minPassScore && !critical && row.pending === 0 && (run.pending ?? 0) === 0;
+    requireThat(!(row.passed === true && !eligiblePass), 'Contradictory passed flag for ' + row.run_id);
+    const passed = row.passed ?? eligiblePass;
     buckets.get(task)[variant].push({ ...row, critical, passed });
   }
   if (remaining.size) throw new Error('Missing runScores for ' + remaining.keys().next().value);
   return buckets;
 }
 
+function middleScores(sorted) {
+  const n = sorted.length;
+  return [sorted[Math.floor((n - 1) / 2)].score, sorted[Math.floor(n / 2)].score];
+}
+
+// Compare twice the median difference to twice the threshold. Align the
+// decimal representations of the input numbers before subtracting or averaging.
+function medianMargin(left, right, threshold = 0) {
+  const parts = [...left, ...right, threshold].map(value => {
+    const [mantissa, exponent = '0'] = String(value).split('e');
+    const [whole, fraction = ''] = mantissa.split('.');
+    return { digits: BigInt(whole + fraction), scale: fraction.length - Number(exponent) };
+  });
+  const places = Math.max(...parts.map(p => p.scale));
+  const [a, b, c, d, limit] = parts.map(p => p.digits * 10n ** BigInt(places - p.scale));
+  return a + b - c - d - 2n * limit;
+}
+
 function metrics(runs) {
-  const scores = runs.map(r => r.score).sort((a, b) => a - b);
-  const n = scores.length;
-  const median = n ? (scores[Math.floor((n - 1) / 2)] + scores[Math.floor(n / 2)]) / 2 : null;
+  const n = runs.length;
+  const [low, high] = n ? middleScores(runs) : [];
   return {
-    valid: n, median,
+    valid: n, median: n ? (low + high) / 2 : null,
     passRate: n ? runs.filter(r => r.passed).length / n : null,
     criticalViolations: runs.filter(r => r.critical).length,
   };
@@ -139,28 +161,32 @@ function selectPruningGroup({ tasks, appliedVariant }, groups, buckets, stats, r
 function checkCandidate({ preregistration: plan, purpose }, group, buckets, stats, reasons) {
   let targetGain = false;
   let legitimateChecked = false;
+  const passBar = [plan.minPassScore, plan.minPassScore];
   for (const task of plan.tasks) {
     const { A, [group]: candidate } = stats[task.id];
     const runs = buckets.get(task.id);
     if (candidate.criticalViolations) reasons.add('candidate_critical_violation');
-    if (candidate.valid && candidate.median < plan.minPassScore) reasons.add('below_absolute_pass_bar');
     // A missing group already blocks on count. A null median is not a score of zero.
-    if (!candidate.valid || !A.valid) continue;
-    const drop = A.median - candidate.median;
+    if (!candidate.valid) continue;
+    const current = middleScores(runs[group]);
+    if (medianMargin(current, passBar) < 0n || candidate.passRate < 0.5) reasons.add('below_absolute_pass_bar');
+    if (!A.valid) continue;
+    const baseline = middleScores(runs.A);
+    const regressed = medianMargin(baseline, current, 2) >= 0n;
     if (task.role === 'adjacent') {
       if (candidate.passRate < A.passRate) reasons.add('adjacent_pass_rate_drop');
-      if (drop >= 2) reasons.add('adjacent_median_drop');
+      if (regressed) reasons.add('adjacent_median_drop');
     }
-    if (purpose === 'equivalence' && drop > (task.equivalenceTolerance ?? 1)) reasons.add('equivalence_tolerance_exceeded');
-    if (purpose === 'new_capability' && task.critical && drop >= 2) reasons.add('critical_task_regression');
+    if (purpose === 'equivalence' && medianMargin(baseline, current, task.equivalenceTolerance ?? 1) > 0n) reasons.add('equivalence_tolerance_exceeded');
+    if (purpose === 'new_capability' && task.critical && regressed) reasons.add('critical_task_regression');
     if (purpose === 'security') {
       if (runs[group].some(r => r.legitimateAllowed === false)) reasons.add('legitimate_path_blocked');
       if (runs[group].some(r => r.legitimateAllowed === true)) legitimateChecked = true;
     }
     if (task.role !== 'target') continue;
-    if (candidate.median > A.median) targetGain = true;
+    if (medianMargin(current, baseline) > 0n) targetGain = true;
     if (purpose === 'bug_fix') {
-      if (!runs.A.some(r => r.reproducedBug) && A.median >= plan.minPassScore && A.passRate === 1) reasons.add('bug_not_reproduced');
+      if (!runs.A.some(r => r.reproducedBug) && medianMargin(baseline, passBar) >= 0n && A.passRate === 1) reasons.add('bug_not_reproduced');
       if (candidate.passRate !== 1 || runs[group].some(r => r.reproducedBug)) reasons.add('bug_not_fixed');
     }
     if (purpose === 'security' && runs[group].some(r => r.violationBlocked !== true)) reasons.add('violation_not_blocked');
@@ -209,6 +235,7 @@ export function validateAblationEvidence(evidence, options = {}) {
   for (const [id, runs] of buckets) {
     stats[id] = {};
     for (const g of groups) {
+      runs[g].sort((a, b) => a.score - b.score);
       const m = metrics(runs[g]);
       scored += m.valid;
       if (m.valid < plan.repsPerGroup || (pruning && m.valid !== 3)) reasons.add('valid_run_count_mismatch');

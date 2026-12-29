@@ -10,6 +10,7 @@ import { editors, encoded, psQuote, registryEngine, reopen } from './editor-proc
 import { CODES, fail } from './errors.mjs';
 import { BUILD_ID } from './contract/wire.mjs';
 import { assertNoPathLinks } from './path-safety.mjs';
+import { inside, isStrictAbsolute } from './fs-safety.mjs';
 
 const NAME = 'UE427EditorBridge';
 const OWNED_SOURCE = fileURLToPath(new URL('../native/UE427EditorBridge/', import.meta.url));
@@ -21,21 +22,11 @@ export const BRIDGE_SHARED_FILES = Object.freeze([
 ]);
 const OWNED_OPS = fileURLToPath(new URL('../native/OpsModules/', import.meta.url));
 const sharedPrefix = `Source/${NAME}/Shared/`;
-function inside(child, parent) {
-  const relative = path.relative(parent, child);
-  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
-}
 const hash = value => createHash('sha256').update(value).digest('hex');
 const abort = signal => { if (signal?.aborted) throw Object.assign(new Error('Operation cancelled'), { code: CODES.cancelled }); };
 const pathInfo = async p => { try { return await fs.lstat(p); } catch (e) { if (e.code !== 'ENOENT') throw e; } };
 const exists = async p => !!await pathInfo(p);
 const json = async p => JSON.parse(await fs.readFile(p, 'utf8'));
-function isLocalAbsolutePath(value) {
-  if (typeof value !== 'string' || !value.trim() || /[\x00-\x1f\x7f-\x9f]/.test(value)) return false;
-  if (process.platform === 'win32') return /^[a-z]:[\\/]/i.test(value) && !value.slice(2).includes(':');
-  return path.isAbsolute(value);
-}
-
 // Reject all links, not just links known to escape. Never follow a junction during copying.
 async function safePath(p) {
   return assertNoPathLinks(p, cursor => fail(CODES.unsafePath, `Symbolic link or junction refused: ${cursor}`));
@@ -134,7 +125,7 @@ export async function stageBridgeSource(output, nativeRoot = path.dirname(OWNED_
   const snapshot = await safePath(path.resolve(output));
   const source = path.join(nativeRoot, NAME);
   const shared = path.join(nativeRoot, 'Shared');
-  if (inside(snapshot, nativeRoot) || inside(snapshot, path.dirname(OWNED_SOURCE))) {
+  if (inside(nativeRoot, snapshot) || inside(path.dirname(OWNED_SOURCE), snapshot)) {
     fail(CODES.unsafePath, 'Stage the bridge outside its source directories');
   }
   const sourceFiles = await bridgeSourceFiles(source, shared);
@@ -156,7 +147,7 @@ async function editorScope(processes, engineRoot, project, touchesProject) {
   };
   async function classify(process) {
     const image = process?.ExecutablePath;
-    if (!isLocalAbsolutePath(image)) return 'unknown';
+    if (!isStrictAbsolute(image, { rejectC1: true })) return 'unknown';
     const root = path.resolve(image, '../../../..');
     if (path.relative(root, image).toLowerCase() !== binary.toLowerCase()) return 'unknown';
     if (samePath(root, engineRoot)) return 'sameEngine';
@@ -167,7 +158,7 @@ async function editorScope(processes, engineRoot, project, touchesProject) {
     const projects = args.map(arg => arg.replaceAll('"', '').replace(/^-project=/i, '')).filter(arg => /\.uproject$/i.test(arg));
     if (projects.some(file => samePath(file, project))) return 'sameProject';
     if (touchesProject) {
-      if (projects.length !== 1 || !isLocalAbsolutePath(projects[0])) return 'unknown';
+      if (projects.length !== 1 || !isStrictAbsolute(projects[0], { rejectC1: true })) return 'unknown';
       if (await sameFile(projects[0], project)) return 'sameProject';
     }
     return 'unrelated';
@@ -259,8 +250,8 @@ export function createBridgeManager(overrides = {}) {
     try {
       validateOpsArgs(args);
       if (!['check', 'prepare', 'deploy'].includes(action)) fail(CODES.invalidArgs, 'action must be check, prepare, or deploy');
-      if (typeof args.project !== 'string' || !isLocalAbsolutePath(args.project) || path.extname(args.project).toLowerCase() !== '.uproject') fail(CODES.invalidArgs, 'project must be an absolute .uproject path');
-      for (const key of ['engineRoot', 'cacheRoot']) if (args[key] !== undefined && (typeof args[key] !== 'string' || !isLocalAbsolutePath(args[key]))) fail(CODES.invalidArgs, key + ' must be absolute');
+      if (typeof args.project !== 'string' || !isStrictAbsolute(args.project, { rejectC1: true }) || path.extname(args.project).toLowerCase() !== '.uproject') fail(CODES.invalidArgs, 'project must be an absolute .uproject path');
+      for (const key of ['engineRoot', 'cacheRoot']) if (args[key] !== undefined && (typeof args[key] !== 'string' || !isStrictAbsolute(args[key], { rejectC1: true }))) fail(CODES.invalidArgs, key + ' must be absolute');
       for (const key of ['closeEditor', 'reopenEditor']) if (args[key] !== undefined && typeof args[key] !== 'boolean') fail(CODES.invalidArgs, key + ' must be boolean');
       abort(signal);
       await safePath(args.project);
@@ -272,7 +263,7 @@ export function createBridgeManager(overrides = {}) {
       if (!args.engineRoot) detected = await ops.registryEngine(String(projectData.EngineAssociation ?? ''));
       const root = args.engineRoot || detected;
       if (!root) fail(CODES.engineNotFound, 'EngineAssociation not found in registry; supply engineRoot');
-      if (!isLocalAbsolutePath(root)) fail(CODES.unsafePath, 'Engine root must be an absolute local drive path');
+      if (!isStrictAbsolute(root, { rejectC1: true })) fail(CODES.unsafePath, 'Engine root must be an absolute local drive path');
       await safePath(root);
       const engineRoot = await fs.realpath(root);
       const version = await json(path.join(engineRoot, 'Engine/Build/Build.version'));
@@ -310,14 +301,14 @@ export function createBridgeManager(overrides = {}) {
       const cache = path.join(cacheRoot, fingerprint);
       const opsRoot = ops.opsRoot ?? (overrides.sourceRoot === undefined ? OWNED_OPS : path.join(path.dirname(sourceRoot), 'OpsModules'));
       const userRoot = approvalBase ?? ops.userRoot ?? process.env.LOCALAPPDATA;
-      if (inside(cacheRoot, opsRoot) || (userRoot && inside(cacheRoot, path.join(userRoot, NAME))))
+      if (inside(opsRoot, cacheRoot) || (userRoot && inside(path.join(userRoot, NAME), cacheRoot)))
         fail(CODES.unsafeCache, 'Ops cache must be outside bundled Ops and user trust directories');
       const plugin = path.join(engineRoot, 'Engine', 'Plugins', NAME);
       const projectPlugin = path.join(projectDir, 'Plugins', NAME);
       await safePath(plugin);
       await safePath(projectPlugin);
-      if (inside(cacheRoot, engineRoot) || inside(cacheRoot, sourceRoot) || (sharedRoot && inside(cacheRoot, sharedRoot)) || inside(cacheRoot, path.join(projectDir, 'Plugins')) || inside(plugin, cacheRoot)) fail(CODES.unsafeCache, 'Cache must be outside engine, owned source, and project Plugins, and must not contain the deployment target');
-      if (inside(projectDir, engineRoot)) fail(CODES.engineTargetRefused, 'Projects inside the engine installation cannot be deployed');
+      if (inside(engineRoot, cacheRoot) || inside(sourceRoot, cacheRoot) || (sharedRoot && inside(sharedRoot, cacheRoot)) || inside(path.join(projectDir, 'Plugins'), cacheRoot) || inside(cacheRoot, plugin)) fail(CODES.unsafeCache, 'Cache must be outside engine, owned source, and project Plugins, and must not contain the deployment target');
+      if (inside(engineRoot, projectDir)) fail(CODES.engineTargetRefused, 'Projects inside the engine installation cannot be deployed');
       const pluginBefore = action === 'check' ? null : await treeHash(plugin);
       const projectPluginBefore = await treeHash(projectPlugin);
       if (projectData.AdditionalPluginDirectories !== undefined && (!Array.isArray(projectData.AdditionalPluginDirectories) || projectData.AdditionalPluginDirectories.some(p => typeof p !== 'string' || !p))) fail(CODES.invalidProject, 'AdditionalPluginDirectories must be an array of non-empty paths');

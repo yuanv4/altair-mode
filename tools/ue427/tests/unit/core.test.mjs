@@ -1,7 +1,10 @@
 import test from 'node:test';
 import { OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 import assert from 'node:assert/strict';
-import { createUE427Service, OPERATIONS } from '../../src/core/index.js';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createUE427Service, CORE_OPERATION_IDS, OPERATIONS } from '../../src/core/index.js';
 import { prepareQuery } from '../fixtures/query-envelope.mjs';
 import { project, ready, CAPABILITIES, domainReport } from '../fixtures/support.mjs';
 
@@ -277,6 +280,7 @@ test('service.run strictly binds opId and rejects conflicting actions, contents,
     ['inspect.logs', { project, session: 's', action: 'screenshot', output_path: 'C:/tmp/shot.png' }],
     ['edit.blueprint_batch', { project, session: 's', action: 'save', packages: ['/Game/Test'] }],
     ['edit.save_packages', { project, session: 's', action: 'batch', asset: '/Game/Test', batch: { expectedDirty: false, operations: [] } }],
+    ['edit.blueprint_batch', { ...editArgs(), operation: 'save_packages' }],
     ['play.pie_status', { project, session: 's', action: 'pie_start' }],
     ['search.assets', { project, session: 's', action: 'graph', asset: '/Game/Test' }],
     ['build.plan', { project, action: 'compile' }],
@@ -296,15 +300,116 @@ test('service.run strictly binds opId and rejects conflicting actions, contents,
   }
   assert.equal(policyCalls, 0);
   assert.deepEqual(calls, []);
+});
 
-  // Behavioral dispatch check: every layer='core' opId in OPERATIONS must pass entry guards and hit a real switch branch.
+test('every registered core operation dispatches with its own policy and wire identity', async t => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'ue427-core-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const project = join(dir, 'Demo.uproject');
+  const logPath = join(dir, 'build.log');
+  writeFileSync(project, '{}');
+  writeFileSync(logPath, 'Build succeeded');
+  const asset = '/Game/Test', session = 's';
+  const material = { kind: 'scalar', name: 'Amount', association: 'global', index: -1 };
+  const expected = { ...material, base: '/Game/Base.Base', effective: 2, sources: [
+    { guid: '1234567890abcdef1234567890abcdef', owner: '/Game/Base.Base', default: 2 },
+  ], functions: [], levels: [{ path: '/Game/Inst.Inst', local: false }] };
+  const batch = op => ({ asset, batch: { expectedDirty: false, operations: [op] } });
+  const inputs = {
+    'read.offline': { action: 'discover' },
+    'search.inventory': { roots: [{ directory: dir, mountPath: '/Game' }] },
+    'search.assets': { packagePath: '/Game' },
+    'load.graph': { asset, graph: { name: 'Graph' } },
+    'load.blueprint_structure': { target: asset },
+    'load.data_structure': { target: asset },
+    'load.material_structure': { target: asset, ...material },
+    'native.query': { target: asset, content: 'blueprint' },
+    'inspect.logs': {}, 'inspect.state': {}, 'inspect.screenshot': { output_path: join(dir, 'shot.png') },
+    'play.pie_start': {}, 'play.pie_status': {}, 'play.pie_stop': { run_id: 'pie' },
+    'play.automation_list': {}, 'play.automation_status': {},
+    'play.automation_run': { tests: ['Fixture'] }, 'play.automation_stop': { run_id: 'test' },
+    'edit.create_blueprint': { asset, parentClass: '/Script/Engine.Actor' },
+    'edit.blueprint_batch': { asset, batch: editArgs().batch },
+    'edit.data_batch': batch({ opId: 'field', op: 'set_scalar', target: { field: 'Number', owner: '/Script/Test.Data' },
+      expected: { type: 'int', value: 7 }, value: { type: 'int', value: 11 } }),
+    'edit.material_batch': batch({ opId: 'material', expected, value: 7 }),
+    'edit.actor_batch': batch({ opId: 'spawn', op: 'spawn_actor', classPath: '/Script/Engine.Actor' }),
+    'edit.save_packages': { packages: [asset] },
+    'python.exec': { code: 'pass' },
+    'bridge.status': {}, 'bridge.check': {}, 'bridge.preflight': {}, 'bridge.verify': {},
+    'bridge.prepare': {}, 'bridge.deploy': {},
+    'build.plan': { engineRoot: dir }, 'build.check': {}, 'build.diagnose_log': { logPath },
+    'build.compile': { engineRoot: dir, skipStaticCheck: true },
+  };
+  assert.ok(Object.isFrozen(CORE_OPERATION_IDS));
+  assert.deepEqual([...CORE_OPERATION_IDS].sort(), Object.keys(inputs).sort());
+  const plugin = 'C:/Fixture/Plugins/UE427EditorBridge';
+  const dll = plugin + '/Binaries/Win64/UE4Editor-UE427EditorBridge.dll';
+  const handshake = ready({
+    capabilities: [...CAPABILITIES, 'runtime_identity_v1', ...Object.values(OPERATION_CAPABILITIES)],
+    runtime_identity: { unavailable: [], module_path: dll, module_manager_path: dll, plugin_root: plugin },
+  });
+  const signal = new AbortController().signal;
   for (const [opId, spec] of Object.entries(OPERATIONS)) {
-    const probeArgs = spec.requiresSession ? { session: 's' } : {};
-    const err = await service.run(opId, probeArgs).then(() => null, e => e);
-    if (spec.layer === 'core') {
-      assert.doesNotMatch(err?.message ?? '', /Unsupported domain operation|requires a non-empty session/, `core opId ${opId} was not dispatched by service.run`);
-    } else {
-      assert.match(err?.message ?? '', /Unsupported domain operation/, `non-core opId ${opId} (${spec.layer}) must not be dispatched by service.run`);
+    const events = [], approvals = [], requests = [];
+    const service = createUE427Service({
+      prepareQuery,
+      policy: {
+        assertWritable(ctx) { events.push('write:' + ctx.opId); return true; },
+        authorize(ctx) { events.push('authorize:' + ctx.opId); approvals.push(ctx); return true; },
+      },
+      listDirectory() { events.push('list'); return { entries: [], skipped: {} }; },
+      async manageBridge({ action }, { approve }) {
+        if (action !== 'check') await approve(action, action);
+        events.push(action);
+        return checked;
+      },
+      editorRequest(request) {
+        events.push(request.operation);
+        requests.push(request);
+        return result(request.operation === 'status' ? handshake : domainReport(request));
+      },
+      buildDependencies: {
+        logDir: dir,
+        findEditorPids() { events.push('probe'); return []; },
+        runProcess() { events.push('ubt'); return { exitCode: 0, output: 'Build succeeded' }; },
+      },
+    });
+    if (spec.layer !== 'core') {
+      await assert.rejects(service.run(opId, {}), /Unsupported domain operation/);
+      assert.deepEqual(events, [], opId);
+      continue;
+    }
+    assert.ok(Object.hasOwn(inputs, opId), opId);
+    const args = { ...(spec.requiresProject && { project }), ...(spec.requiresSession && { session }), ...inputs[opId] };
+    const value = await service.run(opId, args, { signal });
+    const expectedEvents = [];
+    if (!spec.viewOnly && spec.effect !== 'load') expectedEvents.push('write:' + opId);
+    if (!['read.offline', 'search.inventory', 'bridge.check'].includes(opId)) {
+      expectedEvents.push('authorize:' + opId);
+      assert.equal(approvals.length, 1, opId);
+      const [approval] = approvals;
+      assert.equal(approval.toolName, spec.mcpTool, opId);
+      assert.equal(approval.viewOnly ?? false, spec.viewOnly, opId);
+      assert.equal(approval.signal, signal, opId);
+      if (approval.request) assert.equal(approval.request.operation, spec.wireOperation, opId);
+    }
+    const special = {
+      'read.offline': [], 'search.inventory': ['list'], 'native.query': ['check', 'status', 'query'],
+      'bridge.status': ['check', 'status'], 'bridge.check': ['check'], 'bridge.preflight': ['status'],
+      'bridge.verify': ['status'], 'bridge.prepare': ['prepare'], 'bridge.deploy': ['deploy'],
+      'build.plan': ['probe'], 'build.compile': ['probe', 'ubt'], 'build.check': [], 'build.diagnose_log': [],
+    };
+    assert.deepEqual(events, expectedEvents.concat(special[opId] ?? ['status', spec.wireOperation]), opId);
+    if (opId === 'read.offline') assert.equal(value.freshness, 'offline_catalog');
+    if (opId.startsWith('build.')) assert.equal(value.action, opId.slice(6));
+    if (opId === 'build.compile') assert.equal(value.ok, true);
+    if (spec.requiresSession) {
+      const published = requests.at(-1);
+      assert.equal(published.session, session, opId);
+      assert.equal(published.operation, spec.wireOperation, opId);
+      if (published.play || published.runtime) assert.equal((published.play ?? published.runtime).action, opId.split('.')[1]);
+      if (!['native.query', 'load.blueprint_structure'].includes(opId)) assert.equal(published, approvals[0].request, opId);
     }
   }
 });

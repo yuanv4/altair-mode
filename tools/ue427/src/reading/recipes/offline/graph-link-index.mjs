@@ -12,6 +12,6 @@ export function indexGraphLinks({ project, session, build, receipt, maxInputByte
 export const recipe = defineOfflineRecipe({
   id: 'analysis.graph.links', view: 'full', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxGraphs","maxNodes","maxPins","maxLinks"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt }),
   execute: indexGraphLinks,
 });

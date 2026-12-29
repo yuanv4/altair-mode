@@ -1,6 +1,7 @@
+import { isReceiptInput, receiptBytes } from '../../../protocol.mjs';
 import { defineOfflineRecipe } from './recipe.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
-import { indexBlueprintVariables } from './blueprint-variable-index.mjs';
+import { observeBlueprintVariables } from './blueprint-variable-index.mjs';
 
 const guid = value => typeof value === 'string' ? value.replaceAll('-', '').toLowerCase() : null;
 const declarationIdentity = v => [v.guid, v.name];
@@ -13,12 +14,13 @@ export function diffBlueprintVariables({ project, build, asset, beforeSession, a
   for (const n of [maxInputBytes, maxVariables, maxNodes, maxChanges]) {
     if (!Number.isSafeInteger(n) || n < 0) throw new TypeError('invalid budget');
   }
-  if (typeof before !== 'string' || typeof after !== 'string') throw new TypeError('receipts must be strings');
-  const input_bytes = Buffer.byteLength(before, 'utf8') + Buffer.byteLength(after, 'utf8');
+  if (!isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError('receipts must be strings');
+  const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
-  const index = (receipt, session) => indexBlueprintVariables({ project, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes });
-  const left = index(before, beforeSession), right = index(after, afterSession);
-  const provenance = (result, receipt) => ({ project: result.project, session: result.session, build: result.build, asset: result.asset, request_id: JSON.parse(receipt).request_id, input_bytes: result.input_bytes, complete: result.complete, reasons: result.reasons });
+  const index = (receipt, session) => observeBlueprintVariables({ project, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes });
+  const { result: left, requestId: beforeId } = index(before, beforeSession);
+  const { result: right, requestId: afterId } = index(after, afterSession);
+  const provenance = (result, requestId) => ({ project: result.project, session: result.session, build: result.build, asset: result.asset, request_id: requestId, input_bytes: result.input_bytes, complete: result.complete, reasons: result.reasons });
   const changes = [];
   let omitted = false;
   const emit = record => { if (changes.length < maxChanges) changes.push(record); else omitted = true; };
@@ -70,7 +72,7 @@ export function diffBlueprintVariables({ project, build, asset, beforeSession, a
   const unknownReasons = changes.filter(change => change.status === 'unknown').map(change => change.reason ?? 'unknown');
   const reasons = [...new Set([...left.reasons, ...right.reasons, ...unknownReasons, ...(omitted ? ['budget_changes'] : [])])];
   return {
-    before: provenance(left, before), after: provenance(right, after), input_bytes, changes,
+    before: provenance(left, beforeId), after: provenance(right, afterId), input_bytes, changes,
     complete: complete && !omitted && unknownReasons.length === 0, truncated: omitted || reasons.includes('budget_variables') || reasons.includes('budget_nodes'), reasons,
     limitations: [OFFLINE_TRUST_LIMITATION,
       'Matching graph path and GUID, node path and GUID, exact class, and variable GUID and name are candidate associations only, not proof of the same object, causality, creation or deletion.',
@@ -84,6 +86,6 @@ export function diffBlueprintVariables({ project, build, asset, beforeSession, a
 export const recipe = defineOfflineRecipe({
   id: 'analysis.blueprint.variable-diff', view: 'full', operation: 'inspect', mode: 'pair',
   budgetKeys: ["maxInputBytes","maxVariables","maxNodes","maxChanges"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, before: observations[0].text, after: observations[1].text, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
+  mapInput: ({ options, observations }) => ({ ...options, before: observations[0].receipt, after: observations[1].receipt, beforeSession: observations[0].source.session, afterSession: observations[1].source.session }),
   execute: diffBlueprintVariables,
 });

@@ -1,5 +1,5 @@
 import { defineOfflineRecipe } from './recipe.mjs';
-import { readOfflineObservation } from '../../../protocol.mjs';
+import { isReceiptInput, receiptBytes, readOfflineObservation } from '../../../protocol.mjs';
 import { OFFLINE_TRUST_LIMITATION } from '../../../offline-trust.mjs';
 import { isAsciiName, uniqueNames, sameNames } from '../../../data/data-field-names-internal.mjs';
 
@@ -10,9 +10,9 @@ const supported = new Set(['BoolProperty', 'ByteProperty', 'Int8Property', 'Int1
 
 /** Read one unauthenticated offline receipt; budgets do not bound JSON parsing heap. */
 export function indexDataTableFields({ text: input, project, session, asset, build, requestId, rowName, maxInputBytes, maxFields }) {
-  if (![project, session, asset, build, requestId, rowName].every(text) || typeof input !== 'string') throw new TypeError('invalid identity or receipt');
+  if (![project, session, asset, build, requestId, rowName].every(text) || !isReceiptInput(input)) throw new TypeError('invalid identity or receipt');
   if (![maxInputBytes, maxFields].every(n => Number.isSafeInteger(n) && n >= 0)) throw new TypeError('invalid budget');
-  const input_bytes = Buffer.byteLength(input, 'utf8');
+  const input_bytes = receiptBytes(input);
   if (input_bytes > maxInputBytes) throw new RangeError('input byte budget exceeded');
   const request = { operation: 'inspect', view: 'data', project, session, asset };
   const r = readOfflineObservation(input, envelope => {
@@ -72,6 +72,6 @@ export const recipe = defineOfflineRecipe({
   budgetKeys: ["maxInputBytes","maxFields"],
   selectors: {"rowName":{"type":"string","minLength":1}},
   required: ["rowName"],
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, text: observations[0].text }),
+  mapInput: ({ options, observations }) => ({ ...options, text: observations[0].receipt }),
   execute: indexDataTableFields,
 });

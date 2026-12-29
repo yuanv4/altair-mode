@@ -4,10 +4,13 @@ import ts from 'typescript';
 
 function dependencies(file, text) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+  if (source.parseDiagnostics.length) throw new Error(file + ': cannot verify imports in invalid module syntax');
   const imports = [];
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       if (node.moduleSpecifier) imports.push(node.moduleSpecifier.text);
+    } else if (ts.isExternalModuleReference(node)) {
+      imports.push(node.expression.text);
     } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
         ts.isIdentifier(node.expression) && node.expression.text === 'require')) {
       const [target] = node.arguments;
@@ -37,9 +40,12 @@ export function checkModuleBoundaries({ standalone, offline }, read = file => re
       if (!graph.has(file)) graph.set(file, dependencies(file, read(file)));
       for (const spec of graph.get(file)) {
         const local = spec.startsWith('.');
-        const target = local ? posix.join(posix.dirname(file), spec.split(/[?#]/, 1)[0]) : spec;
+        const modulePath = decodeURIComponent(spec.split(/[?#]/, 1)[0]).replaceAll('\\', '/');
+        const target = local ? posix.join(posix.dirname(file), modulePath) : posix.normalize(modulePath);
         const chain = [...path, target];
-        if (target.startsWith('@deepseek-ai/') || target.startsWith('adapters/dsh/')) {
+        if (/^(?:tools\/ue427\/)?src\//i.test(file) && /(?:^|\/)mcp(?:\/|$)/i.test(target)) {
+          errors.push('MCP dependency from src: ' + chain.join(' -> '));
+        } else if (target.startsWith('@deepseek-ai/') || target.startsWith('adapters/dsh/')) {
           errors.push(`DSH dependency: ${chain.join(' -> ')}`);
         } else if (isolated && editor.has(target)) {
           errors.push(`Editor/process dependency: ${chain.join(' -> ')}`);

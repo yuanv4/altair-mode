@@ -29,6 +29,25 @@ test('module boundaries follow re-exports, cycles, literal imports and require w
   assert.throws(() => check(true), /cannot verify/);
 });
 
+test('every src module, including unreferenced modules, must stay independent of the MCP adapter', () => {
+  const files = {
+    'src/index.js': 'export const ok = true;',
+    'src/ops/isolated.mjs': "export * from '../../mcp/ue427/files.mjs';",
+    'src/nested/import.mjs': "import('../../other/../%6dcp/server.mjs?dynamic');",
+    'src/module.cjs': "require('../mcp/server.mjs')",
+    'src/types.ts': "import files = require('../mcp/ue427/files.mjs');",
+    'mcp/server.mjs': "import './ue427/files.mjs';",
+    'mcp/ue427/files.mjs': "import '../../src/index.js';",
+  };
+  const errors = checkModuleBoundaries({ standalone: Object.keys(files), offline: [] }, file => files[file]);
+  assert.deepEqual(errors, [
+    'MCP dependency from src: src/ops/isolated.mjs -> mcp/ue427/files.mjs',
+    'MCP dependency from src: src/nested/import.mjs -> mcp/server.mjs',
+    'MCP dependency from src: src/module.cjs -> mcp/server.mjs',
+    'MCP dependency from src: src/types.ts -> mcp/ue427/files.mjs',
+  ]);
+});
+
 test('UE4.27 offline imports and receipt checks pass the context audit probes in a fresh process', () => {
   const result = runNode(['tests/fixtures/context-probe.mjs', 'offline'], { cwd: ueRoot });
   assert.equal(result.status, 0, result.stderr);

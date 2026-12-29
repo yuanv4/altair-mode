@@ -32,6 +32,7 @@ export async function editorRequest(request, { signal, now = Date.now, beforeQue
   rejectLive('publish', { operation: request.operation, view: request.view, loadIfNeeded: request.loadIfNeeded });
   if (signal !== undefined && !(signal instanceof AbortSignal)) throw new TypeError('signal must be an AbortSignal');
   if (typeof now !== 'function') throw new TypeError('now must be a function');
+  const effect = operationEffect(request.operation, request);
   const project = wireProject(request.project);
   const dir = resolve(dirname(project), 'Saved', 'UE427EditorBridge');
   if (requestId !== undefined && (request.operation !== 'ops_reload' || !isUuid(requestId))) throw new TypeError('Invalid reserved request ID');
@@ -65,10 +66,16 @@ export async function editorRequest(request, { signal, now = Date.now, beforeQue
     let snapshot, submitSnapshot = true;
     try { publication = 'uncertain'; snapshot = await submitHttp(endpoint, envelope, signal); publication = 'published'; }
     catch (error) {
-      if (error.publication === 'not_published' && !signal?.aborted) { publication = 'uncertain'; snapshot = await submitMailbox(endpoint, dir, envelope, signal); if (!validateSnapshot(snapshot, project, endpoint.session, id)) fail(CODES.timeout, 'Editor submission acknowledgement is invalid; result unknown'); publication = 'published'; }
-      else if (signal?.aborted) throw error;
+      if (error.publication === 'not_published') {
+        publication = 'not_published';
+        cancelled(signal, false);
+        // A linked file can be consumed even if cleanup or acknowledgement fails.
+        snapshot = await submitMailbox(endpoint, dir, envelope, signal, () => { publication = 'uncertain'; });
+        if (!validateSnapshot(snapshot, project, endpoint.session, id)) fail(CODES.timeout, 'Editor submission acknowledgement is invalid; result unknown');
+        publication = 'published';
+      } else if (signal?.aborted) throw error;
     }
-    const deadline = now() + (request.operation === 'native_action' || (request.operation !== 'status' && request.loadIfNeeded) || operationEffect(request.operation).endsWith('_load') ? LOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+    const deadline = now() + (request.operation === 'native_action' || (request.operation !== 'status' && request.loadIfNeeded) || effect.endsWith('_load') ? LOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
     // Check acknowledged work after roughly one frame, then back off for longer operations.
     let pollMs = 16;
     while (now() < deadline) {
@@ -99,7 +106,7 @@ export async function editorRequest(request, { signal, now = Date.now, beforeQue
             const rejectedBeforeExecution = (receipt.status === 'busy' ||
               ['ops_generation_changed_while_queued', 'ops_module_unavailable'].includes(receipt.error)) && receipt.possibly_modified !== true;
             if (rejectedBeforeExecution) rejected = true;
-            const effect = operationEffect(request.operation), mayModify = effect !== 'read';
+            const mayModify = effect !== 'read';
             const label = effect.startsWith('write') ? 'Editor rejected edit: ' : 'Editor request failed: ';
             const suffix = !mayModify ? '' : rejectedBeforeExecution ? (receipt.status === 'busy' ? '; rejected before execution because Editor is busy' : '; rejected before execution') : receipt.possibly_modified === false ? '' : '; request may have modified assets; do not retry automatically';
             const error = Object.assign(new Error(label + reason + suffix), { code, nativeError: reason, receiptPath: files.receipt });
@@ -117,11 +124,11 @@ export async function editorRequest(request, { signal, now = Date.now, beforeQue
     fail(CODES.timeout, 'Editor receipt timed out; result unknown, request was not replayed and may still complete');
   } catch (error) {
     if (publication !== 'not_published') {
-      if (operationEffect(request.operation) !== 'read' && !receiptReceived && !rejected) error.message += operationEffect(request.operation).startsWith('write') ? '; published edit result may be unknown; do not retry automatically' : '; published request effects may be unknown; do not retry automatically';
+      if (effect !== 'read' && !receiptReceived && !rejected) error.message += effect.startsWith('write') ? '; published edit result may be unknown; do not retry automatically' : '; published request effects may be unknown; do not retry automatically';
       error.message += '; requestId: ' + id + '; session: ' + (endpoint?.session ?? '') + '; receiptPath: ' + files.receipt;
       error.requestId = id; error.session = endpoint?.session; error.receiptPath = files.receipt;
     }
-    const recovered = withRecovery(error, { published: publication !== 'not_published', operation: request.operation, requestId: id, receiptPath: files.receipt, receiptReceived });
+    const recovered = withRecovery(error, { published: publication !== 'not_published', effect, requestId: id, receiptPath: files.receipt, receiptReceived });
     recovered.recovery.publication = publication;
     if (rejected) { recovered.rejectedBeforeExecution = true; recovered.recovery.outcome = 'rejected'; recovered.recovery.mayHaveModifiedAsset = false; }
     throw recovered;

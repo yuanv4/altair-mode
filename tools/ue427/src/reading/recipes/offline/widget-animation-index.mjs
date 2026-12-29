@@ -1,4 +1,4 @@
-import { defineOfflineRecipe } from './recipe.mjs';
+import { AnalysisOutputLimit, defineOfflineRecipe } from './recipe.mjs';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { readVerifiedBlueprintObservation } from '../../../blueprint/blueprint-observation-internal.mjs';
@@ -11,9 +11,10 @@ const bytes = value => Buffer.byteLength(JSON.stringify(value), 'utf8');
 
 /** Select records from one verified full receipt. Selectors are exact and case-sensitive. */
 export function indexWidgetAnimation(input) {
-  const { source, animationPath, binding, trackPath, maxRecords, maxOutputBytes } = input;
+  const { source, animationPath, binding, trackPath, maxRecords, maxOutputBytes, maxTruncatedOutputBytes = maxOutputBytes } = input;
   if (!['authored', 'generated'].includes(source) || !Number.isSafeInteger(maxRecords) || maxRecords < 0 ||
       !Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 0 ||
+      !Number.isSafeInteger(maxTruncatedOutputBytes) || maxTruncatedOutputBytes < 0 ||
       [animationPath, binding, trackPath].some(x => x !== undefined && !text(x))) throw new TypeError('invalid selector or budget');
   const { receipt: r, input_bytes } = readVerifiedBlueprintObservation(input, ['maxRecords', 'maxOutputBytes']);
   const output = {
@@ -22,10 +23,13 @@ export function indexWidgetAnimation(input) {
       'Stored records do not establish runtime evaluation or authored/generated agreement.',
       'Oversized tracks are omitted; select a narrower receipt or inspect the receipt directly.'],
   };
-  if (bytes(output) > maxOutputBytes) throw new RangeError('output byte budget too small');
+  if (bytes(output) > maxOutputBytes) throw new AnalysisOutputLimit('output byte budget too small');
   const finish = () => {
     if (output.status === 'ok' && output.records.length === 0) output.status = 'not_found';
-    if (bytes(output) > maxOutputBytes) throw new RangeError('output byte budget too small');
+    // Final status and the enclosing recovery metadata can both grow.
+    const limit = output.status === 'truncated' ? Math.min(maxOutputBytes, maxTruncatedOutputBytes) : maxOutputBytes;
+    while (output.records.length && bytes(output) > limit) output.records.pop();
+    if (bytes(output) > limit) throw new AnalysisOutputLimit('output byte budget too small');
     return output;
   };
   const invalid = () => { output.status = 'invalid_structure'; };
@@ -125,6 +129,6 @@ export const recipe = defineOfflineRecipe({
   id: 'analysis.widget.animations', view: 'full', operation: 'inspect', mode: 'single',
   budgetKeys: ["maxInputBytes","maxRecords"],
   selectors: {"animationSource":{"type":"string","enum":["authored","generated"],"default":"authored"},"animationPath":{"type":"string","minLength":1},"binding":{"type":"string","minLength":1},"trackPath":{"type":"string","minLength":1}},
-  mapInput: ({ args, options, observations }) => ({ ...options, receipt: observations[0].text, source: args.selector?.animationSource ?? 'authored' }),
+  mapInput: ({ options, observations }) => ({ ...options, receipt: observations[0].receipt, source: options.animationSource ?? 'authored' }),
   execute: indexWidgetAnimation,
 });
