@@ -18,7 +18,6 @@
 #include "Serialization/JsonReader.h"
 #include "NativeModule.h"
 
-bool NativeModule::Executing = false;
 using namespace NativeModule;
 
 namespace
@@ -68,28 +67,12 @@ bool SessionEntry(const TSharedPtr<FJsonObject>& Manifest, const FString& Hash)
 // the public query envelope, the DLL or its manifest.
 bool ReadHostGrant(const FValidatedRequest& Request, const FString& QueryHash, const FString& Pin)
 {
-    FGuid Id;
-    if (!FGuid::ParseExact(Request.RequestId, EGuidFormats::DigitsWithHyphens, Id) ||
-        !Request.RequestId.Equals(Id.ToString(EGuidFormats::DigitsWithHyphens), ESearchCase::IgnoreCase)) return false;
-    const FString Base = FPlatformProcess::UserSettingsDir();
-    if (Base.IsEmpty() || FPaths::IsRelative(Base)) return false;
-    const FString Path = FPaths::Combine(Base, TEXT("UE427EditorBridge/QueryApprovals"), QuerySession, Request.RequestId + TEXT(".json"));
-    FLockedImage File;
-    TArray<uint8> Bytes;
-    FString Ignored;
-    TSharedPtr<FJsonObject> Grant;
-    if (!File.Read(Path, 16384, Bytes, Ignored) || !DecodeJson(Bytes, Grant)) return false;
-    FString Project;
-    double Expiry = 0;
-    const double Now = static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp());
-    return Matches(Grant, TEXT("version"), TEXT("ue427-host-approval-v1")) &&
-        Matches(Grant, TEXT("session"), QuerySession) && Matches(Grant, TEXT("epoch"), QueryEpoch) &&
-        Matches(Grant, TEXT("requestId"), Request.RequestId) &&
-        Grant->TryGetStringField(TEXT("project"), Project) &&
-        NormalizePath(Project).Equals(NormalizePath(Request.Project), ESearchCase::IgnoreCase) &&
-        Matches(Grant, TEXT("queryHash"), QueryHash) && Matches(Grant, TEXT("manifestSha256"), Pin) &&
-        Matches(Grant, TEXT("previousPin"), QueryPins.FindRef(QueryHash)) &&
-        Grant->TryGetNumberField(TEXT("expires"), Expiry) && Expiry > Now && Expiry <= Now + 30;
+    FGrantDocument Document;
+    if (!ReadGrantDocument(Request, QuerySession, QueryEpoch, TEXT("UE427EditorBridge/QueryApprovals"),
+        TEXT("ue427-host-approval-v1"), 16384, Document)) return false;
+    const auto& Grant = Document.Json;
+    return Matches(Grant, TEXT("queryHash"), QueryHash) && Matches(Grant, TEXT("manifestSha256"), Pin) &&
+        Matches(Grant, TEXT("previousPin"), QueryPins.FindRef(QueryHash));
 }
 
 void RevokeSessionQuery(const TArray<FString>& Args)
@@ -183,7 +166,7 @@ void ExecuteQuery(const FValidatedRequest& Request, FReceiptBuilder& Receipt)
     TArray<uint8> ManifestBytes;
     FString ActualManifestHash;
     TSharedPtr<FJsonObject> Manifest;
-    if (!ManifestFile.Read(ManifestPath, 1024 * 1024, ManifestBytes, ActualManifestHash) || !DecodeJson(ManifestBytes, Manifest))
+    if (!ManifestFile.Read(ManifestPath, 1024 * 1024, ManifestBytes, ActualManifestHash) || !DecodeStrictJson(ManifestBytes, Manifest))
     { Receipt.Fail(TEXT("query_manifest_untrusted")); return; }
     const bool bPinned = ActualManifestHash.Equals(ManifestPin, ESearchCase::CaseSensitive);
     const bool bNewApproval = bSessionArtifact && !bPinned;
@@ -262,7 +245,7 @@ void ExecuteQuery(const FValidatedRequest& Request, FReceiptBuilder& Receipt)
     if (Output.bExceeded || Status == 2 || (FPlatformTime::Seconds() - Start) * 1000 > Duration) { Receipt.Fail(TEXT("query_budget_exhausted")); return; }
     if (Status != 0) { Receipt.Fail(FString::Printf(TEXT("query_execution_status_%d"), Status)); return; }
     TSharedPtr<FJsonObject> Result;
-    if (!DecodeJson(Output.Bytes, Result)) { Receipt.Fail(TEXT("query_output_invalid")); return; }
+    if (!DecodeStrictJson(Output.Bytes, Result)) { Receipt.Fail(TEXT("query_output_invalid")); return; }
     FString LogicalOperation;
     Request.Parameters->TryGetStringField(TEXT("operation"), LogicalOperation);
     const bool bCpp = LogicalOperation.Equals(TEXT("cpp"), ESearchCase::CaseSensitive);

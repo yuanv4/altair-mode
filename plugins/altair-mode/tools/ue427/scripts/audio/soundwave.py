@@ -4,9 +4,12 @@ from pathlib import Path
 import wave
 
 
-def import_soundwave(source, package_path, *, replace_existing=False):
+def import_soundwave(source, package_path, *, replace_existing=False, unreal_module=None):
     """Import one WAV and return the actual imported SoundWave, without saving it."""
-    import unreal
+    if unreal_module is None:
+        import unreal
+    else:
+        unreal = unreal_module
 
     source = Path(source)
     if source.suffix.lower() != '.wav' or not source.is_file():
@@ -35,9 +38,12 @@ def import_soundwave(source, package_path, *, replace_existing=False):
     return sound
 
 
-def export_soundwave(sound, target):
+def export_soundwave(sound, target, *, unreal_module=None):
     """Export one SoundWave to a new WAV file without saving the asset."""
-    import unreal
+    if unreal_module is None:
+        import unreal
+    else:
+        unreal = unreal_module
 
     target = Path(target)
     if target.exists():

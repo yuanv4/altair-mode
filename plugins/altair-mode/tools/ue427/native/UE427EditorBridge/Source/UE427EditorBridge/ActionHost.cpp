@@ -42,32 +42,13 @@ void RevokeAction(const TArray<FString>& Args)
 // invocation grant from the MCP host. Consume it before any loader side effects.
 bool ConsumeGrant(const FValidatedRequest& Request)
 {
-    FGuid Id;
-    const FString Base = FPlatformProcess::UserSettingsDir();
-    if (Base.IsEmpty() || FPaths::IsRelative(Base) ||
-        !FGuid::ParseExact(Request.RequestId, EGuidFormats::DigitsWithHyphens, Id) ||
-        !Request.RequestId.Equals(Id.ToString(EGuidFormats::DigitsWithHyphens), ESearchCase::IgnoreCase)) return false;
-    const FString Path = FPaths::Combine(Base, TEXT("UE427EditorBridge/ActionApprovals"), ActionSession, Request.RequestId + TEXT(".json"));
-    TSharedPtr<FJsonObject> Grant;
-    {
-        FLockedImage File;
-        TArray<uint8> Bytes;
-        FString Ignored;
-        if (!File.Read(Path, 65536, Bytes, Ignored) || !DecodeJson(Bytes, Grant)) return false;
-    }
-    double Expiry = 0;
-    const double Now = static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp());
-    FString Project;
-    return Matches(Grant, TEXT("version"), TEXT("ue427-action-approval-v1")) &&
-        Matches(Grant, TEXT("session"), ActionSession) && Matches(Grant, TEXT("epoch"), ActionEpoch) &&
-        Matches(Grant, TEXT("requestId"), Request.RequestId) &&
-        Grant->TryGetStringField(TEXT("project"), Project) &&
-        NormalizePath(Project).Equals(NormalizePath(Request.Project), ESearchCase::IgnoreCase) &&
-        Matches(Grant, TEXT("slot"), Request.ActionSlot) && Matches(Grant, TEXT("manifest"), Request.ActionPin) &&
+    FGrantDocument Document;
+    if (!ReadGrantDocument(Request, ActionSession, ActionEpoch, TEXT("UE427EditorBridge/ActionApprovals"),
+        TEXT("ue427-action-approval-v1"), 65536, Document)) return false;
+    const auto& Grant = Document.Json;
+    return Matches(Grant, TEXT("slot"), Request.ActionSlot) && Matches(Grant, TEXT("manifest"), Request.ActionPin) &&
         Matches(Grant, TEXT("previousPin"), ActionPins.FindRef(Request.ActionSlot)) &&
-        Matches(Grant, TEXT("input"), Request.ActionInput) &&
-        Grant->TryGetNumberField(TEXT("expires"), Expiry) && Expiry > Now && Expiry <= Now + 30 &&
-        DeleteFileW(*Path);
+        Matches(Grant, TEXT("input"), Request.ActionInput) && DeleteFileW(*Document.Path);
 }
 #endif
 }
@@ -133,7 +114,7 @@ void ExecuteNativeAction(const FValidatedRequest& Request, FReceiptBuilder& Rece
     TSharedPtr<FJsonObject> Manifest;
     const TArray<TSharedPtr<FJsonValue>>* Imports = nullptr;
     if (!ManifestFile.Read(ActionRoot() / (Request.ActionPin + TEXT(".json")), 1024 * 1024, Bytes, Digest) ||
-        Digest != Request.ActionPin || !DecodeJson(Bytes, Manifest) ||
+        Digest != Request.ActionPin || !DecodeStrictJson(Bytes, Manifest) ||
         !Matches(Manifest, TEXT("version"), TEXT("ue427-session-action-v1")) ||
         !Matches(Manifest, TEXT("slot"), Request.ActionSlot) || !Matches(Manifest, TEXT("session"), ActionSession) ||
         !Matches(Manifest, TEXT("engine"), ActionEngine()) || !Matches(Manifest, TEXT("engineBuildId"), ActionBuild) ||
@@ -172,7 +153,7 @@ void ExecuteNativeAction(const FValidatedRequest& Request, FReceiptBuilder& Rece
     const int Code = Run(Input.Get(), static_cast<unsigned>(Input.Length()), &Output, &CopyOutput);
     TSharedPtr<FJsonObject> Result;
     if (Output.bExceeded || FPlatformTime::Seconds() - Start > 30) { Receipt.Fail(TEXT("action_budget_exhausted")); return; }
-    if (!DecodeJson(Output.Bytes, Result)) { Receipt.Fail(TEXT("action_output_invalid")); return; }
+    if (!DecodeStrictJson(Output.Bytes, Result)) { Receipt.Fail(TEXT("action_output_invalid")); return; }
     Out->SetObjectField(TEXT("result"), Result);
     if (Code != 0 || !Matches(Result, TEXT("status"), TEXT("ok"))) { Receipt.Fail(TEXT("action_failed")); return; }
     Receipt.SetStatus(TEXT("ok"));

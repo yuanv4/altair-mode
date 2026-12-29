@@ -1,5 +1,4 @@
 #include "LiveCodingBridge.h"
-#include "Dispatcher.h"
 #include "ReceiptBuilder.h"
 #include "Editor.h"
 #include "Modules/ModuleManager.h"
@@ -30,6 +29,12 @@ void DispatchLiveCoding(const TSharedRef<FJsonObject>& Params, FReceiptBuilder& 
     const bool bEnabled = bAvailable && LiveCoding->IsEnabledForSession();
     const bool bStarted = bAvailable && LiveCoding->HasStarted();
     const bool bCompiling = bAvailable && LiveCoding->IsCompiling();
+#else
+    const bool bAvailable = false;
+    const bool bEnabled = false;
+    const bool bStarted = false;
+    const bool bCompiling = false;
+#endif
 
     Out->SetBoolField(TEXT("available"), bAvailable);
     Out->SetBoolField(TEXT("enabled_for_session"), bEnabled);
@@ -61,16 +66,4 @@ void DispatchLiveCoding(const TSharedRef<FJsonObject>& Params, FReceiptBuilder& 
     Out->SetBoolField(TEXT("invoked"), false);
     Out->SetStringField(TEXT("compile_result"), TEXT("unsupported"));
     Receipt.Fail(TEXT("live_coding_result_unavailable"));
-#else
-    Out->SetBoolField(TEXT("available"), false);
-    Out->SetBoolField(TEXT("enabled_for_session"), false);
-    Out->SetBoolField(TEXT("has_started"), false);
-    Out->SetBoolField(TEXT("compiling"), false);
-    if (Action == TEXT("status"))
-    {
-        Receipt.SetStatus(TEXT("ok"));
-        return;
-    }
-    Receipt.Fail(TEXT("live_coding_unavailable"));
-#endif
 }

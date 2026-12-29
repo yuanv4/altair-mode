@@ -20,9 +20,22 @@ def normalized(path):
     return os.path.normcase(os.path.realpath(os.path.abspath(str(path))))
 
 
+def _load_remote(module):
+    spec = importlib.util.spec_from_file_location('standalone_remote', str(module))
+    remote = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(remote)
+    remote._json = types.SimpleNamespace(dumps=json.dumps, loads=lambda value, **kwargs: json.loads(value))
+    return remote
+
+
 class StandaloneSession:
     def __init__(self, engine, project, output, width=1280, height=720, *, map_path,
-                 session_prefix='UE427Standalone-'):
+                 session_prefix='UE427Standalone-', popen=subprocess.Popen, sleep=time.sleep,
+                 monotonic=time.monotonic, remote_loader=None):
+        self._popen = popen
+        self._sleep = sleep
+        self._monotonic = monotonic
+        self._remote_loader = _load_remote if remote_loader is None else remote_loader
         self.engine = Path(engine).resolve()
         self.project = Path(project).resolve()
         self.output = Path(output).resolve()
@@ -38,19 +51,31 @@ class StandaloneSession:
         self.args = []
         self.log = self.output / 'game.log'
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+
     def start(self, timeout=90):
+        if self.client is not None:
+            raise CaptureError('Standalone session already started')
         if self.log.exists():
             raise CaptureError('Standalone log already exists: ' + str(self.log))
+        try:
+            return self._start(timeout)
+        except BaseException:
+            self.close()
+            raise
+
+    def _start(self, timeout):
         module = self.engine / 'Engine/Plugins/Experimental/PythonScriptPlugin/Content/Python/remote_execution.py'
-        spec = importlib.util.spec_from_file_location('standalone_remote', str(module))
-        self.remote = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.remote)
-        self.remote._json = types.SimpleNamespace(dumps=json.dumps, loads=lambda value, **kwargs: json.loads(value))
+        self.remote = self._remote_loader(module)
         config = self.remote.RemoteExecutionConfig()
         config.multicast_bind_address = '127.0.0.1'
         self.client = self.remote.RemoteExecution(config)
         self.client.start()
-        time.sleep(5.5)
+        self._sleep(5.5)
         self.nodes_before = {node['node_id'] for node in self.client.remote_nodes}
         self.temporary = tempfile.TemporaryDirectory(prefix='ue427-standalone-')
         settings = ('[/Script/Engine.GameUserSettings]\nResolutionSizeX={}\nResolutionSizeY={}\n'
@@ -76,15 +101,15 @@ class StandaloneSession:
                      '-abslog=' + str(self.log),
                      'GameUserSettingsINI=' + str(Path(self.temporary.name) / 'GameUserSettings.ini'),
                      '-ExecCmds=t.IdleWhenNotForeground 0,t.MaxFPS 0,r.VSync 0,r.DynamicRes.OperationMode 0,r.ScreenPercentage 100']
-        self.process = subprocess.Popen(self.args, cwd=str(self.project.parent),
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        deadline = time.monotonic() + timeout
+        self.process = self._popen(self.args, cwd=str(self.project.parent),
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = self._monotonic() + timeout
         project_root = normalized(self.project.parent)
         rejected = set()
-        while time.monotonic() < deadline:
+        while self._monotonic() < deadline:
             self.check_process()
             nodes = [node for node in self.client.remote_nodes
-                      if node['node_id'] not in self.nodes_before | rejected
+                     if node['node_id'] not in self.nodes_before | rejected
                      and node.get('project_root') and normalized(node['project_root']) == project_root]
             for node in nodes:
                 self.client.open_command_connection(node['node_id'])
@@ -101,7 +126,7 @@ class StandaloneSession:
                 if observed['world'] != self.world_path:
                     raise CaptureError('Standalone map is not resident: ' + repr(observed))
                 return observed
-            time.sleep(.25)
+            self._sleep(.25)
         raise CaptureError('No remote node matched owned Standalone PID')
 
     def check_process(self):
@@ -147,10 +172,12 @@ class StandaloneSession:
         finally:
             try:
                 if self.client is not None:
-                    self.client.stop()
+                    client, self.client = self.client, None
                     self.connected = False
+                    client.stop()
             finally:
                 if self.temporary is not None:
-                    self.temporary.cleanup()
+                    temporary, self.temporary = self.temporary, None
+                    temporary.cleanup()
         result['returncode'] = self.process.returncode if self.process is not None else None
         return result

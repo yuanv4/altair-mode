@@ -1,6 +1,6 @@
 ---
 name: altair-mode
-description: 手动工程工作流。按交付目标选择调查、设计、特性、诊断、重构、审查、验证或多阶段推进。UE4.27 项目按需加载专项规范。
+description: 手动工程工作流。按交付目标选择调查、设计、审查、验证、多阶段推进、特性、重构或诊断。UE4.27 项目按需加载专项规范。
 disable-model-invocation: true
 ---
 
@@ -15,12 +15,12 @@ disable-model-invocation: true
 | 主剧本 | 用于 | 容易混淆的情况 |
 | --- | --- | --- |
 | [调查](playbooks/investigation.md) | 解释调用链、状态所有者或历史动机 | 有待定位的故障走诊断 |
-| [设计](playbooks/design.md) | 比较方案、决定边界或评估指令去留 | 已定方案按交付目标执行 |
+| [设计](playbooks/design.md) | 比较方案、决定边界或只读评估指令与技能去留 | 按已定方案新增能力走特性 |
 | [审查](playbooks/review.md) | 只读评审现有 diff、代码或方案 | 找到问题不自动开修 |
 | [验证建设](playbooks/verification.md) | 建立或校准可复跑的检查、测试或 CI | 新功能附带测试仍走特性 |
 | [多阶段推进](playbooks/multi-phase.md) | 多个有独立验收条件的里程碑 | 跨文件本身无需分阶段 |
-| [特性](playbooks/feature.md) | 新增行为、扩展接口或实现已定设计 | 外部行为不变走重构 |
-| [重构](playbooks/refactor.md) | 保持契约，收敛所有权、迁移内部调用方 | 对外破坏性变更先确认迁移方案 |
+| [特性](playbooks/feature.md) | 新增能力、扩展接口或实现已定设计（含新技能） | 外部行为不变走重构 |
+| [重构](playbooks/refactor.md) | 保持契约，收敛所有权、整理指令或迁移内部调用方 | 对外破坏性变更先确认迁移方案 |
 | [通用诊断](playbooks/diagnose.md) | 定位异常、CI 失败或性能回退 | 领域故障按专项规范分流 |
 
 ## 执行与恢复
@@ -35,5 +35,6 @@ disable-model-invocation: true
 同级技能路径为 `../<name>/SKILL.md`。只读取与任务相关且允许调用的技能。缺失时由本目录独立执行，保留所有审批、影响面与验收要求。仅在明确调用时使用手动技能和原则。
 
 - 开放决策用 `grilling`，模块边界用 `codebase-design`，术语和状态图用 `domain-modeling`，复杂排障用 `diagnosing-bugs`。读写 TS 可查 [TypeScript 实践](references/typescript-best-practices.md)。
-- 指令取舍用 `instruction-design`，可拒绝新增或下沉检查。仅评测用 `skill-eval`，精简用 `doc-ablation`，文档导航用 `doc-gardening`。工作区清理约束见 `file-hygiene`，经验筛选见 `experience-capture`。
-- 手动技能有 `benchmark-checklist`、`blast-radius`、`interrogate`、`tdd`、`technical-writing`、`worktree-cleanup`。按需工程原则见 [原则索引](references/principles.md)。
+- 设计、特性、重构或多阶段任务触及指令或其执行机制时，按 [指令与技能变更流程](procedures/instruction-change.md) 分级验证，保持当前主剧本。按需用 `doc-gardening` 追踪文档影响、`instruction-design` 裁决准入与路由、`doc-ablation` 精简与选组、`skill-eval` 隔离评测。
+- 工作区清理见 `file-hygiene`，经验筛选见 `experience-capture`。
+- 手动技能有 `benchmark-checklist`、`blast-radius`、`handoff`、`interrogate`、`tdd`、`technical-writing`、`worktree-cleanup`。按需工程原则见 [原则索引](references/principles.md)。

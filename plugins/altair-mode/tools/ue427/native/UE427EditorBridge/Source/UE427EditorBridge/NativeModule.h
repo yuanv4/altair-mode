@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "BridgeUtils.h"
+#include "RequestGate.h"
+#include "HAL/PlatformProcess.h"
 #include "Containers/StringConv.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonReader.h"
@@ -39,19 +41,109 @@ inline bool Matches(const TSharedPtr<FJsonObject>& Object, const TCHAR* Key, con
     return Object->HasTypedField<EJson::String>(Key) && Object->TryGetStringField(Key, Value) && Value.Equals(Expected, ESearchCase::CaseSensitive);
 }
 
-inline bool DecodeJson(const TArray<uint8>& Bytes, TSharedPtr<FJsonObject>& Out)
+// A lossy UTF-8 conversion must never turn malformed DLL output into a
+// successful business receipt. Also reject embedded NULs.
+inline bool DecodeStrictJson(const TArray<uint8>& Bytes, TSharedPtr<FJsonObject>& Out)
 {
-    if (Bytes.Num() == 0) return false;
-    FUTF8ToTCHAR Utf8(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
-    return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Utf8.Length(), Utf8.Get())), Out) && Out.IsValid();
+    if (!Bytes.Num() || Bytes.Contains(0)) return false;
+    FUTF8ToTCHAR Decoded(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
+    const FString Text(Decoded.Length(), Decoded.Get());
+    FTCHARToUTF8 Encoded(*Text);
+    if (Encoded.Length() != Bytes.Num() || FMemory::Memcmp(Encoded.Get(), Bytes.GetData(), Bytes.Num()) != 0) return false;
+    return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out) && Out.IsValid();
 }
+
 #if PLATFORM_WINDOWS
+inline bool HashBytesSha256(TArray<uint8>& Bytes, FString& Hash)
+{
+    BCRYPT_ALG_HANDLE Algorithm = nullptr;
+    if (BCryptOpenAlgorithmProvider(&Algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) return false;
+    uint8 Digest[32];
+    DWORD ObjectBytes = 0, PropertyBytes = 0;
+    NTSTATUS Status = BCryptGetProperty(Algorithm, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&ObjectBytes), sizeof(ObjectBytes), &PropertyBytes, 0);
+    TArray<uint8> HashObject;
+    if (Status >= 0) HashObject.SetNumUninitialized(ObjectBytes);
+    BCRYPT_HASH_HANDLE Hasher = nullptr;
+    if (Status >= 0) Status = BCryptCreateHash(Algorithm, &Hasher, HashObject.GetData(), HashObject.Num(), nullptr, 0, 0);
+    if (Status >= 0) Status = BCryptHashData(Hasher, Bytes.GetData(), Bytes.Num(), 0);
+    if (Status >= 0) Status = BCryptFinishHash(Hasher, Digest, sizeof(Digest), 0);
+    if (Hasher) BCryptDestroyHash(Hasher);
+    BCryptCloseAlgorithmProvider(Algorithm, 0);
+    if (Status < 0) return false;
+    Hash = BytesToHex(Digest, UE_ARRAY_COUNT(Digest)).ToLower();
+    return true;
+}
+inline FString DeriveEngineRoot()
+{
+    FString Root = NormalizePath(FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::EngineDir(), TEXT(".."))));
+    FPaths::NormalizeDirectoryName(Root);
+    return Root;
+}
+inline FString EngineRootHash16(const FString& EngineRoot)
+{
+    FString Root = NormalizePath(EngineRoot);
+    FPaths::NormalizeDirectoryName(Root);
+    FTCHARToUTF8 Utf8(*Root.ToLower());
+    TArray<uint8> Bytes;
+    Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+    FString Hash;
+    return HashBytesSha256(Bytes, Hash) ? Hash.Left(16) : FString();
+}
+inline FString SafeSegment(const FString& Value)
+{
+    FTCHARToUTF8 TextBytes(*Value);
+    FString Result;
+    for (int32 Index = 0; Index < TextBytes.Length(); ++Index)
+    {
+        const uint8 Byte = static_cast<uint8>(TextBytes.Get()[Index]);
+        if ((Byte >= 'a' && Byte <= 'z') || (Byte >= 'A' && Byte <= 'Z') || (Byte >= '0' && Byte <= '9') ||
+            Byte == '-' || Byte == '_' || (Byte == '.' && Index > 0 && Index + 1 < TextBytes.Length() && TextBytes.Get()[Index - 1] != '.'))
+            Result.AppendChar(Byte);
+        else Result += FString::Printf(TEXT("~%02X"), static_cast<uint32>(Byte));
+    }
+    const int32 Dot = Result.Find(TEXT("."));
+    const FString Stem = (Dot == INDEX_NONE ? Result : Result.Left(Dot)).ToUpper();
+    if (Stem == TEXT("CON") || Stem == TEXT("PRN") || Stem == TEXT("AUX") || Stem == TEXT("NUL") ||
+        (Stem.Len() == 4 && (Stem.StartsWith(TEXT("COM")) || Stem.StartsWith(TEXT("LPT"))) && Stem[3] >= '1' && Stem[3] <= '9'))
+        Result = TEXT("~") + Result;
+    return Result;
+}
 struct FLockedImage
 {
     HANDLE File = INVALID_HANDLE_VALUE;
     HMODULE Module = nullptr;
     TArray<HANDLE> Directories;
-    ~FLockedImage() { if (Module) FreeLibrary(Module); if (File != INVALID_HANDLE_VALUE) CloseHandle(File); for (HANDLE Directory : Directories) CloseHandle(Directory); }
+    FLockedImage() = default;
+    FLockedImage(const FLockedImage&) = delete;
+    FLockedImage& operator=(const FLockedImage&) = delete;
+    FLockedImage(FLockedImage&& Other) { *this = MoveTemp(Other); }
+    FLockedImage& operator=(FLockedImage&& Other)
+    {
+        if (this == &Other) return *this;
+        Release();
+        File = Other.File;
+        Module = Other.Module;
+        Directories = MoveTemp(Other.Directories);
+        Other.File = INVALID_HANDLE_VALUE;
+        Other.Module = nullptr;
+        Other.Directories.Reset();
+        return *this;
+    }
+    HMODULE DetachModule()
+    {
+        HMODULE Result = Module;
+        Module = nullptr;
+        return Result;
+    }
+    ~FLockedImage() { Release(); }
+private:
+    void Release()
+    {
+        if (Module) FreeLibrary(Module);
+        if (File != INVALID_HANDLE_VALUE) CloseHandle(File);
+        for (HANDLE Directory : Directories) CloseHandle(Directory);
+    }
+public:
     bool Read(const FString& Path, int32 MaxBytes, TArray<uint8>& Bytes, FString& Hash)
     {
         if (FPaths::IsRelative(Path) || Path.Contains(TEXT("..")) || Path.StartsWith(TEXT("\\\\"))) return false;
@@ -83,24 +175,46 @@ struct FLockedImage
         Bytes.SetNumUninitialized(static_cast<int32>(Size.QuadPart));
         DWORD ReadCount = 0;
         if (!ReadFile(File, Bytes.GetData(), Bytes.Num(), &ReadCount, nullptr) || ReadCount != static_cast<DWORD>(Bytes.Num())) return false;
-        BCRYPT_ALG_HANDLE Algorithm = nullptr;
-        if (BCryptOpenAlgorithmProvider(&Algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) return false;
-        uint8 Digest[32];
-        DWORD ObjectBytes = 0, PropertyBytes = 0;
-        NTSTATUS Status = BCryptGetProperty(Algorithm, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&ObjectBytes), sizeof(ObjectBytes), &PropertyBytes, 0);
-        TArray<uint8> HashObject;
-        if (Status >= 0) HashObject.SetNumUninitialized(ObjectBytes);
-        BCRYPT_HASH_HANDLE Hasher = nullptr;
-        if (Status >= 0) Status = BCryptCreateHash(Algorithm, &Hasher, HashObject.GetData(), HashObject.Num(), nullptr, 0, 0);
-        if (Status >= 0) Status = BCryptHashData(Hasher, Bytes.GetData(), Bytes.Num(), 0);
-        if (Status >= 0) Status = BCryptFinishHash(Hasher, Digest, sizeof(Digest), 0);
-        if (Hasher) BCryptDestroyHash(Hasher);
-        BCryptCloseAlgorithmProvider(Algorithm, 0);
-        if (Status < 0) return false;
-        Hash = BytesToHex(Digest, UE_ARRAY_COUNT(Digest)).ToLower();
-        return true;
+        return HashBytesSha256(Bytes, Hash);
     }
 };
+
+struct FGrantDocument
+{
+    FString Path;
+    TSharedPtr<FJsonObject> Json;
+    double Expires = 0;
+};
+
+// Release the file lock on return. Only the consuming host may delete a grant,
+// after its operation-specific checks have also succeeded.
+inline bool ReadGrantDocument(const FValidatedRequest& Request, const FString& Session, const FString& Epoch,
+    const TCHAR* Directory, const TCHAR* Version, int32 MaxBytes, FGrantDocument& Out)
+{
+    FGuid Id;
+    const FString Base = FPlatformProcess::UserSettingsDir();
+    if (Base.IsEmpty() || FPaths::IsRelative(Base) || Session.IsEmpty() ||
+        !Request.Session.Equals(Session, ESearchCase::CaseSensitive) ||
+        !FGuid::ParseExact(Request.RequestId, EGuidFormats::DigitsWithHyphens, Id) ||
+        !Request.RequestId.Equals(Id.ToString(EGuidFormats::DigitsWithHyphens), ESearchCase::IgnoreCase)) return false;
+
+    Out.Path = FPaths::Combine(Base, Directory, Session, Request.RequestId + TEXT(".json"));
+    FLockedImage File;
+    TArray<uint8> Bytes;
+    FString Ignored;
+    if (!File.Read(Out.Path, MaxBytes, Bytes, Ignored) || !DecodeStrictJson(Bytes, Out.Json)) return false;
+
+    const auto& Grant = Out.Json;
+    FString GrantProject;
+    const double Now = static_cast<double>(FDateTime::UtcNow().ToUnixTimestamp());
+    return Matches(Grant, TEXT("version"), Version) &&
+        Matches(Grant, TEXT("session"), Session) && Matches(Grant, TEXT("epoch"), Epoch) &&
+        Matches(Grant, TEXT("requestId"), Request.RequestId) &&
+        Grant->HasTypedField<EJson::String>(TEXT("project")) && Grant->TryGetStringField(TEXT("project"), GrantProject) &&
+        NormalizePath(GrantProject).Equals(NormalizePath(Request.Project), ESearchCase::IgnoreCase) &&
+        Grant->HasTypedField<EJson::Number>(TEXT("expires")) && Grant->TryGetNumberField(TEXT("expires"), Out.Expires) &&
+        Out.Expires > Now && Out.Expires <= Now + 30;
+}
 #endif
 
 }

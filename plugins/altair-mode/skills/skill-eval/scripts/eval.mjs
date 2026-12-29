@@ -889,6 +889,8 @@ export function unblind(experimentDir, lockedReviews) {
   const totalRuns = Object.keys(manifest.runs).length;
   return {
     experiment_id: manifest.experiment_id,
+    plan_sha256: manifest.plan_sha256,
+    suite_sha256: manifest.suite_sha256,
     subject: manifest.subject,
     suite_name: manifest.suite_name,
     blinding: {
