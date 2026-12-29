@@ -20,7 +20,7 @@ import { installTransport } from '../fixtures/support-v2-transport.mjs';
 import { isEpoch, OPS_ABI } from '../../src/ops/ops-contract.mjs';
 
 async function context(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ops-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ops-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return { userRoot: path.join(root, 'local'), engineRoot: path.join(root, 'engine'), engineBuildId: '4.27:/A~', bridgeBuildId: BUILD_ID };
 }
