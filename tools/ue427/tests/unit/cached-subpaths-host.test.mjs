@@ -5,7 +5,6 @@ import { mkdtemp, readdir, readFile, writeFile, rename, rm } from 'node:fs/promi
 import { resolve } from 'node:path';
 import os from 'node:os';
 import { editorRequest } from '../../src/client.js';
-import { publicRequest } from '../../src/request.mjs';
 import { summarize } from '../../src/presentation.mjs';
 import { mount, tool, BUILD_ID, CAPABILITIES, project, makeReceipt, parseWith } from '../fixtures/support.mjs';
 const args = { project, packagePath: '/Game/UI' };

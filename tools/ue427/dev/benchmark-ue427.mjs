@@ -43,7 +43,7 @@ function subpaths(count) {
 
 function reader(create, text, args) {
   const service = create({ policy, readReceipt: async () => text });
-  return () => service.execute('ue427_read', args);
+  return () => service.run('read.offline', args);
 }
 
 async function sample(run) {
@@ -76,7 +76,7 @@ async function benchmarkInventory(count) {
     roots: [{ mountPath: '/Game', directory: resolve('Content') }] };
   function runner(create) {
     const service = create({ policy, listDirectory: async () => ({ entries, skipped: {} }) });
-    return () => service.execute('ue427_search', args);
+    return () => service.run('search.inventory', args);
   }
   const current = runner(createUE427Service);
   const original = baseline && runner(baseline.createUE427Service);

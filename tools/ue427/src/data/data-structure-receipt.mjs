@@ -1,4 +1,4 @@
-import { componentScalar } from '../blueprint/blueprint-batch.mjs';
+import { componentScalar } from '../contract/batch-primitives.mjs';
 import { dataStructValue } from './data-struct.mjs';
 import { dataContainerValue } from './data-container.mjs';
 import { validReferenceVerification } from './data-reference.mjs';

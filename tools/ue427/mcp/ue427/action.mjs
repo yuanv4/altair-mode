@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { editorRequest } from '../../src/client.js';
 import { createRequest } from '../../src/request.mjs';
 import { isCompatibleBridge } from '../../src/bridge-compatibility.js';
 import { assessRuntimeIdentity } from '../../src/runtime-identity.mjs';
 import { ACTION_SLOT, ACTION_VERSION, BUILD_ID } from '../../src/contract/wire.mjs';
-import { isStrictAbsolute, localPath, resolveLocal, readBytes, utf8 } from './files.mjs';
+import { isStrictAbsolute, localPath, resolveLocal, readBytes, utf8, writeAtomic } from './files.mjs';
 import { writeGrant } from './host-grant.mjs';
 import { parseManifest, sessionModuleRoot } from './query.mjs';
 
@@ -52,7 +52,7 @@ async function planAction(root, args, runtime, signal) {
   if (!adding && !previousPin) deny('No active pin. Supply actionCandidate from prepare:action to stage and execute this native action.');
   const file = adding ? actionCandidate : join(root, previousPin + '.json');
   if (typeof file !== 'string' || !file.toLowerCase().endsWith('.json')) throw new TypeError('Expected an absolute action candidate JSON path');
-  const bytes = await readBytes(await localPath(file), manifestLimit, signal);
+  const bytes = await readBytes(await localPath(file, adding ? undefined : root), manifestLimit, signal);
   if (!adding && digest(bytes) !== previousPin) deny('Pinned action manifest changed');
   const record = parseManifest(utf8(bytes));
   const { version, bridge, sha256, toolchain, imports, sourceSha256, codeSha256 } = record;
@@ -68,7 +68,7 @@ async function planAction(root, args, runtime, signal) {
   const manifest = digest(data);
   if (!adding && manifest !== previousPin) deny('Noncanonical action manifest');
   const dll = join(root, sha256 + '.dll');
-  const image = await localPath(adding ? record.path : dll);
+  const image = await localPath(adding ? record.path : dll, adding ? undefined : root);
   const content = await readBytes(image, imageLimit, signal);
   if (!content.length || digest(content) !== sha256) deny('Native action DLL digest mismatch');
 
@@ -79,10 +79,9 @@ async function planAction(root, args, runtime, signal) {
     await mkdir(root, { recursive: true });
     await localPath(root);
     for (const [path, value, expected, limit] of [[dll, content, sha256, imageLimit], [join(root, manifest + '.json'), data, manifest, manifestLimit]]) {
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       if (adding) {
-        try { await writeFile(path, value, { flag: 'wx' }); }
-        catch (error) { if (error.code !== 'EEXIST') throw error; }
+        await writeAtomic(path, value, { root, immutable: true, signal, onConflict: () => deny('Staged action changed') });
       }
       if (digest(await readBytes(await localPath(path, root), limit, signal)) !== expected) deny('Staged action changed');
     }
@@ -106,7 +105,7 @@ export async function executeAction(args, signal, options) {
   const fresh = await status();
   if (Object.keys(initial).some(key => initial[key] !== fresh[key])) deny('Session or action pin changed during staging');
   await stage();
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   let issued = false;
   return send(request, { signal, beforeActionPublish(requestId) {
     if (issued) deny('Native action already published');

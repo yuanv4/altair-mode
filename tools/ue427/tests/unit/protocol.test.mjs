@@ -56,9 +56,9 @@ test("accepts status receipts without an expected session and matches it when pr
 test("member name filters require a supported report and retain unmatched names", () => {
   const expected = ["_CloseWBP", "OnClose"];
   const request = makeRequest({ operation: "inspect", loadIfNeeded: false, memberNames: expected });
-  const filtered = { ...response, status: "ok", requested_member_names: expected, unmatched_member_names: ["OnClose"] };
+  const filtered = { ...response, status: "ok", build_id: BUILD_ID, requested_member_names: expected, unmatched_member_names: ["OnClose"] };
   assert.deepEqual(parseWith(filtered, request, requestId).unmatched_member_names, ["OnClose"]);
-  assert.throws(() => parseWith({ ...response, status: "ok" }, request, requestId), /不支持memberNames/);
+  assert.throws(() => parseWith({ ...response, status: "ok", build_id: BUILD_ID }, request, requestId), /不支持memberNames/);
   assert.throws(() => parseWith({ ...filtered, requested_member_names: ["other"] }, request, requestId), /不支持memberNames/);
 });
 
@@ -77,13 +77,31 @@ test("functions requests preserve valid native error receipts", () => {
 });
 
 test("functions view requires a matching complete scoped response without graph or UMG data", () => {
-  const functions = { ...response, status: "ok", view: "functions", complete_for_scope: true, generated_functions: [{ name: "Get_WorldMatch_Robot", flags: "0x1CC22000", parameters: [] }] };
+  const functions = { ...response, status: "ok", build_id: BUILD_ID, view: "functions", complete_for_scope: true, generated_functions: [{ name: "Get_WorldMatch_Robot", flags: "0x1CC22000", parameters: [] }] };
   const request = makeRequest({ operation: "inspect", view: "functions", loadIfNeeded: false });
   assert.equal(parseWith(functions, request, requestId).generated_functions.length, 1);
+  const missingBuild = { ...functions }; delete missingBuild.build_id;
+  assert.throws(() => parseWith(missingBuild, request, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
+  assert.throws(() => parseWith({ ...functions, build_id: "old" }, request, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got old\\)`));
   assert.throws(() => parseWith({ ...functions, view: "full" }, request, requestId), /不支持functions/);
   assert.throws(() => parseWith({ ...functions, graph_count: 11 }, request, requestId), /不支持functions/);
   // The same additive field is accepted when the request does not select the legacy view.
   assert.equal(parseWith({ ...functions, graph_count: 11 }, makeRequest({ operation: "inspect", loadIfNeeded: false }), requestId).view, "functions");
+});
+
+test("live successful inspect full requires current build_id while status handshake diagnostics and errors stay allowed", () => {
+  const fullReq = makeRequest({ operation: "inspect", view: "full", loadIfNeeded: false });
+  const okFull = { ...response, status: "ok", build_id: BUILD_ID };
+  assert.equal(parseWith(okFull, fullReq, requestId).status, "ok");
+  const missingBuild = { ...response, status: "ok" };
+  assert.throws(() => parseWith(missingBuild, fullReq, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
+  assert.throws(() => parseWith({ ...okFull, build_id: "old" }, fullReq, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got old\\)`));
+  // Mismatched ready handshake stays readable for diagnostics.
+  const staleHandshake = parseWith({ ...response, status: "ready", build_id: "UE427EditorBridge-0.12.4-cpp-query-v1" }, makeRequest({ operation: "status" }), requestId);
+  assert.equal(staleHandshake.build_id, "UE427EditorBridge-0.12.4-cpp-query-v1");
+  // Error receipts without build_id remain readable.
+  const errReceipt = parseWith({ ...response, status: "unsupported", error: "asset_not_loaded" }, fullReq, requestId);
+  assert.equal(errReceipt.error, "asset_not_loaded");
 });
 
 test("preserves additive graph-node identities while accepting legacy receipts", () => {
@@ -93,6 +111,7 @@ test("preserves additive graph-node identities while accepting legacy receipts",
   const identities = {
     ...response,
     status: "ok",
+    build_id: BUILD_ID,
     capabilities: ["graph_node_identity_v1"],
     graphs: [{ nodes: [
       { function_identity: { reference: { member_name: "F" }, resolution: { state: "resolved", method: "loaded_class_name_lookup" }, declaration: { name: "F" } } },
@@ -132,7 +151,7 @@ test('Blueprint graph node slots require matching counts, capability and current
   const current = { ...legacy, build_id: BUILD_ID };
   assert.deepEqual(parseWith(current, request, requestId).graphs, current.graphs);
   const noBuild = { ...legacy }; delete noBuild.build_id;
-  assert.deepEqual(parseWith(noBuild, request, requestId).graphs, noBuild.graphs);
+  assert.throws(() => parseWith(noBuild, request, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
 });
 
 test('Blueprint raw pin facts validate structure, counts, types and capability', () => {
@@ -160,7 +179,7 @@ test('Blueprint raw pin facts validate structure, counts, types and capability',
   const current = { ...legacy, build_id: BUILD_ID };
   assert.deepEqual(parseWith(current, request, requestId).graphs, current.graphs);
   const noBuild = { ...legacy }; delete noBuild.build_id;
-  assert.deepEqual(parseWith(noBuild, request, requestId).graphs, noBuild.graphs);
+  assert.throws(() => parseWith(noBuild, request, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
   const unannouncedPin = structuredClone(legacy); unannouncedPin.graphs[0].nodes[0].pins[0].is_trashed = false;
   assert.throws(() => parseWith(unannouncedPin, request, requestId), /Blueprint pin raw facts receipt invalid/);
 });
@@ -186,7 +205,7 @@ test('Blueprint user enabled state requires capability, boolean on every node, a
   const current = { ...legacy, build_id: BUILD_ID };
   assert.deepEqual(parseWith(current, request, requestId).graphs, current.graphs);
   const noBuild = { ...legacy }; delete noBuild.build_id;
-  assert.deepEqual(parseWith(noBuild, request, requestId).graphs, noBuild.graphs);
+  assert.throws(() => parseWith(noBuild, request, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
 });
 
 test('Blueprint node comments require capability, complete strings, and current build', () => {
@@ -211,7 +230,7 @@ test('Blueprint node comments require capability, complete strings, and current 
   const current = { ...legacy, build_id: BUILD_ID };
   assert.deepEqual(parseWith(current, request, requestId).graphs, current.graphs);
   const noBuild = { ...legacy }; delete noBuild.build_id;
-  assert.deepEqual(parseWith(noBuild, request, requestId).graphs, noBuild.graphs);
+  assert.throws(() => parseWith(noBuild, request, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
 });
 
 test('Blueprint pin text snapshots are strict, optional, and tied to the current build', () => {
@@ -405,7 +424,7 @@ test('Blueprint pin flags are independent, strictly typed, and bound to the curr
 
 test("loading requires a capable native with matching echo and accepts loaded or newly loaded assets", () => {
   const expected = makeRequest({ operation: "inspect", loadIfNeeded: true });
-  const receipt = { ...response, status: "ok", capabilities: ["load_if_needed_v1"], load_if_needed: true, was_loaded: true, loaded_by_request: false };
+  const receipt = { ...response, status: "ok", build_id: BUILD_ID, capabilities: ["load_if_needed_v1"], load_if_needed: true, was_loaded: true, loaded_by_request: false };
   const parse = (extra, target = expected) => parseWith({ ...receipt, ...extra }, target, requestId);
   assert.equal(parse({}).was_loaded, true);
   assert.equal(parse({ was_loaded: false, loaded_by_request: true }).loaded_by_request, true);
@@ -423,7 +442,7 @@ test("loading requires a capable native with matching echo and accepts loaded or
 
 test("loaded-only accepts legacy but validates partial or advertised loading metadata", () => {
   const expected = makeRequest({ operation: "inspect", loadIfNeeded: false });
-  const legacy = { ...response, status: "ok" };
+  const legacy = { ...response, status: "ok", build_id: BUILD_ID };
   assert.equal(parseWith(legacy, expected, requestId).status, "ok");
   assert.throws(() => parseWith({ ...legacy, was_loaded: true }, expected, requestId), /^Error: (?!undefined\b).*loading flags/);
   assert.throws(() => parseWith({ ...legacy, capabilities: ["load_if_needed_v1"] }, expected, requestId), /loading flags/);

@@ -45,6 +45,10 @@ export async function executeLive(route, args, signal, options, policyArgs = arg
   const query = kind === 'native_query' ? sessionQueries(args, options) : { editorRequest: options.editorRequest };
   const service = createUE427Service({ ...query, manageBridge, policy,
     approvalBase: options.approvalBase,
-    writeOpsGrant: grant => writeGrant(options.approvalBase ?? process.env.LOCALAPPDATA, grant, signal, 'ops'), buildDependencies: options.buildDependencies });
+    writeOpsGrant: grant => {
+      const approvalDir = options.approvalBase ?? process.env.LOCALAPPDATA;
+      if (!approvalDir || !isStrictAbsolute(approvalDir)) deny('Ops reload requires a local approval directory');
+      return writeGrant(approvalDir, grant, signal, 'ops');
+    }, buildDependencies: options.buildDependencies });
   return service.run(opId, args, { signal });
 }

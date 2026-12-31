@@ -50,17 +50,17 @@ await probe('exports', async () => {
 });
 await probe('receipts1024', async () => {
   const { assertLiveCodingReceipt: validate } = await import(src('build/build-runner.mjs'));
-  const fields = ['available', 'enabled_for_session', 'has_started', 'compile_supported'];
+  const fields = ['available', 'enabled_for_session', 'has_started', 'compiling', 'pie_active', 'compile_supported'];
   for (let i = 0; i < 1024; i++) {
     const action = i & 1 ? 'compile' : 'status';
-    const receipt = { action, ...Object.fromEntries(fields.map((key, j) => [key, Boolean(i & (2 << j))])) };
+    const receipt = { action, ...Object.fromEntries(fields.map((key, j) => [key, Boolean(i & (2 << (j % 4)))])) };
     const request = { liveCoding: { action } };
     const mode = i >> 5;
     if (mode === 0) delete receipt.compile_supported;
     if (mode < 2) validate(receipt, request);
     else {
       if (mode === 2) receipt.action = action === 'compile' ? 'status' : 'compile';
-      else receipt[fields[mode % 4]] = [1, 'true', null, {}, [], 'false', 0, undefined][mode >> 2];
+      else receipt[fields[mode % fields.length]] = [1, 'true', null, {}, [], 'false', 0, undefined][mode >> 2];
       assert.throws(() => validate(receipt, request));
     }
   }

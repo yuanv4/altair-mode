@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BUNDLED_BUILD_ID, isCompatibleBridge } from '../../src/bridge-compatibility.js';
+import { isCompatibleBridge } from '../../src/bridge-compatibility.js';
 import { BUILD_ID, OPERATION_CAPABILITIES, PREVIOUS_READ_BUILD_ID, HISTORICAL_BUILD_ID } from '../../src/contract/wire.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -10,7 +10,7 @@ import { createBridgeManager } from '../../src/bridge-manager.js';
 // --- bridge-compatibility.test.mjs ---
 {
 const base = ['inspect','read_editor_memory','member_name_filter','animations','inherited_contracts','graph_node_identity_v1','load_if_needed_v1'];
-const ready = {status:'ready',build_id:BUNDLED_BUILD_ID,capabilities:base};
+const ready = {status:'ready',build_id:BUILD_ID,capabilities:base};
 
 test('current native status allows handshake and query but requires each operation capability', () => {
   const native = { status: 'ready', build_id: BUILD_ID, capabilities: ['runtime_identity_v1', 'cpp_query_v1'] };
@@ -28,11 +28,10 @@ test('compatibility fails closed for malformed or stale handshakes', () => {
 });
 test('historical build is rejected while the guarded build without dangerous capabilities is accepted', () => {
   assert.equal(HISTORICAL_BUILD_ID, 'UE427EditorBridge-0.10.0-world-lifecycle-guard-v1');
-  assert.equal(BUNDLED_BUILD_ID, BUILD_ID);
   assert.equal(isCompatibleBridge({ ...ready, build_id: PREVIOUS_READ_BUILD_ID }), false);
   assert.equal(isCompatibleBridge({ ...ready, build_id: 'UE427EditorBridge-0.10.0-registry-sync-guard-v1' }), false);
   assert.equal(isCompatibleBridge({ ...ready, build_id: HISTORICAL_BUILD_ID }), false);
-  assert.equal(isCompatibleBridge({ ...ready, build_id: BUNDLED_BUILD_ID }), true);
+  assert.equal(isCompatibleBridge({ ...ready, build_id: BUILD_ID }), true);
 });
 for (const [operation,view,capability] of [['inspect','defaults','blueprint_defaults_v1'],['inspect','data','data_assets_v1'],['inspect','material','material_inspect_v1'],['inspect_niagara','full','niagara_inspect_v1']]) test(`compatibility checks ${capability} only for the requested read`, () => {
   assert.equal(isCompatibleBridge(ready,operation,view), false);
@@ -176,6 +175,8 @@ test('rollback_failed reports the recovery path when install and rollback both f
     if (base === 'plugin' && path.basename(to) === 'UE427EditorBridge') throw new Error('injected rollback failure');
     return fs.rename(from, to);
   } });
+  const prepared = await manage({ ...f.args, action: 'prepare' }, { approve });
+  assert.equal(prepared.outcome, 'prepared', prepared.error);
   const result = await manage({ ...f.args, action: 'deploy' }, { approve });
   assert.equal(result.outcome, 'failed');
   assert.equal(result.errorCode, 'rollback_failed');

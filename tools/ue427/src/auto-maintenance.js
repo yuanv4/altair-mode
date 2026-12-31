@@ -1,12 +1,13 @@
 import { manageBridge as defaultManager } from './bridge-manager.js';
 import { editorRequest as defaultRequest } from './client.js';
 import { runtimePreflight } from './runtime-preflight.mjs';
-import { CODES } from './errors.mjs';
+import { CODES, fail } from './errors.mjs';
 import { BUILD_ID } from './contract/wire.mjs';
+import { assessOpsPack } from './ops/ops-status.mjs';
 import { withSession } from './request.mjs';
 
 const current = (value) => ['current_unverified', 'cache_verified'].includes(value);
-const cancelled = (signal) => { if (signal?.aborted) throw new Error('Auto-maintenance cancelled; no further request will be published'); };
+const cancelled = (signal) => { if (signal?.aborted) fail(CODES.cancelled, 'Auto-maintenance cancelled; no further request will be published'); };
 
 /**
  * Read-path maintenance policy: one preflight per ordinary read. Never retries
@@ -69,7 +70,9 @@ export function createAutoMaintenance({ manageBridge = defaultManager, editorReq
         const pinned = check.ops?.activeManifestSha256;
         const active = live.ops_pack?.activeManifestSha256;
         const drift = request.operation === 'status' && pinned && typeof active === 'string' && pinned !== active;
+        const opsReadiness = request.operation === 'status' ? assessOpsPack(live) : undefined;
         return { ...result, report: { ...result.report, autoMaintenance: { disk: check.installed, pluginEnabled: true,
+          ...(opsReadiness && { opsReadiness }),
           ...(drift && { opsDiagnostic: { code: 'ops_session_manifest_differs', session: live.session,
             trustedManifestSha256: pinned, runtimeManifestSha256: active } }),
           live: 'verified', buildId: live.build_id, runtimeIdentity } } };

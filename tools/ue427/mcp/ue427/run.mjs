@@ -1,4 +1,5 @@
 import { validateOpsArgs } from '../../src/ops/ops-contract.mjs';
+import { EDIT_ACTION_SPECS, preflightEditInput, preflightValidateEditEnvelope } from '../../src/request.mjs';
 import { dirname, relative } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { createUE427Service, isOfflineRead, MCP_TOOL_ANNOTATIONS, toolDefinitions as coreDefinitions } from '../../src/core/index.js';
@@ -349,7 +350,7 @@ function routeRequest(name, rawArgs, options) {
       if (!isOfflineRead(args)) {
         throw new TypeError('ue427_read only supports offline discovery, receipt expansion, validate_edit and validate_query. Use ue427_load for structure reads or ue427_native mode=query for live resident queries.');
       }
-      return { kind: 'offline', group: 'read', opId: 'read.offline', coreTool: 'ue427_read', args, options: nextOptions };
+      return { kind: 'offline', group: 'read', opId: 'read.offline', args, options: nextOptions };
     }
     case 'ue427_search': {
       args.action ??= 'assets';
@@ -357,17 +358,17 @@ function routeRequest(name, rawArgs, options) {
         throw new TypeError('ue427_search only accepts action=assets or inventory. Use ue427_load content=graph for Blueprint graph discovery.');
       }
       rejectKeys(args, ['asset', 'graph', 'owner', 'query', ...(args.action === 'inventory' ? ['limit'] : [])], 'ue427_search');
-      if (args.action === 'inventory') return { kind: 'offline', group: 'search', opId: 'search.inventory', coreTool: 'ue427_search', args, options: nextOptions };
-      return { kind: 'live_read', group: 'search', opId: 'search.assets', coreTool: 'ue427_search', args, options: nextOptions };
+      if (args.action === 'inventory') return { kind: 'offline', group: 'search', opId: 'search.inventory', args, options: nextOptions };
+      return { kind: 'live_read', group: 'search', opId: 'search.assets', args, options: nextOptions };
     }
     case 'ue427_inspect_runtime': {
       if (['logs', 'state'].includes(args.action)) {
         rejectKeys(args, ['output_path', 'target', 'overwrite', 'filter', 'limit', 'simulate', 'run_id', 'tests', 'match_prefix'], 'ue427_inspect_runtime');
-        return { kind: 'live_read', group: 'inspect', opId: `inspect.${args.action}`, coreTool: 'ue427_inspect_runtime', args, options: nextOptions };
+        return { kind: 'live_read', group: 'inspect', opId: `inspect.${args.action}`, args, options: nextOptions };
       }
       if (['pie_status', 'automation_list', 'automation_status'].includes(args.action)) {
         rejectKeys(args, ['cursor', 'max_entries', 'max_bytes', 'min_verbosity', 'categories', 'contains', 'package_prefix', 'max_blueprints', 'only_with_issues', 'output_path', 'target', 'overwrite', 'simulate', 'run_id', 'tests', 'match_prefix'], 'ue427_inspect_runtime');
-        return { kind: 'live_read', group: 'play', opId: `play.${args.action}`, coreTool: 'ue427_play', args, options: nextOptions };
+        return { kind: 'live_read', group: 'play', opId: `play.${args.action}`, args, options: nextOptions };
       }
       throw new TypeError('ue427_inspect_runtime only accepts logs, state, pie_status, automation_list or automation_status. Use ue427_screenshot for screenshots.');
     }
@@ -377,19 +378,19 @@ function routeRequest(name, rawArgs, options) {
         throw new TypeError('ue427_bridge only accepts status, preflight, check or verify. Use ue427_bridge_maintain for prepare/deploy.');
       }
       rejectKeys(args, ['closeEditor', 'reopenEditor'], 'ue427_bridge');
-      return { kind: args.action === 'check' ? 'disk' : 'live_read', group: 'bridge', opId: `bridge.${args.action}`, coreTool: 'ue427_bridge', args, options: nextOptions };
+      return { kind: args.action === 'check' ? 'disk' : 'live_read', group: 'bridge', opId: `bridge.${args.action}`, args, options: nextOptions };
     }
     case 'ue427_build': {
       args.action ??= 'plan';
       if (!['plan', 'check', 'diagnose_log'].includes(args.action)) {
         throw new TypeError('ue427_build only accepts plan, check or diagnose_log. Use ue427_compile to compile.');
       }
-      return { kind: 'local_build', group: 'build', opId: `build.${args.action}`, coreTool: 'ue427_build', args, options: nextOptions };
+      return { kind: 'local_build', group: 'build', opId: `build.${args.action}`, args, options: nextOptions };
     }
     case 'ue427_lookup':
-      return { kind: 'lookup', group: 'lookup', opId: 'lookup.request', coreTool: 'ue427_lookup', args, options: nextOptions };
+      return { kind: 'lookup', group: 'lookup', opId: 'lookup.request', args, options: nextOptions };
     case 'ue427_performance':
-      return { kind: 'performance', group: 'performance', opId: args.action === 'summarize' ? 'performance.summarize' : 'performance.verify', coreTool: 'ue427_performance', args, options: nextOptions };
+      return { kind: 'performance', group: 'performance', opId: args.action === 'summarize' ? 'performance.summarize' : 'performance.verify', args, options: nextOptions };
     case 'ue427_load': {
       if (!loadContents.includes(args.content)) throw new TypeError('ue427_load requires content in blueprint.structure, data.structure, material.structure or graph');
       if (args.asset !== undefined && args.target !== undefined) throw new TypeError('Choose either asset or target for ue427_load');
@@ -400,7 +401,7 @@ function routeRequest(name, rawArgs, options) {
         delete args.target;
         args.action = 'graph';
         if (asset !== undefined) args.asset = asset;
-        return { kind: 'effect', group: 'load', opId: 'load.graph', coreTool: 'ue427_search', args: { ...args, content: 'graph' }, options: nextOptions, forwardArgs: args };
+        return { kind: 'effect', group: 'load', opId: 'load.graph', args: { ...args, content: 'graph' }, options: nextOptions, forwardArgs: args };
       }
       rejectKeys(args, graphOnlyKeys, 'ue427_load structure read');
       const loadOp = { 'blueprint.structure': 'load.blueprint_structure', 'data.structure': 'load.data_structure', 'material.structure': 'load.material_structure' }[args.content];
@@ -409,7 +410,7 @@ function routeRequest(name, rawArgs, options) {
         delete args.asset;
       }
       args.action = 'read';
-      return { kind: 'effect', group: 'load', opId: loadOp, coreTool: 'ue427_read', args, options: nextOptions };
+      return { kind: 'effect', group: 'load', opId: loadOp, args, options: nextOptions };
     }
     case 'ue427_screenshot': {
       rejectKeys(args, ['action'], 'ue427_screenshot');
@@ -419,32 +420,32 @@ function routeRequest(name, rawArgs, options) {
       const inlineImage = args.inlineImage === true;
       delete args.inlineImage;
       args.action = 'screenshot';
-      return { kind: 'effect', group: 'screenshot', opId: 'inspect.screenshot', coreTool: 'ue427_inspect_runtime', args, options: nextOptions, inlineImage };
+      return { kind: 'effect', group: 'screenshot', opId: 'inspect.screenshot', args, options: nextOptions, inlineImage };
     }
     case 'ue427_edit': {
       if (!['create_blueprint', 'batch', 'data_batch', 'material_batch', 'actor_batch'].includes(args.action)) {
         throw new TypeError('ue427_edit does not accept save or native. Use ue427_save to save packages or ue427_native mode=action for native actions.');
       }
       rejectKeys(args, ['packages', 'slot', 'target', 'params', 'actionCandidate'], 'ue427_edit');
-      const editOp = args.action === 'batch' ? 'edit.blueprint_batch' : `edit.${args.action}`;
-      return { kind: 'effect', group: 'edit', opId: editOp, coreTool: 'ue427_edit', args, options: nextOptions };
+      const editOp = Object.hasOwn(EDIT_ACTION_SPECS, args.action) ? EDIT_ACTION_SPECS[args.action].opId : undefined;
+      return { kind: 'effect', group: 'edit', opId: editOp, args, options: nextOptions };
     }
     case 'ue427_save': {
       rejectKeys(args, ['action', 'asset', 'parentClass', 'kind', 'batch', 'slot', 'target', 'params', 'actionCandidate'], 'ue427_save');
       args.action = 'save';
-      return { kind: 'effect', group: 'save', opId: 'edit.save_packages', coreTool: 'ue427_edit', args, options: nextOptions };
+      return { kind: 'effect', group: 'save', opId: 'edit.save_packages', args, options: nextOptions };
     }
     case 'ue427_play': {
       if (!['pie_start', 'pie_stop', 'automation_run', 'automation_stop'].includes(args.action)) {
         throw new TypeError('ue427_play only accepts pie_start, pie_stop, automation_run or automation_stop. Use ue427_inspect_runtime for status/list or ue427_native mode=action for native control actions.');
       }
       rejectKeys(args, ['filter', 'limit', 'slot', 'target', 'params', 'actionCandidate'], 'ue427_play');
-      return { kind: 'effect', group: 'play', opId: `play.${args.action}`, coreTool: 'ue427_play', args, options: nextOptions };
+      return { kind: 'effect', group: 'play', opId: `play.${args.action}`, args, options: nextOptions };
     }
     case 'ue427_compile': {
       rejectKeys(args, ['action', 'logPath'], 'ue427_compile');
       args.action = 'compile';
-      return { kind: 'effect', group: 'compile', opId: 'build.compile', coreTool: 'ue427_build', args, options: nextOptions };
+      return { kind: 'effect', group: 'compile', opId: 'build.compile', args, options: nextOptions };
     }
     case 'ue427_bridge_maintain': {
       if (!['prepare', 'deploy'].includes(args.action)) {
@@ -457,13 +458,13 @@ function routeRequest(name, rawArgs, options) {
       if (args.action === 'prepare') {
         rejectKeys(args, ['reopenEditor', 'enableProject'], 'ue427_bridge_maintain action=prepare');
       }
-      return { kind: 'effect', group: 'bridge_maintain', opId: `bridge.${args.action}`, coreTool: 'ue427_bridge', args, options: nextOptions };
+      return { kind: 'effect', group: 'bridge_maintain', opId: `bridge.${args.action}`, args, options: nextOptions };
     }
     case 'ue427_native': {
       if (args.mode === 'action') {
         rejectKeys(args, queryOnlyKeys, 'ue427_native mode=action');
         delete args.mode;
-        return { kind: 'native_action', group: 'native_action', opId: 'native.action', coreTool: 'ue427_native', args, options: nextOptions };
+        return { kind: 'native_action', group: 'native_action', opId: 'native.action', args, options: nextOptions };
       }
       if (args.mode === 'query') {
         rejectKeys(args, [...actionOnlyKeys, 'source', 'edit', 'editAction', 'op', 'cursor', 'relatedSources'], 'ue427_native mode=query');
@@ -482,12 +483,12 @@ function routeRequest(name, rawArgs, options) {
           delete args.queryCandidate;
         }
         delete args.mode;
-        return { kind: 'native_query', group: 'native_query', opId: 'native.query', coreTool: 'ue427_read', args, options: nextOptions };
+        return { kind: 'native_query', group: 'native_query', opId: 'native.query', args, options: nextOptions };
       }
       throw new TypeError('ue427_native requires mode=query or action');
     }
     case 'ue427_python':
-      return { kind: 'effect', group: 'python', opId: 'python.exec', coreTool: 'ue427_python', args, options: nextOptions };
+      return { kind: 'effect', group: 'python', opId: 'python.exec', args, options: nextOptions };
     default:
       throw new TypeError('Unknown UE4.27 tool');
   }
@@ -571,15 +572,15 @@ function projectMcpDiscover(result, maxOutputBytes = 16384) {
 }
 
 async function execute(route, signal) {
-  const { kind, group, coreTool, args, options } = route;
+  const { kind, group, args, options } = route;
   const root = options.receiptRoot ?? (args.project ? dirname(args.project) : options.root);
   if (kind === 'performance') return performance(args, options.root, signal);
-  if (coreTool === 'ue427_build' && args.action === 'diagnose_log') {
+  if (route.opId === 'build.diagnose_log') {
     if (Object.keys(args).some(key => !['logPath', 'action'].includes(key))) throw new TypeError('diagnose_log only accepts logPath');
     args.logPath = await localPath(args.logPath, options.root);
     if (!(await stat(args.logPath)).isFile()) throw new TypeError('Expected a regular build log file');
   }
-  if (coreTool === 'ue427_build' && args.action === 'plan' && args.session !== undefined) throw new TypeError('Offline plan does not accept a session');
+  if (route.opId === 'build.plan' && args.session !== undefined) throw new TypeError('Offline plan does not accept a session');
   if (kind === 'offline' || kind === 'local_build') {
     const io = kind === 'offline' && (args.source || group === 'search') ? offlineIO(root) : {};
     const policy = { authorize: req => kind === 'local_build' && req.opId === route.opId && req.viewOnly === true, assertWritable: () => false };
@@ -611,7 +612,14 @@ export async function callTool(name, input, options = {}) {
     signal = interrupt ? AbortSignal.any([interrupt, deadline.signal]) : deadline.signal;
     signal.throwIfAborted();
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected a tool arguments object');
-    const rawArgs = { ...snapshot(input, 0, 'tool arguments', 32) };
+    let snapshotDepth = 32;
+    if (name === 'ue427_edit') {
+      snapshotDepth = preflightEditInput(input).spec.depth;
+    } else if (name === 'ue427_read') {
+      const editSpec = preflightValidateEditEnvelope(input);
+      if (editSpec) snapshotDepth = editSpec.depth + 1;
+    }
+    const rawArgs = { ...snapshot(input, 0, 'tool arguments', snapshotDepth) };
     context.command = commandContext(name, rawArgs);
     const route = routeRequest(name, rawArgs, options);
     const { args } = route;

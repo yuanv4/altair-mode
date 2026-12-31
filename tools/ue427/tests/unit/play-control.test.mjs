@@ -1,31 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
-import { BUILD_ID, CAPABILITIES, mountFixture as mount, tool } from '../fixtures/support.mjs';
+import { BUILD_ID, CAPABILITIES, mountFixture as mount } from '../fixtures/support.mjs';
 
 const project = 'C:/Temp/Sample/Sample.uproject';
 const session = '11111111-1111-4111-8111-111111111111';
 const requestId = '33333333-3333-4333-8333-333333333333';
 
-test('ue427_play builds valid PIE and Automation requests and rejects invalid inputs', () => {
-  const startReq = publicRequest('ue427_play', { project, session, action: 'pie_start', simulate: false });
+test('play_control builds valid PIE and Automation requests and rejects invalid inputs', () => {
+  const startReq = createRequest({ operation: 'play_control', project, session, play: { action: 'pie_start', simulate: false } });
   assert.equal(startReq.operation, 'play_control');
   assert.equal(startReq.play.action, 'pie_start');
 
-  const stopReq = publicRequest('ue427_play', { project, session, action: 'pie_stop', run_id: 'run-1' });
+  const stopReq = createRequest({ operation: 'play_control', project, session, play: { action: 'pie_stop', run_id: 'run-1' } });
   assert.equal(stopReq.play.run_id, 'run-1');
 
-  const runAuto = publicRequest('ue427_play', { project, session, action: 'automation_run', tests: ['Stage4b.LatentPass'], match_prefix: false });
+  const runAuto = createRequest({ operation: 'play_control', project, session, play: { action: 'automation_run', tests: ['Stage4b.LatentPass'], match_prefix: false } });
   assert.deepEqual(runAuto.play.tests, ['Stage4b.LatentPass']);
 
-  assert.throws(() => publicRequest('ue427_play', { project, session, action: 'pie_status', simulate: true }), /pie_status fields/);
-  assert.throws(() => publicRequest('ue427_play', { project, session, action: 'automation_run', tests: [] }), /automation_run tests/);
-  assert.throws(() => publicRequest('ue427_play', { project, session, action: 'bad_action' }), /invalid play control action/);
+  assert.throws(() => createRequest({ operation: 'play_control', project, session, play: { action: 'pie_status', simulate: true } }), /pie_status fields/);
+  assert.throws(() => createRequest({ operation: 'play_control', project, session, play: { action: 'automation_run', tests: [] } }), /automation_run tests/);
+  assert.throws(() => createRequest({ operation: 'play_control', project, session, play: { action: 'bad_action' } }), /invalid play control action/);
 });
 
 test('parseReceipt enforces honest stop semantics on pie_stop and automation_stop', () => {
-  const pieStopReq = publicRequest('ue427_play', { project, session, action: 'pie_stop' });
+  const pieStopReq = createRequest({ operation: 'play_control', project, session, play: { action: 'pie_stop' } });
   const honestStopping = {
     schema: 'ue427-editor-receipt-v1', request_id: requestId, project, session, source: 'editor_memory',
     status: 'ok', build_id: BUILD_ID, capabilities: ['play_control_v1'],
@@ -36,7 +36,7 @@ test('parseReceipt enforces honest stop semantics on pie_stop and automation_sto
   assert.throws(() => parseReceipt(JSON.stringify({ ...honestStopping, stopped: true }), { requestId, project, request: pieStopReq }), /cannot report stopped=true/);
   assert.throws(() => parseReceipt(JSON.stringify({ ...honestStopping, stopped: true, pie: { ...honestStopping.pie, active: false, state: 'starting' } }), { requestId, project, request: pieStopReq }), /cannot report stopped=true/);
 
-  const autoStopReq = publicRequest('ue427_play', { project, session, action: 'automation_stop' });
+  const autoStopReq = createRequest({ operation: 'play_control', project, session, play: { action: 'automation_stop' } });
   const honestAutoStopping = {
     schema: 'ue427-editor-receipt-v1', request_id: requestId, project, session, source: 'editor_memory',
     status: 'ok', build_id: BUILD_ID, capabilities: ['play_control_v1'],
@@ -63,8 +63,8 @@ test('ue427_play fails closed in read-only preset and executes in auto preset', 
     };
   };
   const ro = mount('allowed-once', { editorRequest: fakeEditor }, 'read-only');
-  await assert.rejects(() => tool(ro, 'ue427_play').execute({ project, session, action: 'pie_start' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c1' }));
+  await assert.rejects(() => ro.run('play.pie_start', { project, session, action: 'pie_start' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c1' }));
   const rw = mount('allowed-once', { editorRequest: fakeEditor }, 'auto');
-  const st = await tool(rw, 'ue427_play').execute({ project, session, action: 'pie_status' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c2' });
+  const st = await rw.run('play.pie_status', { project, session, action: 'pie_status' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c2' });
   assert.equal(st.report.pie.state, 'idle');
 });

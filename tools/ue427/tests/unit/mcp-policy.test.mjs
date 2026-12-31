@@ -101,7 +101,8 @@ test('Load tool executes fixed structure readers and refuses outdated capabiliti
     await invoke('ue427_load', { ...args, ...editor });
     assert.deepEqual(calls.splice(0), ['status', op]);
     ready.capabilities = [];
-    await invoke('ue427_load', { ...args, ...editor }, op === 'read_blueprint_structure' ? 'unavailable' : 'failed');
+    const rejected = await invoke('ue427_load', { ...args, ...editor }, 'unavailable');
+    assert.equal(op === 'read_blueprint_structure' ? rejected.result.error.code : rejected.error.code, 'ops_module_unavailable');
     assert.deepEqual(calls.splice(0), ['status']);
     ready.capabilities = all;
   }

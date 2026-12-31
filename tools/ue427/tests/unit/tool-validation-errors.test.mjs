@@ -4,7 +4,7 @@ import os from 'node:os';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { publicRequest, createRequest } from '../../src/request.mjs';
+import { createRequest, validateEditRequest } from '../../src/request.mjs';
 import { createUE427Service } from '../../src/core/index.js';
 import { readArguments } from '../../src/reading/registry.mjs';
 import { executeRead, planRead } from '../../src/reading/reader.mjs';
@@ -17,9 +17,9 @@ const project = 'D:/witisports-lfs/WiiSport.uproject';
 const session = 'session-test-1';
 const requestId = '11111111-2222-4333-8444-555555555555';
 
-test('ue427_edit distinguishes invalid action from unexpected keys on valid action=batch', () => {
+test('validateEditRequest distinguishes invalid action from unexpected keys on valid action=batch', () => {
   assert.throws(
-    () => publicRequest('ue427_edit', { project, session, action: 'batch', target: '/Game/UI/WBP_Test', ops: [] }),
+    () => validateEditRequest({ project, session, action: 'batch', target: '/Game/UI/WBP_Test', ops: [] }),
     (err) => {
       assert.ok(err instanceof TypeError);
       assert.match(err.message, /unexpected key\(s\) target, ops/);
@@ -30,7 +30,7 @@ test('ue427_edit distinguishes invalid action from unexpected keys on valid acti
   );
 
   assert.throws(
-    () => publicRequest('ue427_edit', { project, session, action: 'batch', asset: '/Game/UI/WBP_Test', operations: [] }),
+    () => validateEditRequest({ project, session, action: 'batch', asset: '/Game/UI/WBP_Test', operations: [] }),
     (err) => {
       assert.match(err.message, /unexpected key\(s\) operations/);
       assert.match(err.message, /allowed keys: action, project, session, asset, batch/);
@@ -39,7 +39,7 @@ test('ue427_edit distinguishes invalid action from unexpected keys on valid acti
   );
 
   assert.throws(
-    () => publicRequest('ue427_edit', { project, session, action: 'bogus', batch: [] }),
+    () => validateEditRequest({ project, session, action: 'bogus', batch: [] }),
     (err) => {
       assert.match(err.message, /invalid UE4\.27 edit action/);
       assert.match(err.message, /create_blueprint, batch, data_batch, material_batch, actor_batch, save/);
@@ -48,7 +48,7 @@ test('ue427_edit distinguishes invalid action from unexpected keys on valid acti
   );
 
   assert.throws(
-    () => publicRequest('ue427_edit', { project, session, action: 'save', packages: ['/Game/A'], batch: [] }),
+    () => validateEditRequest({ project, session, action: 'save', packages: ['/Game/A'], batch: [] }),
     (err) => {
       assert.match(err.message, /unexpected key\(s\) batch/);
       assert.match(err.message, /allowed keys: action, project, session, packages/);
@@ -57,12 +57,12 @@ test('ue427_edit distinguishes invalid action from unexpected keys on valid acti
   );
 
   assert.throws(
-    () => publicRequest('ue427_edit', { project, action: 'create_blueprint', asset: '/Game/BP_Test', parentClass: '/Script/Engine.Actor' }),
+    () => validateEditRequest({ project, action: 'create_blueprint', asset: '/Game/BP_Test', parentClass: '/Script/Engine.Actor' }),
     /session must be a non-empty string/,
   );
 
   assert.throws(
-    () => publicRequest('ue427_search', { project, packagePath: '/Game' }),
+    () => createRequest({ operation: 'search_assets', project, packagePath: '/Game' }),
     /session must be a non-empty string/,
   );
 });
@@ -73,45 +73,45 @@ test('ue427_read data.structure and material.structure report unexpected and all
     policy: { authorize: async () => true, assertWritable: async () => {} },
   });
   await assert.rejects(
-    () => service.execute('ue427_read', { project, session, target: '/Game/DT_Test', content: 'data.structure', badKey: 1 }),
+    () => service.run('load.data_structure', { project, session, target: '/Game/DT_Test', content: 'data.structure', badKey: 1 }),
     /unexpected key\(s\) badKey.*allowed keys: content, project, session, asset, target, row/,
   );
   await assert.rejects(
-    () => service.execute('ue427_read', { project, session, target: '/Game/MI_Test', content: 'material.structure', badKey: 1 }),
+    () => service.run('load.material_structure', { project, session, target: '/Game/MI_Test', content: 'material.structure', badKey: 1 }),
     /unexpected key\(s\) badKey.*allowed keys: content, project, session, asset, target, name, kind, association, index/,
   );
 });
 
-test('ue427_python reports exact offending keys, missing session, and valid execution_mode values', () => {
+test('exec_python reports exact offending keys, missing session, and valid execution_mode values', () => {
   assert.throws(
-    () => publicRequest('ue427_python', { project, session, script: 'print(1)' }),
-    /unexpected key\(s\) script.*allowed keys: project, session, code, execution_mode/,
+    () => createRequest({ operation: 'exec_python', project, session, python: { script: 'print(1)' } }),
+    /unexpected key\(s\) script.*allowed keys: code, execution_mode/,
   );
 
   assert.throws(
-    () => publicRequest('ue427_python', { project, code: 'print(1)', undo_group: true }),
+    () => createRequest({ operation: 'exec_python', project, python: { code: 'print(1)', undo_group: true } }),
     /session must be a non-empty string/,
   );
 
   assert.throws(
-    () => publicRequest('ue427_python', { project, session, code: 'print(1)', execution_mode: 'ExecuteFile' }),
+    () => createRequest({ operation: 'exec_python', project, session, python: { code: 'print(1)', execution_mode: 'ExecuteFile' } }),
     /execution_mode.*ExecuteFile.*execute_statement, evaluate_statement, execute_file/,
   );
 });
 
-test('ue427_inspect_runtime reports missing session, unexpected fields, and absolute .png path requirement', () => {
+test('inspect_runtime reports missing session, unexpected fields, and absolute .png path requirement', () => {
   assert.throws(
-    () => publicRequest('ue427_inspect_runtime', { project, target: 'state' }),
+    () => createRequest({ operation: 'inspect_runtime', project, runtime: { target: 'state' } }),
     /session must be a non-empty string/,
   );
 
   assert.throws(
-    () => publicRequest('ue427_inspect_runtime', { project, session, target: 'state' }),
+    () => createRequest({ operation: 'inspect_runtime', project, session, runtime: { target: 'state' } }),
     /action is required \(one of logs, state, screenshot/,
   );
 
   assert.throws(
-    () => publicRequest('ue427_inspect_runtime', { project, session, action: 'screenshot', output_path: 'undefined\\temp\\shot.png' }),
+    () => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'screenshot', output_path: 'undefined\\temp\\shot.png' } }),
     /output_path: must be an absolute \.png file path/,
   );
 });
@@ -177,12 +177,11 @@ test('status=busy (pie_active) rejects write requests before execution without c
   endpoint.ws_url = `ws://127.0.0.1:${server.address().port}`;
   await writeFile(endpointPath, JSON.stringify(endpoint));
 
-  const request = publicRequest('ue427_python', {
+  const request = createRequest({
+    operation: 'exec_python',
     project: testProject,
     session: 'session-A',
-    execution_mode: 'execute_file',
-    undo_group: false,
-    code: 'print(1)',
+    python: { execution_mode: 'execute_file', undo_group: false, code: 'print(1)' },
   });
 
   await assert.rejects(
@@ -272,8 +271,8 @@ test('blueprint.structure accepts level_script_blueprint receipts and gives acti
 });
 
 test('runtime inspect screenshot receipt accepts optional capture_source field', () => {
-  const ssReq = publicRequest('ue427_inspect_runtime', {
-    project, session, action: 'screenshot', output_path: 'C:/Temp/pie.png', target: 'pie', overwrite: true,
+  const ssReq = createRequest({
+    operation: 'inspect_runtime', project, session, runtime: { action: 'screenshot', output_path: 'C:/Temp/pie.png', target: 'pie', overwrite: true },
   });
   const receipt = {
     schema: 'ue427-editor-receipt-v1',

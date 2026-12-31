@@ -96,7 +96,7 @@ test('core exposes the offline query and model rendering without Editor or maint
   const forbidden = () => { throw new Error('unexpected live access'); };
   let read;
   const service = createUE427Service({ policy: { authorize: forbidden, assertWritable: forbidden }, editorRequest: forbidden, manageBridge: forbidden, readReceipt(file, options) { read = { file, options }; return JSON.stringify({ ...fixture(), load_if_needed: false }); } });
-  const result = await service.execute('ue427_read', readArgs);
+  const result = await service.run('read.offline', readArgs);
   assert.equal(read.file, args.receiptPath);
   assert.equal(read.options.maxInputBytes, WIDGET_QUERY_LIMITS.maxInputBytes);
   assert.equal(result.facts['widget.tree'].selection.selectedFacts.stored_is_enabled.value, false);
@@ -106,6 +106,6 @@ test('core exposes the offline query and model rendering without Editor or maint
 test('offline widget read uses readReceipt and does not publish live requests', async () => {
   const forbidden = () => { throw new Error('unexpected live access'); };
   const service = createUE427Service({ editorRequest: forbidden, manageBridge: forbidden, policy: { authorize: forbidden, assertWritable: forbidden }, readReceipt: async () => JSON.stringify({ ...fixture(), load_if_needed: false }) });
-  const result = await service.execute('ue427_read', readArgs);
+  const result = await service.run('read.offline', readArgs);
   assert.equal(result.facts['widget.tree'].selection.status, 'found');
 });

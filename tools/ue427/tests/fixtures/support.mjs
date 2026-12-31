@@ -1,13 +1,14 @@
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { createUE427Service, planRead, toolDefinitions } from '../../src/core/index.js';
-import { BUNDLED_BUILD_ID } from '../../src/bridge-compatibility.js';
+import { createUE427Service, OPERATIONS, toolDefinitions } from '../../src/core/index.js';
+import { planRead } from '../../src/reading/reader.mjs';
+import { BUILD_ID as WIRE_BUILD_ID } from '../../src/contract/wire.mjs';
+import { OPS_ABI, OPS_DOMAINS } from '../../src/ops/ops-contract.mjs';
 import { CODES } from '../../src/errors.mjs';
-import { createRequest, publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
 import { prepareQuery, validatedQueryEnvelope } from './query-envelope.mjs';
 import * as corpus from './receipts.mjs';
-
-const MAINTENANCE_TOOL = 'ue427_bridge';
 
 function createTestPolicy(ctx, exec) {
   const agent = exec?.agent;
@@ -50,7 +51,7 @@ export function domainReport(request, session = request.session ?? 's') {
 
 /** Shared fixtures: one place for the project path, capability set and request factory. */
 export const project = resolve('Fixture.uproject');
-export const BUILD_ID = BUNDLED_BUILD_ID;
+export const BUILD_ID = WIRE_BUILD_ID;
 export const CAPABILITIES = Object.freeze([
   'cpp_query_v1', 'inspect', 'read_editor_memory', 'member_name_filter', 'animations',
   'inherited_contracts', 'graph_node_identity_v1', 'load_if_needed_v1',
@@ -71,8 +72,18 @@ export function parseWith(value, request, requestId = 'test') {
   return parseReceipt(text, { request, requestId });
 }
 
+const opsSha = value => createHash('sha256').update(value).digest('hex');
+
 export function ready(overrides = {}) {
-  return { status: 'ready', build_id: BUILD_ID, session: 's', capabilities: CAPABILITIES, ...overrides };
+  const modules = Object.fromEntries(Object.entries(OPS_DOMAINS).map(([domain, spec]) => [
+    domain,
+    { dllSha256: opsSha(domain), generation: 1, operations: [...spec.operations], capabilities: [...spec.capabilities] },
+  ]));
+  const ops_pack = {
+    epoch: 'a'.repeat(32), abiVersion: OPS_ABI, bridgeBuildId: BUILD_ID,
+    activeManifestSha256: opsSha('fixture-manifest'), modules, diagnostics: {},
+  };
+  return { status: 'ready', build_id: BUILD_ID, session: 's', capabilities: CAPABILITIES, ops_pack, ...overrides };
 }
 
 /**
@@ -90,39 +101,39 @@ export function mount(outcome = 'allowed-once', dependencies, preset) {
     approval: { async request(request) { requests.push(request); return typeof outcome === 'function' ? outcome(request) : outcome; } },
   };
   if (preset !== undefined) ctx.permissionPresets = { current: (session) => session.preset ?? preset };
+  const run = async (opId, args, exec) => {
+    const spec = OPERATIONS[opId];
+    if (!spec || spec.layer !== 'core') throw new TypeError(`Unsupported domain operation: ${String(opId)}`);
+    const service = createUE427Service({
+      editorRequest: dependencies?.editorRequest,
+      manageBridge: dependencies?.manageBridge,
+      prepareQuery: dependencies?.prepareQuery,
+      queryManifestPath: dependencies?.queryManifestPath,
+      readReceipt: dependencies?.readReceipt,
+      listDirectory: dependencies?.listDirectory,
+      policy: createTestPolicy(ctx, exec),
+    });
+    if (opId === 'native.query' && !exec?.agent) {
+      try { planRead(args); }
+      catch (error) {
+        if (error?.name === 'QueryError') return service.run(opId, args, { signal: exec?.signal });
+        throw error;
+      }
+    }
+    if (spec.effect !== 'offline' && spec.effect !== 'disk' && !exec?.agent) {
+      throw new Error(spec.mcpTool === 'ue427_bridge' || spec.mcpTool === 'ue427_bridge_maintain'
+        ? 'An initiating agent is required for bridge maintenance approval.'
+        : 'An initiating agent is required for mailbox approval.');
+    }
+    return service.run(opId, args, { signal: exec?.signal });
+  };
   for (const definition of toolDefinitions) {
     ctx.effect(() => ctx.tools.register({
       ...definition,
       output: { ...definition.output, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
-      async execute(args, exec) {
-        const service = createUE427Service({
-          editorRequest: dependencies?.editorRequest,
-          manageBridge: dependencies?.manageBridge,
-          prepareQuery: dependencies?.prepareQuery,
-          queryManifestPath: dependencies?.queryManifestPath,
-          readReceipt: dependencies?.readReceipt,
-          listDirectory: dependencies?.listDirectory,
-          policy: createTestPolicy(ctx, exec),
-        });
-        const rawAction = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'action')?.value : undefined;
-        const isOfflineSearch = definition.name === 'ue427_search' && rawAction === 'inventory';
-        let readPlan;
-        try { readPlan = definition.name === 'ue427_read' ? planRead(args) : undefined; }
-        catch (error) {
-          if (error.name === 'QueryError') return service.execute(definition.name, args, { signal: exec?.signal });
-          throw error;
-        }
-        if (definition.effect !== 'offline' && !isOfflineSearch && !readPlan?.offline && !exec?.agent) {
-          if (!readPlan && definition.name !== MAINTENANCE_TOOL && definition.name !== 'ue427_bridge_manage' && definition.name !== 'ue427_runtime_preflight') publicRequest(definition.name, args);
-          throw new Error(definition.name === MAINTENANCE_TOOL || definition.name === 'ue427_bridge_manage'
-            ? 'An initiating agent is required for bridge maintenance approval.'
-            : 'An initiating agent is required for mailbox approval.');
-        }
-        return service.execute(definition.name, args, { signal: exec?.signal });
-      },
     }));
   }
-  return { definitions, requests, disposers };
+  return { definitions, requests, disposers, run };
 }
 
 export function tool(mounted, name) {

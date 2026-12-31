@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import { resolve } from 'node:path';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
-import { createRequest, publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { editorRequest } from '../../src/client.js';
 import { project } from '../fixtures/support.mjs';
 
@@ -28,7 +28,7 @@ test('retired edits and stray top-level operations fail before publication', () 
     for (const operations of [[], undefined, null]) assert.throws(() => createRequest({ ...input, operations }), /top-level operations/);
     assert.throws(() => createRequest({ ...input, get operations() { assert.fail('getter invoked'); } }), /top-level operations/);
   }
-  assert.throws(() => publicRequest('ue427_editor_status', { project, operations: [] }), /Unsupported argument: operations/);
+  assert.throws(() => createRequest({ operation: 'status', project, operations: [] }), /top-level operations/);
 });
 
 test('publish refusals precede signal validation and do not create mailbox', async t => {

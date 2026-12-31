@@ -13,7 +13,7 @@ function walkFiles(dir, pred, out = [], maxFiles = 5000) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) walkFiles(full, pred, out, maxFiles);
-    else if (pred(full)) out.push(full);
+    else if (entry.isFile() && pred(full)) out.push(full);
   }
   return out;
 }
@@ -113,7 +113,8 @@ export function checkUe427CppDirectory(rootDir, { baseDir = rootDir, maxFiles = 
   for (const file of files) {
     const rel = relative(baseDir, file).replace(/\\/g, '/');
     const text = readFileSync(file, 'utf8');
-    const lines = text.split(/\r?\n/);
+    const stripped = stripCommentsPreserveLines(text);
+    const lines = stripped.split(/\r?\n/);
 
     const includeLines = [];
     for (let idx = 0; idx < lines.length; idx += 1) {
@@ -132,7 +133,6 @@ export function checkUe427CppDirectory(rootDir, { baseDir = rootDir, maxFiles = 
       });
     }
 
-    const stripped = stripCommentsPreserveLines(text);
     const ue5Match = UE5_FORBIDDEN_SYMBOLS.exec(stripped);
     if (ue5Match) {
       pushIssue({
@@ -144,7 +144,7 @@ export function checkUe427CppDirectory(rootDir, { baseDir = rootDir, maxFiles = 
       });
     }
 
-    const fgcMatch = /\b(?:class|struct)\s+[A-Za-z_][A-Za-z0-9_]*\s*:[^{;]*\bFGCObject\b/.exec(stripped);
+    const fgcMatch = /\b(?:class|struct)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+){1,3}:[^{;]*\bFGCObject\b/.exec(stripped);
     if (fgcMatch && !/\bAddReferencedObjects\s*\(/.test(stripped)) {
       pushIssue({
         rule: 'fgcobject_missing_add_referenced_objects',

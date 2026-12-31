@@ -1,4 +1,4 @@
-import { componentScalar } from '../blueprint/blueprint-batch.mjs';
+import { componentScalar } from '../contract/batch-primitives.mjs';
 import { dataScalarValue } from './data-scalar-container.mjs';
 import { dataStructValue, sameDataStructShape } from './data-struct.mjs';
 import { dataContainerValue, sameDataContainerValue } from './data-container.mjs';

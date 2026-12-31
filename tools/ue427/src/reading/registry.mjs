@@ -2,6 +2,7 @@ import path from 'node:path';
 import { publicQuerySchema, validateQuerySpec } from '../query/policy.mjs';
 import { queryRequestData, logicalQueryRequest } from './query-contract.mjs';
 import { createHash } from 'node:crypto';
+import { preflightValidateEditEnvelope } from '../request.mjs';
 import { snapshot } from '../snapshot.mjs';
 import { batchSchemas } from '../edit-catalog.mjs';
 import { sameReadSelection, propertyReadSelection, domainFieldSets } from '../property-read-contract.mjs';
@@ -53,10 +54,11 @@ export const recipes = Object.freeze({
 });
 // These fixed native reads have their own load authorization and no query recipe.
 const structures = {
-  'data.structure': { tool: 'ue427_data_inspect', required: [], optional: ['row'], example: { target: '/Game/DT_Example', row: 'Example' } },
-  'material.structure': { tool: 'ue427_material_inspect', required: ['name', 'kind', 'association', 'index'], optional: [],
+  'data.structure': { required: [], optional: ['row'], example: { target: '/Game/DT_Example', row: 'Example' } },
+  'material.structure': { required: ['name', 'kind', 'association', 'index'], optional: [],
     example: { target: '/Game/MI_Example', name: 'Amount', kind: 'scalar', association: 'global', index: -1 } },
 };
+export const isStructureContent = content => typeof content === 'string' && Object.hasOwn(structures, content);
 const catalogContents = { ...contents, ...structures };
 const sourceReference = { ...object({ receiptPath: string, project: string, asset: string, session: string, build: string, requestId: string, operation: string, view: string, selection: { type: 'object' } }), required: ['receiptPath', 'project', 'asset', 'session', 'build', 'requestId', 'operation', 'view', 'selection'] };
 export const readParameters = object({
@@ -125,8 +127,9 @@ function validateObjectPaths(value) {
   if (!Array.isArray(value) || !value.length || value.length > 128 || value.some(v => !text(v) || !v.startsWith('/') || !v.includes('.') || v.includes('\\')) || new Set(value.map(v => v.toLowerCase())).size !== value.length) fail('Invalid objectPaths');
 }
 export function readArguments(input) {
-  const preview = input && typeof input === 'object' && Object.getOwnPropertyDescriptor(input, 'action')?.value === 'validate_edit';
-  const args = snapshot(input, 0, 'read', preview ? 33 : 7);
+  const previewSpec = preflightValidateEditEnvelope(input);
+  const preview = previewSpec !== null;
+  const args = snapshot(input, 0, 'read', preview ? previewSpec.depth + 1 : 7);
   if (preview) {
     exact(args, ['action', 'edit'], 'validate_edit arguments');
     if (!plain(args.edit)) fail('validate_edit requires edit with complete ue427_edit arguments');
@@ -144,7 +147,7 @@ export function readArguments(input) {
     exact(args, ['content', 'project', 'session', 'asset', 'target', ...spec.required, ...spec.optional, 'action'], `${content} read arguments`);
     if (action !== 'read') fail('Structure reads accept action=read or discover');
     if (params.asset !== undefined && target !== undefined) fail('Choose either asset or target for a structure read');
-    return { action, content, structureTool: spec.tool, params: { ...params, asset: target ?? params.asset } };
+    return { action, content, params: { ...params, asset: target ?? params.asset } };
   }
   exact(args, Object.keys(readParameters.properties), 'read arguments');
   if (args.edit !== undefined) fail('edit requires action=validate_edit');
@@ -281,7 +284,7 @@ export function readCatalog(content) {
   const common = content === undefined ? readToolDefinition.parameters.properties : {};
   const selectedRecipes = content === undefined ? recipes : Object.fromEntries(Object.entries(recipes).filter(([, recipe]) => recipe.content === content));
   return { action: 'discover', freshness: 'offline_catalog', common, contents: Object.entries(catalogContents).filter(([id]) => content === undefined || content === id).map(([id, spec]) => {
-    if (spec.tool) {
+    if (Object.hasOwn(structures, id)) {
       const required = ['content', 'project', 'session', ...spec.required];
       const keys = [...required, ...spec.optional, 'target', 'asset'];
       const fields = Object.fromEntries(keys.map(k => [k, readToolDefinition.parameters.properties[k]]));

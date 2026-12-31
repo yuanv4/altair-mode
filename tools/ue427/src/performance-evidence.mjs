@@ -110,7 +110,8 @@ function csvCheck(source, m) {
   const end = source.replace(/(?:\r\n|\r|\n)$/, '');
   const split = Math.max(end.lastIndexOf('\r'), end.lastIndexOf('\n'));
   if (split < 0) fault('CSV_FOOTER', 'csv.footer');
-  const footer = end.slice(split + 1), rows = csvRows(end.slice(0, split + 1)), header = rows[0];
+  const maxRows = Math.min(250_002, m.capture.frames + 3);
+  const footer = end.slice(split + 1), rows = csvRows(end.slice(0, split + 1), maxRows, 3_000_000), header = rows[0];
   if (rows.length < 3 || !header || header[0] !== 'EVENTS' || header.some(x => !x) || new Set(header).size !== header.length || JSON.stringify(rows.at(-1)) !== JSON.stringify(header)) fault('CSV_HEADER', 'csv');
   const index = header.indexOf(m.method.frameColumn);
   if (index <= 0) fault('CSV_FRAME_COLUMN', 'csv.header');

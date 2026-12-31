@@ -13,23 +13,23 @@ export function componentScalar(value) {
 }
 
 // Inspect descriptors before snapshotting so accessors never execute.
-export function preflightBatchDescriptor(input) {
+export function preflightBatchDescriptor(input, { label = 'data batch', maxDepth = 32, maxArrayLength = 64, maxKeys = 16, maxNodes = 4096, maxStringLength = 2048 } = {}) {
   const seen = new WeakSet();
-  let remaining = 4096;
+  let remaining = maxNodes;
   function visit(value, depth) {
-    if (--remaining < 0 || depth > 32 || (typeof value === 'string' && value.length > 2048)) throw new TypeError('invalid data batch size');
+    if (--remaining < 0 || depth > maxDepth || (typeof value === 'string' && value.length > maxStringLength)) throw new TypeError(`invalid ${label} size`);
     if (!value || typeof value !== 'object') return;
-    if (seen.has(value)) throw new TypeError('invalid data batch data');
+    if (seen.has(value)) throw new TypeError(`invalid ${label} data`);
     seen.add(value);
     const array = Array.isArray(value);
-    if (array && value.length > 64) throw new TypeError('invalid data batch data');
+    if (array && value.length > maxArrayLength) throw new TypeError(`invalid ${label} data`);
     const descriptors = Object.getOwnPropertyDescriptors(value);
     const keys = Reflect.ownKeys(descriptors);
-    if (!array && keys.length > 16) throw new TypeError('invalid data batch data');
+    if (!array && keys.length > maxKeys) throw new TypeError(`invalid ${label} data`);
     for (const key of keys) {
       if (array && key === 'length') continue;
       const descriptor = descriptors[key];
-      if (!Object.hasOwn(descriptor, 'value')) throw new TypeError('invalid data batch data');
+      if (!Object.hasOwn(descriptor, 'value')) throw new TypeError(`invalid ${label} data`);
       visit(descriptor.value, depth + 1);
     }
     seen.delete(value);

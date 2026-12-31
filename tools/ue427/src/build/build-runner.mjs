@@ -321,6 +321,10 @@ async function runBuild(args, deps, signal, lock, approved) {
     }
     if (live.capabilities.includes(OPERATION_CAPABILITIES.live_coding)) {
       liveCodingStatus = (await ops.editorRequest(liveRequest('status'), { signal })).report;
+      if (liveCodingStatus?.status !== 'ok') {
+        return { action: args.action, ok: false, stage: 'preflight', route: 'blocked', errorCode: 'live_coding_status_unavailable',
+          message: `Cannot verify Live Coding status (${liveCodingStatus?.error ?? liveCodingStatus?.status ?? 'unavailable'}). No close or build was requested.` };
+      }
     }
   }
 

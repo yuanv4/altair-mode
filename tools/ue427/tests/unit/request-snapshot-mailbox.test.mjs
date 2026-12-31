@@ -2,7 +2,7 @@ import test from 'node:test';
 import { OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { BUILD_ID, CAPABILITIES, mountFixture as mount, tool, domainReport } from '../fixtures/support.mjs';
+import { CAPABILITIES, mountFixture as mount, ready, domainReport } from '../fixtures/support.mjs';
 
 const project = resolve('SnapshotFixture.uproject');
 const context = { agent: { id: 'test' } };
@@ -20,12 +20,12 @@ test('inspect sends the original arguments after asynchronous approval', async (
     },
     async editorRequest(request) {
       sent.push(request);
-      return { report: request.operation === 'status' ? { status: 'ready', build_id: BUILD_ID, capabilities: [...CAPABILITIES, 'blueprint_defaults_v1'], session: 'fresh' } : domainReport(request, 'fresh'), receiptPath: 'controlled-receipt', elapsedMs: 1 };
+      return { report: request.operation === 'status' ? ready({ capabilities: [...CAPABILITIES, 'blueprint_defaults_v1'], session: 'fresh' }) : domainReport(request, 'fresh'), receiptPath: 'controlled-receipt', elapsedMs: 1 };
     },
   });
   const names = ['Mass'];
-  const args = { project, target: '/Game/Original', content: 'blueprint.defaults', fields: names };
-  const pending = tool(mounted, 'ue427_read').execute(args, context);
+  const args = { project, session: 'fresh', target: '/Game/Original', content: 'blueprint.defaults', fields: names };
+  const pending = mounted.run('native.query', args, context);
   await started;
   assert.equal(sent.length, 0);
   args.project = resolve('Changed.uproject');
@@ -64,7 +64,7 @@ test('inspect rejects accessor arguments before approval without invoking them',
       enumerable: true,
       get() { getterCalls++; args.target = '/Game/Changed'; return nested === true ? 'Mass' : nested === 'view' ? 'defaults' : '/Game/Original'; },
     });
-    await assert.rejects(tool(mounted, 'ue427_read').execute(args, context), TypeError);
+    await assert.rejects(mounted.run('native.query', args, context), TypeError);
     assert.equal(getterCalls, 0);
     assert.equal(mounted.requests.length, 0);
     assert.equal(clientCalls, 0);
@@ -77,7 +77,7 @@ test('static mesh is refused before approval, maintenance or mailbox', async () 
     async manageBridge() { clientCalls++; },
     async editorRequest() { clientCalls++; },
   });
-  await assert.rejects(tool(mounted, 'ue427_read').execute({ project, target: '/Game/Original', content: 'static_mesh' }, context), /StaticMesh.*disabled/i);
+  await assert.rejects(mounted.run('native.query', { project, session: 'fresh', target: '/Game/Original', content: 'static_mesh' }, context), /StaticMesh.*disabled/i);
   assert.equal(mounted.requests.length, 0);
   assert.equal(clientCalls, 0);
 });
@@ -100,13 +100,13 @@ test('batch sends original nested graph and pin selectors after asynchronous app
   const mounted = mount(() => { approvalStarted(); return decision; }, {
     async editorRequest(request) {
       sent.push(request);
-      return { report: request.operation === 'status' ? { status: 'ready', build_id: BUILD_ID, capabilities: [...CAPABILITIES, OPERATION_CAPABILITIES.blueprint_batch], session: 'session-A' } : { status: 'ok' }, receiptPath: 'controlled-receipt', elapsedMs: 1 };
+      return { report: request.operation === 'status' ? ready({ capabilities: [...CAPABILITIES, OPERATION_CAPABILITIES.blueprint_batch], session: 'session-A' }) : { status: 'ok' }, receiptPath: 'controlled-receipt', elapsedMs: 1 };
     },
   });
   const operation = graphConnect();
   const args = batchArgs(operation);
   const original = structuredClone(args.batch);
-  const pending = tool(mounted, 'ue427_edit').execute(args, context);
+  const pending = mounted.run('edit.blueprint_batch', args, context);
   await started;
   assert.equal(sent.length, 0);
   operation.a.name = 'Changed';
@@ -133,12 +133,12 @@ test('nested edit and discovery getters are rejected before approval without exe
     const mounted = mount('allowed-once', { async editorRequest() { clientCalls++; }, async manageBridge() { clientCalls++; } });
     const operation = graphConnect();
     const args = kind === 'selector'
-      ? { project, target: '/Game/UI', content: 'registry', fields: ['First'] }
+      ? { project, session: 'session-A', target: '/Game/UI', content: 'registry', fields: ['First'] }
       : batchArgs(operation);
     const target = kind === 'pin' ? operation.a : kind === 'node' ? operation.a.node : args.fields;
     const key = kind === 'selector' ? '0' : kind === 'node' ? 'guid' : 'name';
     Object.defineProperty(target, key, { enumerable: true, get() { getterCalls++; return 'First'; } });
-    await assert.rejects(tool(mounted, kind === 'selector' ? 'ue427_read' : 'ue427_edit').execute(args, context), TypeError);
+    await assert.rejects(mounted.run(kind === 'selector' ? 'native.query' : 'edit.blueprint_batch', args, context), TypeError);
     assert.equal(getterCalls, 0);
     assert.equal(mounted.requests.length, 0);
     assert.equal(clientCalls, 0);

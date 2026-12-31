@@ -1,4 +1,5 @@
-import { componentScalar, frameRange } from './blueprint-batch.mjs';
+import { componentScalar } from '../contract/batch-primitives.mjs';
+import { frameRange } from './blueprint-batch.mjs';
 
 const kinds = Object.freeze({ add_variable: 'variable', add_function: 'graph', add_getter: 'node', add_call: 'node', connect: null, delete_nodes: null, widget_add: 'widget', widget_detach: null, widget_slot_add: 'widget', widget_slot_clear: null, widget_set_variable: null, widget_animation_playback_range: null, widget_move: null, widget_slot_padding: null, component_set: null, component_add: 'component', unlua_bind: null });
 const guid = value => typeof value === 'string' && /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value) && /[1-9a-f]/i.test(value);

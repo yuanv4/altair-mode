@@ -1,7 +1,7 @@
 import { planRead } from '../../src/reading/reader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequest, publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { editorRequest } from '../../src/client.js';
 import { installTransport } from '../fixtures/support-v2-transport.mjs';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
@@ -151,7 +151,7 @@ for (const preset of ['read-only', 'workspace-write', 'danger-full-access', 'aut
     const inspect = tool(mounted, 'ue427_read');
     assert.equal(inspect.parameters.properties.content.enum.includes('static_mesh'), true);
     for (const exec of [{ agent: { session: {} } }, {}]) {
-      await assert.rejects(inspect.execute({ project, target: asset, content: 'static_mesh' }, exec), /StaticMesh.*disabled/i);
+      await assert.rejects(mounted.run('native.query', { project, session: 's', target: asset, content: 'static_mesh' }, exec), /StaticMesh.*disabled/i);
     }
     assert.deepEqual(calls, []);
     assert.deepEqual(mounted.requests, []);

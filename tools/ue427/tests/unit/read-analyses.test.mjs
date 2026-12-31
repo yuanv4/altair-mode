@@ -36,7 +36,7 @@ for (const [id, spec] of Object.entries(READ_ANALYSES)) test(`registered analysi
     const reference = ref(second); args.relatedSources = [reference]; texts[reference.receiptPath] = JSON.stringify(second);
   }
   const { core } = service(texts);
-  const result = await core.execute('ue427_read', args);
+  const result = await core.run('read.offline', args);
   assert.notEqual(result.status, 'failed', JSON.stringify(result));
   assert.ok(result.facts?.[id], id);
   assert.notEqual(result.facts[id].state, 'omitted', id);
@@ -56,7 +56,7 @@ test('every analysis is discoverable as an executable recipe with its own input 
     assert.equal(Object.hasOwn(spec, 'symbol'), false);
   }
   const { core, accesses } = service({});
-  const catalog = await core.execute('ue427_read', { action: 'discover', content: 'analysis.data.table-fields', maxOutputBytes: 65536 });
+  const catalog = await core.run('read.offline', { action: 'discover', content: 'analysis.data.table-fields', maxOutputBytes: 65536 });
   assert.equal(catalog.contents[0].id, 'analysis.data.table-fields');
   assert.deepEqual(catalog.contents[0].parameters.properties.selector.required, ['rowName']);
   assert.deepEqual(accesses, []);
@@ -81,7 +81,7 @@ test('analysis reads typed source identity once and preserves the existing conse
   const source = ref(dataAsset);
   const { core, accesses } = service({ [source.receiptPath]: JSON.stringify(dataAsset) });
   const args = { content: 'analysis.data.asset-fields', source };
-  const result = await core.execute('ue427_read', args);
+  const result = await core.run('read.offline', args);
   assert.ok(result.facts?.[args.content], JSON.stringify(result));
   assert.equal(result.freshness, 'historical');
   assert.deepEqual(accesses, [source.receiptPath]);
@@ -156,14 +156,14 @@ test('data and query-backed graph analyses parse only the original JSON and char
         if (value?.request_id === source.requestId) parsed.push(text);
         return value;
       };
-      result = await core.execute('ue427_read', { source, content, selector: { maxInputBytes } });
+      result = await core.run('read.offline', { source, content, selector: { maxInputBytes } });
     } finally {
       JSON.parse = parse;
     }
     assert.deepEqual(parsed, [raw], content);
     assert.equal(result.facts?.[content]?.input_bytes, maxInputBytes, result.error?.message);
     for (const overrides of [{ selector: { maxInputBytes: maxInputBytes - 1 } }, { source: { ...source, requestId: 'other' } }]) {
-      const rejected = await core.execute('ue427_read', { source, content, ...overrides });
+      const rejected = await core.run('read.offline', { source, content, ...overrides });
       assert.equal(rejected.status, 'failed');
       assert.equal(rejected.facts, undefined);
       assert.equal(rejected.recovery.automaticRetry, false);
@@ -174,7 +174,7 @@ test('data and query-backed graph analyses parse only the original JSON and char
 test('a field cap propagates boolean analysis truncation without discarding the result', async () => {
   const content = 'analysis.data.asset-fields', source = ref(dataAsset);
   const { core } = service({ [source.receiptPath]: JSON.stringify(dataAsset) });
-  const result = await core.execute('ue427_read', { source, content, selector: { maxFields: 0 } });
+  const result = await core.run('read.offline', { source, content, selector: { maxFields: 0 } });
   assert.equal(result.facts[content].truncated, true);
   assert.deepEqual(result.facts[content].fields, []);
   assert.equal(result.output.complete, false);
@@ -196,7 +196,7 @@ test('a minimal read budget preserves recovery when Niagara metadata alone canno
   const report = { ...niagaraSystem, limitations: ['x'.repeat(600)] };
   const source = { ...ref(report), operation: 'inspect_niagara', selection: { sections: report.requested_sections } };
   const { core } = service({ [source.receiptPath]: JSON.stringify(report) });
-  const result = await core.execute('ue427_read', { source, content, maxOutputBytes: 4096 });
+  const result = await core.run('read.offline', { source, content, maxOutputBytes: 4096 });
   assert.equal(result.facts[content].reason, 'output_budget');
   assert.equal(result.output.complete, false);
   assert.equal(result.recovery.automaticRetry, false);
@@ -209,7 +209,7 @@ test('a complete analysis can fill its byte budget and record limits are visible
   report.niagara.emitters = Array(8).fill(report.niagara.emitters[0]);
   const source = { ...ref(report), operation: 'inspect_niagara', selection: { sections: report.requested_sections } };
   const { core } = service({ [source.receiptPath]: JSON.stringify(report) });
-  const read = options => core.execute('ue427_read', { source, content, ...options });
+  const read = options => core.run('read.offline', { source, content, ...options });
   const full = await read({ maxOutputBytes: 8192 });
   const exact = Buffer.byteLength(JSON.stringify(full));
   assert.ok(exact >= 4096 && exact < 8192);
@@ -217,11 +217,38 @@ test('a complete analysis can fill its byte budget and record limits are visible
   assert.equal(complete.output.complete, true);
   assert.deepEqual(complete.facts, full.facts);
   assert.equal(complete.recovery, undefined);
+  const oneLess = await read({ maxOutputBytes: exact - 1 });
+  assert.ok(Buffer.byteLength(JSON.stringify(oneLess)) <= exact - 1);
+  assert.equal(oneLess.output.complete, false);
+  assert.equal(oneLess.recovery.automaticRetry, false);
   const limited = await read({ selector: { maxRecords: 0 } });
   assert.equal(limited.facts[content].status, 'truncated');
   assert.equal(limited.output.complete, false);
   assert.equal(limited.output.omissions[0].content, content);
   assert.equal(limited.recovery.automaticRetry, false);
+});
+
+test('report.partial is accounted for by exact UTF-8 JSON bytes without over-reserving when absent', async () => {
+  const content = 'analysis.niagara.structure';
+  for (const flag of [true, false]) {
+    const report = structuredClone(niagaraSystem);
+    report.niagara.emitters = Array(8).fill(report.niagara.emitters[0]);
+    report.partial = flag;
+    const source = { ...ref(report), operation: 'inspect_niagara', selection: { sections: report.requested_sections } };
+    const { core } = service({ [source.receiptPath]: JSON.stringify(report) });
+    const fullWithPartial = await core.run('read.offline', { source, content, maxOutputBytes: 8192 });
+    assert.equal(fullWithPartial.coverage.partial, flag);
+    const exact = Buffer.byteLength(JSON.stringify(fullWithPartial));
+    const atExact = await core.run('read.offline', { source, content, maxOutputBytes: exact });
+    assert.equal(atExact.output.complete, true);
+    assert.equal(atExact.coverage.partial, flag);
+    assert.equal(Buffer.byteLength(JSON.stringify(atExact)), exact);
+    const minusOne = await core.run('read.offline', { source, content, maxOutputBytes: exact - 1 });
+    assert.ok(Buffer.byteLength(JSON.stringify(minusOne)) <= exact - 1);
+    assert.equal(minusOne.output.complete, false);
+    assert.equal(minusOne.coverage.partial, flag);
+    assert.equal(minusOne.recovery.automaticRetry, false);
+  }
 });
 
 for (const maxOutputBytes of [4096, 16384, 65536]) {
@@ -245,7 +272,7 @@ for (const maxOutputBytes of [4096, 16384, 65536]) {
         })) };
       }
       const { core, accesses } = service({ [source.receiptPath]: JSON.stringify(report) });
-      const result = await core.execute('ue427_read', { source, content, maxOutputBytes });
+      const result = await core.run('read.offline', { source, content, maxOutputBytes });
       assert.notEqual(result.status, 'failed', result.error?.message);
       const facts = result.facts[content];
       assert.notEqual(facts.state, 'omitted');
@@ -262,7 +289,7 @@ for (const maxOutputBytes of [4096, 16384, 65536]) {
       assert.deepEqual(accesses, [source.receiptPath]);
       if (!niagara && size - 7 >= 4096) {
         // The last admitted record fits with status "ok", before it grows to "truncated".
-        const tight = await core.execute('ue427_read', { source, content, maxOutputBytes: size - 7 });
+        const tight = await core.run('read.offline', { source, content, maxOutputBytes: size - 7 });
         assert.equal(tight.facts?.[content].status, 'truncated', tight.error?.message);
         assert.equal(tight.output.complete, false);
         assert.equal(tight.recovery.automaticRetry, false);
@@ -280,27 +307,27 @@ test('multi-source analysis validates each expected identity and preserves paren
   child.requested_field_sets = source.selection.fieldSets;
   const args = { content: 'analysis.material.parents', source, relatedSources: [related], selector: { maxDepth: 4 } };
   const { core, accesses } = service({ [source.receiptPath]: JSON.stringify(child), [related.receiptPath]: JSON.stringify(parent) });
-  const result = await core.execute('ue427_read', args);
+  const result = await core.run('read.offline', args);
   assert.equal(result.facts?.[args.content]?.status, 'unknown', JSON.stringify(result));
   assert.equal(result.facts[args.content].layers.length, 2);
   assert.deepEqual(accesses, [source.receiptPath, related.receiptPath]);
   const bad = structuredClone(args); bad.relatedSources[0].requestId = 'different';
-  const rejected = await core.execute('ue427_read', bad);
+  const rejected = await core.run('read.offline', bad);
   assert.equal(rejected.status, 'failed');
   assert.equal(rejected.recovery.automaticRetry, false);
 });
 
 test('analysis rejects malformed requests before file or live I/O', async () => {
   const { core, accesses } = service({});
-  for (const args of [
-    { project: dataAsset.project, target: '/Game/Data/DA_Test', content: 'analysis.data.asset-fields' },
-    { content: 'analysis.data.table-fields', source: ref(dataTable) },
-    { content: 'analysis.widget.tree-diff', source: ref(full) },
-    { content: 'analysis.data.asset-fields', source: ref(dataAsset), relatedSources: [ref(dataAsset)] },
-    { content: 'analysis.data.asset-fields', source: ref(dataAsset), selector: { maxFields: -1 } },
-    { content: 'analysis.data.asset-fields', source: ref(dataAsset), selector: { operation: 'anything' } },
-    { content: 'analysis.material.parents', source: ref(materialInstance), relatedSources: [{ ...ref(material), selection: { unknown: true } }] },
-  ]) await assert.rejects(core.execute('ue427_read', args));
+  for (const [args, pattern] of [
+    [{ project: dataAsset.project, session: dataAsset.session, target: '/Game/Data/DA_Test', content: 'analysis.data.asset-fields' }, /Analysis requires receipt sources/],
+    [{ content: 'analysis.data.table-fields', source: ref(dataTable) }, /Invalid analysis selector/],
+    [{ content: 'analysis.widget.tree-diff', source: ref(full) }, /related analysis sources/],
+    [{ content: 'analysis.data.asset-fields', source: ref(dataAsset), relatedSources: [ref(dataAsset)] }, /related analysis sources/],
+    [{ content: 'analysis.data.asset-fields', source: ref(dataAsset), selector: { maxFields: -1 } }, /Invalid analysis selector\.maxFields/],
+    [{ content: 'analysis.data.asset-fields', source: ref(dataAsset), selector: { operation: 'anything' } }, /Invalid analysis selector/],
+    [{ content: 'analysis.material.parents', source: ref(materialInstance), relatedSources: [{ ...ref(material), selection: { unknown: true } }] }, /Invalid original analysis source selection/],
+  ]) await assert.rejects(core.run(args.source ? 'read.offline' : 'native.query', args), pattern);
   assert.deepEqual(accesses, []);
 });
 
@@ -308,10 +335,10 @@ test('previous-build sources remain historical and mismatched receipt identities
   const report = { ...structuredClone(dataAsset), build_id: PREVIOUS_READ_BUILD_ID };
   const source = ref(report);
   const { core } = service({ [source.receiptPath]: JSON.stringify(report) });
-  const result = await core.execute('ue427_read', { content: 'analysis.data.asset-fields', source });
+  const result = await core.run('read.offline', { content: 'analysis.data.asset-fields', source });
   assert.ok(result.facts?.['analysis.data.asset-fields'], JSON.stringify(result));
   const wrong = { ...source, asset: '/Game/Other.Other' };
-  const rejected = await core.execute('ue427_read', { content: 'analysis.data.asset-fields', source: wrong });
+  const rejected = await core.run('read.offline', { content: 'analysis.data.asset-fields', source: wrong });
   assert.equal(rejected.status, 'failed');
   assert.equal(rejected.facts, undefined);
   assert.throws(() => validateAnalysisSelection({ ...readArguments({ content: 'analysis.data.asset-fields', source }), relatedSources: [source] }));
@@ -323,16 +350,16 @@ for (const cached of [false, true]) test(`disabled Registry ${cached ? 'subpaths
   const report = { schema: 'ue427-editor-receipt-v1', request_id: operation, status: 'ok', project: dataAsset.project, session: dataAsset.session, build_id: PREVIOUS_READ_BUILD_ID, report_version: cached ? 'ue427-registry-cached-subpaths-report-v1' : 'ue427-registry-discovery-report-v1', capabilities: [cached ? 'asset_registry_cached_subpaths_v1' : 'asset_registry_discovery_v1'], operation, source: cached ? 'cached_registry_paths' : 'disk_asset_registry', load_if_needed: false, scope: cached ? 'cached-registry-strict-subpaths' : 'disk-asset-registry-assets-under-package-path', complete_for_scope: true, truncated: false, limitations: ['historical fixture'], ...(cached ? { cached_subpaths: { package_path: '/Game/UI', recursive: false, source: 'cached_registry_paths', paths: ['/Game/UI/A'] } } : { discovery: { package_path: '/Game/UI', recursive: false, source: 'disk_asset_registry', assets: [{ object_path: '/Game/UI/A.A', package_name: '/Game/UI/A', package_path: '/Game/UI', asset_name: 'A', asset_class: 'Blueprint' }] } }) };
   const source = { receiptPath: path.resolve(`${operation}.json`), project: report.project, asset: '/Game/UI', session: report.session, build: report.build_id, requestId: report.request_id, operation, view: 'full', selection: { packagePath: '/Game/UI', recursive: false } };
   const { core, accesses } = service({ [source.receiptPath]: JSON.stringify(report) });
-  await assert.rejects(core.execute('ue427_read', { project: report.project, target: '/Game/UI', content }), /disabled/);
+  await assert.rejects(core.run('native.query', { project: report.project, session: report.session, target: '/Game/UI', content }), /disabled/);
   assert.deepEqual(accesses, []);
-  const result = await core.execute('ue427_read', { source });
+  const result = await core.run('read.offline', { source });
   assert.notEqual(result.status, 'failed', JSON.stringify(result));
   assert.equal(result.content, content);
   assert.equal(result.identity.asset, '/Game/UI');
   assert.equal(result.freshness, 'historical');
   assert.deepEqual(result.facts[content], cached ? report.cached_subpaths : report.discovery);
   const wrong = { ...source, selection: { ...source.selection, recursive: true } };
-  const rejected = await core.execute('ue427_read', { source: wrong });
+  const rejected = await core.run('read.offline', { source: wrong });
   assert.equal(rejected.status, 'failed');
   assert.equal(rejected.facts, undefined);
 });

@@ -10,7 +10,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import { createServer } from 'node:http';
 import { installTransport } from '../fixtures/support-v2-transport.mjs';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { editorRequest } from '../../src/client.js';
 import { dataReferenceValue } from '../../src/data/data-reference.mjs';
 import { dataRowValue, sameDataRowValue } from '../../src/data/data-row.mjs';
@@ -47,9 +47,9 @@ test('data batch authorization and capability precede publication', async () => 
   const args = { project: resolve('Fixture.uproject'), session: 'session', asset: '/Game/Data', batch: batch() };
   let calls = 0, seen;
   const denied = createUE427Service({ policy: { assertWritable: () => true, authorize: context => { seen = context; return false; } }, editorRequest: () => { calls++; } });
-  await assert.rejects(denied.execute('ue427_data_batch', args)); assert.equal(calls, 0); assert.equal(seen.operation, 'data_batch'); assert.equal(seen.effects.save, false); assert.equal(seen.effects.loadTarget, true); assert.equal(seen.effects.loadDependenciesAndPostLoad, true); assert.match(seen.reason, /target and dependencies may load and run PostLoad/i);
+  await assert.rejects(denied.run('edit.data_batch', args)); assert.equal(calls, 0); assert.equal(seen.operation, 'data_batch'); assert.equal(seen.effects.save, false); assert.equal(seen.effects.loadTarget, true); assert.equal(seen.effects.loadDependenciesAndPostLoad, true); assert.match(seen.reason, /target and dependencies may load and run PostLoad/i);
   const missing = createUE427Service({ policy: { assertWritable: () => true, authorize: () => true }, editorRequest: async request => { calls++; assert.equal(request.operation, 'status'); return { report: { status: 'ready', build_id: BUILD_ID, session: 'session', capabilities: liveCapabilitiesFor('status', 'full') } }; } });
-  await assert.rejects(missing.execute('ue427_data_batch', args), /capability mismatch/); assert.equal(calls, 1);
+  await assert.rejects(missing.run('edit.data_batch', args), { code: 'ops_module_unavailable', rejectedBeforeExecution: true }); assert.equal(calls, 1);
 });
 
 test('data structure receipt exposes exact identities and bounded observations', () => {
@@ -63,7 +63,7 @@ test('data structure receipt exposes exact identities and bounded observations',
 test('resident data structure read requires load-class authorization', async () => {
   const args = { project: resolve('Fixture.uproject'), session: 'session', asset: '/Game/Data' }; let context, calls = 0;
   const service = createUE427Service({ policy: { assertWritable: () => true, authorize: value => { context = value; return false; } }, editorRequest: () => { calls++; } });
-  await assert.rejects(service.execute('ue427_data_inspect', args)); assert.equal(context.operation, 'read_data_structure'); assert.notEqual(context.viewOnly, true); assert.match(context.reason, /target and dependencies may load and run PostLoad/i); assert.equal(calls, 0);
+  await assert.rejects(service.run('load.data_structure', args)); assert.equal(context.operation, 'read_data_structure'); assert.notEqual(context.viewOnly, true); assert.match(context.reason, /target and dependencies may load and run PostLoad/i); assert.equal(calls, 0);
 });
 
 for (const submitRejected of [false, true]) test('data batch distinguishes rejected submit and unknown lookup ' + submitRejected, async t => {
@@ -72,7 +72,7 @@ for (const submitRejected of [false, true]) test('data batch distinguishes rejec
   const server = createServer(async (req, res) => { const chunks = []; for await (const chunk of req) chunks.push(chunk); const input = JSON.parse(Buffer.concat(chunks)); const body = req.url === '/request' ? input.request : input; if (req.url === '/request') { submitted = body; submissions++; } res.end(JSON.stringify({ schema: 'ue427.execution.v2', project: body.project, session: body.session, request_id: body.request_id, state: req.url === '/request' && !submitRejected ? 'accepted' : 'rejected', error: 'unauthorized' })); });
   await new Promise(done => server.listen(0, '127.0.0.1', done)); t.after(() => new Promise(done => server.close(done)));
   const path = resolve(mailbox, 'endpoint.json'), endpoint = JSON.parse(await readFile(path, 'utf8')); endpoint.http_url = 'http://127.0.0.1:' + server.address().port; endpoint.ws_url = 'ws://127.0.0.1:' + server.address().port; await writeFile(path, JSON.stringify(endpoint));
-  const request = publicRequest('ue427_data_batch', { project, session: 'session-A', asset: '/Game/Data', batch: batch() });
+  const request = createRequest({ operation: 'data_batch', project, session: 'session-A', asset: '/Game/Data', batch: batch() });
   await assert.rejects(editorRequest(request), error => { assert.equal(error.recovery.outcome, submitRejected ? 'rejected' : 'unknown'); assert.equal(error.recovery.mayHaveModifiedAsset, !submitRejected); assert.equal(error.recovery.replayAllowed, false); assert.equal(error.requestId, submitted.request_id); return true; });
   assert.equal(submissions, 1); assert.equal(submitted.operation, 'data_batch');
 });

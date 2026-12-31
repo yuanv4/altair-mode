@@ -1,5 +1,6 @@
+import { OPERATIONS as DOMAIN_OPERATIONS } from './contract/operations.mjs';
 import { isSha, isUuid } from './ops/ops-contract.mjs';
-import { isAbsolute } from 'node:path';
+import { isStrictAbsolute } from './fs-safety.mjs';
 import { queryRequestData } from './reading/query-contract.mjs';
 import { rejectLive } from './live-policy.mjs';
 import { propertyReadSelection, domainFieldSets } from './property-read-contract.mjs';
@@ -38,8 +39,22 @@ function assertAllowedKeys(value, allowed, label) {
   if (extra.length > 0) throw new TypeError(`${label}: unexpected key(s) ${extra.join(', ')}; allowed keys: ${allowed.join(', ')}`);
 }
 
+// Reject unexpected keys and accessors before deep snapshotting so unpreflighted
+// sibling fields cannot carry deep DAGs or invoke getters.
+function preflightEnvelopeKeys(input, allowed, label) {
+  if (!isPlainObject(input)) throw new TypeError(`${label}: expected an object; allowed keys: ${allowed.join(', ')}`);
+  const descriptors = Object.getOwnPropertyDescriptors(input);
+  const extra = [];
+  for (const key of Reflect.ownKeys(descriptors)) {
+    const descriptor = descriptors[key];
+    if (!Object.hasOwn(descriptor, 'value')) throw new TypeError(`${label}: accessors are not allowed`);
+    if (typeof key === 'string' && !allowed.includes(key)) extra.push(key);
+  }
+  if (extra.length > 0) throw new TypeError(`${label}: unexpected key(s) ${extra.join(', ')}; allowed keys: ${allowed.join(', ')}`);
+}
+
 function assertProjectAndSession(value, label, { requireSession = true } = {}) {
-  if (typeof value.project !== 'string' || !isAbsolute(value.project) || !value.project.toLowerCase().endsWith('.uproject') || CONTROL_C0.test(value.project)) {
+  if (!isStrictAbsolute(value.project, { rejectC1: true }) || !value.project.toLowerCase().endsWith('.uproject')) {
     throw new TypeError(`${label}: project must be an absolute .uproject path`);
   }
   const hasSession = value.session !== undefined;
@@ -155,8 +170,9 @@ export function createRequest(input) {
     return brandRequest({ operation: 'save_packages', project: value.project, session: value.session, packages: parseSavePackages(value.packages) });
   }
   if (input && Object.getOwnPropertyDescriptor(input, 'operation')?.value === 'actor_batch') {
+    preflightEnvelopeKeys(input, ['operation', 'project', 'session', 'asset', 'batch'], 'invalid actor batch target');
     const rawBatch = Object.getOwnPropertyDescriptor(input, 'batch')?.value;
-    if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
+    if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch, { label: 'actor batch' });
     const value = snapshot(input, 0, 'actor request', 32);
     assertAllowedKeys(value, ['operation', 'project', 'session', 'asset', 'batch'], 'invalid actor batch target');
     assertProjectAndSession(value, 'invalid actor batch target');
@@ -165,9 +181,11 @@ export function createRequest(input) {
   }
   if (input && ['read_material_structure','material_batch'].includes(Object.getOwnPropertyDescriptor(input, 'operation')?.value)) {
     const operation=Object.getOwnPropertyDescriptor(input,'operation').value;
-    const rawBatch=Object.getOwnPropertyDescriptor(input,'batch')?.value; if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
-    const value=snapshot(input,0,'material request',32), read=operation==='read_material_structure';
+    const read=operation==='read_material_structure';
     const keys=read ? ['operation','project','session','asset','name','kind','association','index'] : ['operation','project','session','asset','batch'];
+    preflightEnvelopeKeys(input, keys, 'invalid material target');
+    const rawBatch=Object.getOwnPropertyDescriptor(input,'batch')?.value; if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch, { label: 'material batch' });
+    const value=snapshot(input,0,'material request',read ? 6 : 32);
     assertAllowedKeys(value, keys, 'invalid material target');
     assertProjectAndSession(value, 'invalid material target');
     assertGameAsset(value, 'invalid material target');
@@ -191,6 +209,7 @@ export function createRequest(input) {
     return brandRequest({ operation: 'read_data_structure', project: value.project, session: value.session, asset: value.asset, ...(value.row === undefined ? {} : { row: value.row }) });
   }
   if (input && Object.getOwnPropertyDescriptor(input, 'operation')?.value === 'data_batch') {
+    preflightEnvelopeKeys(input, ['operation', 'project', 'session', 'asset', 'batch'], 'invalid data batch target');
     const rawBatch = Object.getOwnPropertyDescriptor(input, 'batch')?.value;
     if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
     const value = snapshot(input, 0, 'request', 32);
@@ -200,6 +219,7 @@ export function createRequest(input) {
     return brandRequest({ operation: 'data_batch', project: value.project, session: value.session, asset: value.asset, batch: parseDataBatch(value.batch) });
   }
   if (input && Object.getOwnPropertyDescriptor(input, 'operation')?.value === 'blueprint_batch') {
+    preflightEnvelopeKeys(input, ['operation', 'project', 'session', 'asset', 'batch'], 'invalid Blueprint batch target');
     const rawBatch = Object.getOwnPropertyDescriptor(input, 'batch')?.value;
     if (rawBatch !== undefined) preflightBatchInput(rawBatch);
     const value = snapshot(input, 0, 'request', 16);
@@ -257,7 +277,7 @@ export function createRequest(input) {
   if (!OPERATIONS.includes(operation)) throw new TypeError('unsupported bridge operation');
   if (operation === 'read') {
     const { project, asset, session } = input;
-    if (typeof project !== 'string' || !isAbsolute(project) || !project.toLowerCase().endsWith('.uproject') || CONTROL_C0.test(project)) throw new TypeError('project must be an absolute .uproject path');
+    if (!isStrictAbsolute(project, { rejectC1: true }) || !project.toLowerCase().endsWith('.uproject')) throw new TypeError('project must be an absolute .uproject path');
     if (typeof asset !== 'string' || !ASSET_PATH.test(asset)) throw new TypeError('asset must be a long package path');
     if (session !== undefined && (typeof session !== 'string' || !session || session.trim() !== session || CONTROL_C0.test(session))) throw new TypeError('invalid session');
     return brandRequest({ project, operation, asset, session, ...propertyReadSelection(input) });
@@ -265,7 +285,7 @@ export function createRequest(input) {
   if (['discover_registry', 'cached_registry_subpaths'].includes(operation)) {
     const allowed = ['operation', 'project', 'packagePath', 'recursive', 'session', 'loadIfNeeded', ...(operation === 'discover_registry' ? ['assetClass', 'tagNames'] : [])];
     if (Object.keys(input).some(key => !allowed.includes(key)) || (input.loadIfNeeded !== undefined && input.loadIfNeeded !== false)) throw new TypeError('discovery does not accept asset, view, filters or loading');
-    if (typeof input.project !== 'string' || !isAbsolute(input.project) || !input.project.toLowerCase().endsWith('.uproject') || CONTROL_C0.test(input.project)) throw new TypeError('project must be an absolute .uproject path');
+    if (!isStrictAbsolute(input.project, { rejectC1: true }) || !input.project.toLowerCase().endsWith('.uproject')) throw new TypeError('project must be an absolute .uproject path');
     if (typeof input.packagePath !== 'string' || !/^\/(?:[^\s./\\*?\x00-\x1f\x7f-\x9f]+\/)*[^\s./\\*?\x00-\x1f\x7f-\x9f]+$/.test(input.packagePath) || /[:"<>|,;'\[\]{}()&!~@#%^=+]/.test(input.packagePath)) throw new TypeError('packagePath must be a canonical package directory');
     if (input.recursive !== undefined && typeof input.recursive !== 'boolean') throw new TypeError('recursive must be a boolean');
     if (input.session !== undefined && (typeof input.session !== 'string' || !input.session || input.session.trim() !== input.session || CONTROL_C0.test(input.session))) throw new TypeError('invalid session');
@@ -283,7 +303,7 @@ export function createRequest(input) {
   if (operation !== 'status' && typeof loadIfNeeded !== 'boolean') throw new TypeError('loadIfNeeded must be a boolean');
 
   const { project, asset, session, memberNames, propertyNames, rowNames, sections, objectPaths } = input;
-  if (typeof project !== 'string' || !isAbsolute(project) || !project.toLowerCase().endsWith('.uproject') || CONTROL_C0.test(project)) {
+  if (!isStrictAbsolute(project, { rejectC1: true }) || !project.toLowerCase().endsWith('.uproject')) {
     throw new TypeError('project must be an absolute .uproject path');
   }
   if ((asset !== undefined || operation !== 'status') && (typeof asset !== 'string' || !ASSET_PATH.test(asset))) {
@@ -356,108 +376,73 @@ export function withSession(request, session) {
   return createRequest({ ...request, session });
 }
 
-/** Public tool surface: reject unknown keys and internal-only views/parameters. */
-const TOOL_REQUESTS = Object.freeze({
-  ue427_editor_status: Object.freeze({ operation: 'status', keys: Object.freeze(['project']) }),
+const editSpec = (opId, depth, keys) => Object.freeze({ opId, depth, keys: Object.freeze(keys) });
+/** Canonical edit action envelopes shared by core run(), MCP callTool(), and offline validate_edit. */
+export const EDIT_ACTION_SPECS = Object.freeze({
+  create_blueprint: editSpec('edit.create_blueprint', 6, ['action', 'project', 'session', 'asset', 'parentClass', 'kind']),
+  batch: editSpec('edit.blueprint_batch', 16, ['action', 'project', 'session', 'asset', 'batch']),
+  data_batch: editSpec('edit.data_batch', 32, ['action', 'project', 'session', 'asset', 'batch']),
+  material_batch: editSpec('edit.material_batch', 32, ['action', 'project', 'session', 'asset', 'batch']),
+  actor_batch: editSpec('edit.actor_batch', 32, ['action', 'project', 'session', 'asset', 'batch']),
+  save: editSpec('edit.save_packages', 6, ['action', 'project', 'session', 'packages']),
 });
 
-const EDIT_ACTION_SPECS = Object.freeze({
-  create_blueprint: Object.freeze({ operation: 'create_blueprint', keys: Object.freeze(['action', 'project', 'session', 'asset', 'parentClass', 'kind']) }),
-  batch: Object.freeze({ operation: 'blueprint_batch', keys: Object.freeze(['action', 'project', 'session', 'asset', 'batch']) }),
-  data_batch: Object.freeze({ operation: 'data_batch', keys: Object.freeze(['action', 'project', 'session', 'asset', 'batch']) }),
-  material_batch: Object.freeze({ operation: 'material_batch', keys: Object.freeze(['action', 'project', 'session', 'asset', 'batch']) }),
-  actor_batch: Object.freeze({ operation: 'actor_batch', keys: Object.freeze(['action', 'project', 'session', 'asset', 'batch']) }),
-  save: Object.freeze({ operation: 'save_packages', keys: Object.freeze(['action', 'project', 'session', 'packages']) }),
-});
+function formatActionValue(value) {
+  if (value === undefined) return 'undefined';
+  if (value === null) return 'null';
+  if (typeof value === 'string') return value.length <= 64 ? JSON.stringify(value) : `string(${value.length})`;
+  if (typeof value === 'boolean' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
 
-export function publicRequest(toolName, args) {
-  if (toolName === 'ue427_python') {
-    const value = snapshot(args, 0, 'python exec tool input', 16);
-    assertAllowedKeys(value, ['project', 'session', 'code', 'execution_mode', 'file_execution_scope', 'unattended', 'undo_group', 'undo_description'], 'invalid python exec tool input');
-    const { project, session, ...python } = value;
-    return createRequest({ operation: 'exec_python', project, session, python });
+// Preflight edit envelopes and nested batch descriptors before recursive snapshot().
+export function preflightEditInput(args, { expectedAction } = {}) {
+  const allowedActions = Object.keys(EDIT_ACTION_SPECS).join(', ');
+  if (!isPlainObject(args)) {
+    throw new TypeError(`invalid UE4.27 edit action: expected an object; allowed actions: ${allowedActions}`);
   }
-  if (toolName === 'ue427_play') {
-    const value = snapshot(args, 0, 'play control tool input', 16);
-    assertAllowedKeys(value, ['project', 'session', 'action', 'simulate', 'run_id', 'filter', 'limit', 'tests', 'match_prefix'], 'invalid play control tool input');
-    const { project, session, ...play } = value;
-    return createRequest({ operation: 'play_control', project, session, play });
-  }
-  if (toolName === 'ue427_inspect_runtime') {
-    const value = snapshot(args, 0, 'runtime inspect tool input', 16);
-    assertAllowedKeys(value, ['project', 'session', 'action', 'cursor', 'max_entries', 'max_bytes', 'min_verbosity', 'categories', 'contains', 'package_prefix', 'max_blueprints', 'only_with_issues', 'output_path', 'target', 'overwrite'], 'invalid runtime inspect tool input');
-    const { project, session, ...runtime } = value;
-    return createRequest({ operation: 'inspect_runtime', project, session, runtime });
-  }
-  if (toolName === 'ue427_actor_batch') {
-    const raw = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'batch')?.value : undefined;
-    if (raw !== undefined) preflightBatchDescriptor(raw);
-    const value = snapshot(args, 0, 'actor tool input', 32);
-    assertAllowedKeys(value, ['project', 'session', 'asset', 'batch'], 'invalid actor tool input');
-    return createRequest({ ...value, operation: 'actor_batch' });
-  }
-  if (toolName === 'ue427_material_inspect' || toolName === 'ue427_material_batch') {
-    const rawBatch=args && typeof args==='object' ? Object.getOwnPropertyDescriptor(args,'batch')?.value : undefined; if (rawBatch!==undefined) preflightBatchDescriptor(rawBatch);
-    const input=snapshot(args,0,'material request',32), read=toolName==='ue427_material_inspect';
-    assertAllowedKeys(input, read ? ['project','session','asset','name','kind','association','index'] : ['project','session','asset','batch'], 'invalid material input');
-    return createRequest({...input,operation:read ? 'read_material_structure' : 'material_batch'});
-  }
-  if (toolName === 'ue427_data_inspect') {
-    const input = snapshot(args);
-    assertAllowedKeys(input, ['project', 'session', 'asset', 'row'], 'invalid data structure input');
-    return createRequest({ ...input, operation: 'read_data_structure' });
-  }
-  if (toolName === 'ue427_data_batch') {
-    const rawBatch = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'batch')?.value : undefined;
-    if (rawBatch !== undefined) preflightBatchDescriptor(rawBatch);
-    const input = snapshot(args, 0, 'request', 32);
-    assertAllowedKeys(input, ['project', 'session', 'asset', 'batch'], 'invalid data batch request');
-    return createRequest({ ...input, operation: 'data_batch' });
-  }
-  if (toolName === 'ue427_search') {
-    const input = snapshot(args);
-    if (!isPlainObject(input)) throw new TypeError('invalid Blueprint search action: expected an object');
-    const action = input.action ?? 'assets';
-    if (action === 'graph') {
-      assertAllowedKeys(input, ['action', 'project', 'session', 'asset', 'graph', 'owner', 'query', 'limit'], 'invalid Blueprint search fields for action "graph"');
-      const { action: _a, ...rest } = input;
-      return createRequest({ ...rest, operation: 'discover_blueprint_graph' });
+  const actionDesc = Object.getOwnPropertyDescriptor(args, 'action');
+  if (actionDesc && !Object.hasOwn(actionDesc, 'value')) throw new TypeError('invalid UE4.27 edit action: accessors are not allowed');
+  const rawAction = actionDesc?.value;
+  let action;
+  if (expectedAction !== undefined) {
+    if (rawAction !== undefined && rawAction !== expectedAction) {
+      throw new TypeError(`${EDIT_ACTION_SPECS[expectedAction].opId} conflicts with action=${formatActionValue(rawAction)}`);
     }
-    if (action === 'assets') {
-      assertAllowedKeys(input, ['action', 'project', 'session', 'packagePath', 'recursive', 'limit'], 'invalid Blueprint search fields for action "assets"');
-      const { action: _a, ...rest } = input;
-      return createRequest({ ...rest, operation: 'search_assets' });
+    action = expectedAction;
+  } else {
+    if (typeof rawAction !== 'string' || !Object.hasOwn(EDIT_ACTION_SPECS, rawAction)) {
+      throw new TypeError(`invalid UE4.27 edit action: got ${formatActionValue(rawAction)}; expected one of ${allowedActions}`);
     }
-    throw new TypeError(`invalid Blueprint search action: got ${JSON.stringify(input.action)}; expected one of assets, graph, inventory`);
+    action = rawAction;
   }
-  if (toolName === 'ue427_edit') {
-    const rawAction = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'action')?.value : undefined;
-    const rawBatch = args && typeof args === 'object' ? Object.getOwnPropertyDescriptor(args, 'batch')?.value : undefined;
-    if (rawBatch !== undefined) {
-      if (['data_batch', 'material_batch', 'actor_batch'].includes(rawAction)) preflightBatchDescriptor(rawBatch);
-      else if (rawAction === 'batch') preflightBatchInput(rawBatch);
-    }
-    const input = snapshot(args, 0, 'request', 32);
-    if (!isPlainObject(input) || typeof input.action !== 'string' || !Object.hasOwn(EDIT_ACTION_SPECS, input.action)) {
-      throw new TypeError(`invalid UE4.27 edit action: got ${JSON.stringify(input?.action)}; expected one of ${Object.keys(EDIT_ACTION_SPECS).join(', ')}`);
-    }
-    const actionSpec = EDIT_ACTION_SPECS[input.action];
-    assertAllowedKeys(input, actionSpec.keys, `invalid UE4.27 edit fields for action "${input.action}"`);
-    const { action: _a, ...rest } = input;
-    return createRequest({ operation: actionSpec.operation, ...rest });
+  const spec = EDIT_ACTION_SPECS[action];
+  preflightEnvelopeKeys(args, spec.keys, `invalid UE4.27 edit fields for action "${action}"`);
+  const rawBatch = Object.getOwnPropertyDescriptor(args, 'batch')?.value;
+  if (rawBatch !== undefined) {
+    if (['data_batch', 'material_batch', 'actor_batch'].includes(action)) preflightBatchDescriptor(rawBatch, { label: action.replace('_', ' ') });
+    else if (action === 'batch') preflightBatchInput(rawBatch);
   }
-  const spec = TOOL_REQUESTS[toolName];
-  if (!spec) throw new TypeError(`Unsupported tool: ${toolName}`);
-  rejectLive('publicOperation', { operation: spec.operation });
-  if (args && typeof args === 'object' && !Array.isArray(args) && (Object.getPrototypeOf(args) === Object.prototype || Object.getPrototypeOf(args) === null)) {
-    for (const key of Reflect.ownKeys(args)) {
-      if (typeof key === 'string' && !spec.keys.includes(key)) throw new Error(`Unsupported argument: ${key}`);
-    }
-  }
-  args = snapshot(args);
-  if (!args || typeof args.project !== 'string') throw new Error('project is required');
-  for (const key of Object.keys(args)) {
-    if (!spec.keys.includes(key)) throw new Error(`Unsupported argument: ${key}`);
-  }
-  return createRequest({ ...args, operation: spec.operation });
+  return { action, spec };
+}
+
+// Preflight offline action=validate_edit envelopes before recursive snapshot().
+// Returns the inner edit spec so callers bound the outer snapshot to spec.depth + 1.
+export function preflightValidateEditEnvelope(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const actionDesc = Object.getOwnPropertyDescriptor(input, 'action');
+  if (actionDesc && !Object.hasOwn(actionDesc, 'value')) throw new TypeError('validate_edit arguments: accessors are not allowed');
+  if (actionDesc?.value !== 'validate_edit') return null;
+  preflightEnvelopeKeys(input, ['action', 'edit'], 'validate_edit arguments');
+  return preflightEditInput(Object.getOwnPropertyDescriptor(input, 'edit')?.value).spec;
+}
+
+/** Validate complete offline ue427_edit arguments (including documented action="save") for validate_edit. */
+export function validateEditRequest(args) {
+  const { spec } = preflightEditInput(args);
+  const input = snapshot(args, 0, 'request', spec.depth);
+  assertAllowedKeys(input, spec.keys, `invalid UE4.27 edit fields for action "${input.action}"`);
+  const { action: _a, ...rest } = input;
+  return createRequest({ operation: DOMAIN_OPERATIONS[spec.opId].wireOperation, ...rest });
 }

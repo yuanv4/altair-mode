@@ -8,7 +8,7 @@ import { installTransport } from '../fixtures/support-v2-transport.mjs';
 import { editorRequest, lookupEditorRequest } from '../../src/client.js';
 import { createServer } from 'node:http';
 import { summarize } from '../../src/presentation.mjs';
-import { createRequest, statusRequest, publicRequest, withSession, isRequest } from '../../src/request.mjs';
+import { createRequest, statusRequest, withSession, isRequest } from '../../src/request.mjs';
 import { MAX_MODEL_BYTES, MAX_REQUEST_BYTES, operationEffect } from '../../src/contract/wire.mjs';
 import { BUILD_ID } from '../fixtures/support.mjs';
 
@@ -194,7 +194,7 @@ test('mailbox rejects inherited and copied request brands before publication', a
   for (const symbol of Object.getOwnPropertySymbols(valid)) Object.defineProperty(copied, symbol, Object.getOwnPropertyDescriptor(valid, symbol));
   assert.equal(isRequest(valid), true);
   assert.equal(isRequest(withSession(valid, 'session-A')), true);
-  assert.equal(isRequest(publicRequest('ue427_editor_status', { project })), true);
+  assert.equal(isRequest(statusRequest(project)), true);
   for (const forged of [inherited, copied]) {
     assert.equal(isRequest(forged), false);
     await assert.rejects(editorRequest(forged), TypeError);
@@ -391,7 +391,7 @@ test('asset identity accepts UE case variations but rejects different packages a
       return true;
     });
     const published = await nextRequest(mailbox);
-    await respond(mailbox, published, { asset: returned });
+    await respond(mailbox, published, { build_id: BUILD_ID, asset: returned });
     await result;
   }
 });
@@ -470,7 +470,7 @@ for (const [name, extra, pattern, code] of [
     return true;
   });
   const request = await nextRequest(mailbox);
-  await respond(mailbox, request, extra);
+  await respond(mailbox, request, { build_id: BUILD_ID, ...extra });
   await rejected;
 });
 
@@ -497,7 +497,7 @@ test('explicit false supports legacy native success', async (t) => {
   const promise = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/A', loadIfNeeded: false }));
   const request = await nextRequest(mailbox);
   assert.equal(request.load_if_needed, false);
-  await respond(mailbox, request, { capabilities: undefined, load_if_needed: undefined, was_loaded: undefined, loaded_by_request: undefined });
+  await respond(mailbox, request, { build_id: BUILD_ID, capabilities: undefined, load_if_needed: undefined, was_loaded: undefined, loaded_by_request: undefined });
   assert.equal((await promise).report.status, 'ok');
 });
 
@@ -598,7 +598,7 @@ test('receipt reader preserves data beyond the former 4 MiB cap while model outp
   const promise = editorRequest(createRequest({ project, operation: 'inspect', loadIfNeeded: false, asset: '/Game/Large' }));
   const request = await nextRequest(mailbox);
   const payload = '界'.repeat(2 * 1024 * 1024);
-  const receiptPath = await respond(mailbox, request, { asset: '/Game/Large', graphs: [{ payload }] });
+  const receiptPath = await respond(mailbox, request, { build_id: BUILD_ID, asset: '/Game/Large', graphs: [{ payload }] });
   const result = await promise;
   assert.equal(result.report.graphs[0].payload, payload);
   assert.equal(JSON.parse(await readFile(receiptPath, 'utf8')).graphs[0].payload, payload);

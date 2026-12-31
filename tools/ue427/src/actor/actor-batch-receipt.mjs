@@ -1,4 +1,4 @@
-import { componentScalar } from '../blueprint/blueprint-batch.mjs';
+import { componentScalar } from '../contract/batch-primitives.mjs';
 
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const exactKeys = (v, required, optional = []) => object(v) && required.every(k => Object.hasOwn(v, k)) && Object.keys(v).every(k => required.includes(k) || optional.includes(k));

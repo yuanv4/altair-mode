@@ -12,7 +12,7 @@ test('public inventory export, core and renderer stay offline', async () => {
   const listDirectory = async () => ({ entries: [{ name: 'A.uasset', type: 'file' }], skipped: {} });
   const core = createUE427Service({ editorRequest: forbidden, manageBridge: forbidden,
     policy: { authorize: forbidden, assertWritable: forbidden }, listDirectory });
-  const result = await core.execute('ue427_asset_inventory', args);
+  const result = await core.run('search.inventory', args);
   assert.deepEqual(result, await inventoryAssets(args, { listDirectory }));
   assert.equal(toolDefinitions.find(def => def.name === 'ue427_search').effect, 'read');
   assert.equal(result.entries[0].packagePath, '/Game/A');

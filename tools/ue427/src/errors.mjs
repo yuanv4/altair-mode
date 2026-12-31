@@ -12,6 +12,7 @@ export const CODES = Object.freeze({
   editorBusy: 'editor_busy',
   invalidArgs: 'invalid_args',
   operationFailed: 'operation_failed',
+  runtimeMismatch: 'runtime_mismatch',
   // Native bridge maintenance
   serverBuildMismatch: 'server_build_mismatch',
   unsafePath: 'unsafe_path',

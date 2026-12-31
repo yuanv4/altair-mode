@@ -1,8 +1,12 @@
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
+import { sameFileIdentity } from '../fs-safety.mjs';
 
 const DEFAULT_MAX_DIAGNOSTICS = 100;
-const DEFAULT_MAX_LOG_BYTES = 4 * 1024 * 1024;
+const DEFAULT_MAX_LOG_BYTES = 64 * 1024 * 1024;
+const STREAM_CHUNK_BYTES = 64 * 1024;
+const SUCCESS_MARKER_RE = /Total execution time:|BUILD SUCCESS(?:FUL)?\b|AutomationTool exiting with ExitCode=0\b|Build succeeded/i;
 
 // Trailing wrapper lines that report an exit status rather than the root cause.
 const SUMMARY_ONLY_PATTERNS = [
@@ -36,9 +40,7 @@ function classifyLogCategoryStage(category) {
   return 'uat';
 }
 
-export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS } = {}) {
-  const input = typeof text === 'string' ? text : String(text ?? '');
-  const lines = input.split(/\r?\n/);
+export function createBuildDiagnosticsParser({ exitCode = null, maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS } = {}) {
   const diagnostics = [];
   let truncated = false;
   let firstCausalError = null;
@@ -47,6 +49,8 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
   let inUhtSection = false;
   let sawLiveCoding = false;
   let liveCodingSucceeded = false;
+  let sawSuccessMarker = false;
+  let lineNumber = 0;
 
   const pushDiag = (entry) => {
     if (entry.severity === 'error') {
@@ -60,10 +64,11 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
     diagnostics.push(entry);
   };
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const raw = lines[i];
+  function feedLine(raw) {
+    lineNumber += 1;
+    if (!sawSuccessMarker && SUCCESS_MARKER_RE.test(raw)) sawSuccessMarker = true;
     const line = raw.trim();
-    if (!line) continue;
+    if (!line) return;
 
     if (/Parsing headers for\b|UnrealHeaderTool/i.test(line)) inUhtSection = true;
     if (/Reflection code generated for\b|Building \d+ actions with/i.test(line)) inUhtSection = false;
@@ -84,10 +89,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: m[3],
         message: m[4].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = MSVC_COMPILE_RE.exec(line))) {
@@ -99,10 +104,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: m[3] ? Number.parseInt(m[3], 10) : null,
         code: m[5],
         message: m[6].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = UHT_FILE_ERROR_RE.exec(line))) {
@@ -114,10 +119,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: 'UHT',
         message: m[4].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = CLANG_COMPILE_RE.exec(line))) {
@@ -129,10 +134,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: Number.parseInt(m[3], 10),
         code: null,
         message: m[5].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = LLD_LINK_RE.exec(line))) {
@@ -144,10 +149,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: 'LLD',
         message: m[2].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = KOTLIN_GRADLE_RE.exec(line))) {
@@ -159,10 +164,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: Number.parseInt(m[3], 10),
         code: 'GRADLE',
         message: m[4].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = GRADLE_TASK_FAIL_RE.exec(line))) {
@@ -174,10 +179,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: 'GRADLE_TASK',
         message: `Task ${m[1]} FAILED`,
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if (GRADLE_FAILURE_RE.test(line)) {
@@ -189,10 +194,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: 'GRADLE',
         message: line,
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly: true,
       });
-      continue;
+      return;
     }
 
     if ((m = UE_LOG_RE.exec(line))) {
@@ -204,10 +209,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: m[1],
         message: m[3].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if ((m = UBT_ERROR_RE.exec(line))) {
@@ -222,10 +227,10 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: stage.toUpperCase(),
         message: m[1].trim(),
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly,
       });
-      continue;
+      return;
     }
 
     if (summaryOnly || /Live coding failed/i.test(line)) {
@@ -237,42 +242,53 @@ export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = 
         column: null,
         code: summaryOnly ? null : 'LIVE_CODING',
         message: line,
-        rawLineNumber: i + 1,
+        rawLineNumber: lineNumber,
         summaryOnly: true,
       });
     }
   }
 
-  const successMarker = liveCodingSucceeded || /Total execution time:|BUILD SUCCESS(?:FUL)?\b|AutomationTool exiting with ExitCode=0\b|Build succeeded/i.test(input);
-  const succeeded = errorCount === 0 && (exitCode == null ? successMarker : exitCode === 0);
+  function finish() {
+    const successMarker = liveCodingSucceeded || sawSuccessMarker;
+    const succeeded = errorCount === 0 && (exitCode == null ? successMarker : exitCode === 0);
 
-  const stage = firstCausalError
-    ? firstCausalError.stage
-    : succeeded
-      ? 'succeeded'
-      : sawLiveCoding ? 'live_coding' : 'unknown';
+    const stage = firstCausalError
+      ? firstCausalError.stage
+      : succeeded
+        ? 'succeeded'
+        : sawLiveCoding ? 'live_coding' : 'unknown';
 
-  const stripInternal = (d) => ({
-    stage: d.stage,
-    severity: d.severity,
-    file: d.file,
-    line: d.line,
-    column: d.column,
-    code: d.code,
-    message: d.message,
-    rawLineNumber: d.rawLineNumber,
-  });
+    const stripInternal = (d) => ({
+      stage: d.stage,
+      severity: d.severity,
+      file: d.file,
+      line: d.line,
+      column: d.column,
+      code: d.code,
+      message: d.message,
+      rawLineNumber: d.rawLineNumber,
+    });
 
-  return {
-    stage,
-    succeeded,
-    exitCode,
-    firstCausalError: firstCausalError ? stripInternal(firstCausalError) : null,
-    errorCount,
-    warningCount,
-    diagnostics: diagnostics.map(stripInternal),
-    truncated,
-  };
+    return {
+      stage,
+      succeeded,
+      exitCode,
+      firstCausalError: firstCausalError ? stripInternal(firstCausalError) : null,
+      errorCount,
+      warningCount,
+      diagnostics: diagnostics.map(stripInternal),
+      truncated,
+    };
+  }
+
+  return { feedLine, finish };
+}
+
+export function parseBuildDiagnostics(text, { exitCode = null, maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS } = {}) {
+  const input = typeof text === 'string' ? text : String(text ?? '');
+  const parser = createBuildDiagnosticsParser({ exitCode, maxDiagnostics });
+  for (const raw of input.split(/\r?\n/)) parser.feedLine(raw);
+  return parser.finish();
 }
 
 export function diagnoseBuildLogFile(logPath, { maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS, maxBytes = DEFAULT_MAX_LOG_BYTES, exitCode = null } = {}) {
@@ -280,20 +296,38 @@ export function diagnoseBuildLogFile(logPath, { maxDiagnostics = DEFAULT_MAX_DIA
     throw new TypeError('logPath must be an absolute file path');
   }
   const resolved = resolve(logPath);
-  const fd = openSync(resolved, 'r');
+  const pre = lstatSync(resolved, { bigint: true });
+  if (pre.isSymbolicLink() || !pre.isFile()) {
+    throw new Error(`Log path is not a regular file: ${resolved}`);
+  }
+  const openFlags = fsConstants.O_RDONLY | (process.platform !== 'win32' && typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0);
+  const fd = openSync(resolved, openFlags);
   try {
-    const st = fstatSync(fd);
-    if (!st.isFile()) throw new Error(`Log path is not a regular file: ${resolved}`);
-    const buffer = Buffer.allocUnsafe(Math.min(st.size, maxBytes));
-    let size = 0;
-    while (size < buffer.length) {
-      const n = readSync(fd, buffer, size, buffer.length - size, null);
-      if (!n) break;
-      size += n;
+    const st = fstatSync(fd, { bigint: true });
+    if (!st.isFile() || !sameFileIdentity(pre, st)) {
+      throw new Error(`Log path is not a regular file: ${resolved}`);
     }
-    const logTruncated = size < st.size;
-    const result = parseBuildDiagnostics(buffer.toString('utf8', 0, size), { maxDiagnostics, exitCode });
-    if (logTruncated && exitCode == null && result.succeeded) { result.succeeded = false; result.stage = 'unknown'; }
-    return { logPath: resolved, logBytes: st.size, logTruncated, ...result };
+    const logBytes = Number(st.size);
+    const limit = Math.min(logBytes, maxBytes);
+    const parser = createBuildDiagnosticsParser({ exitCode, maxDiagnostics });
+    const decoder = new StringDecoder('utf8');
+    const chunk = Buffer.allocUnsafe(Math.min(STREAM_CHUNK_BYTES, Math.max(1, limit)));
+    let remaining = limit;
+    let carry = '';
+    while (remaining > 0) {
+      const n = readSync(fd, chunk, 0, Math.min(chunk.length, remaining), null);
+      if (!n) break;
+      remaining -= n;
+      const text = carry + decoder.write(chunk.subarray(0, n));
+      const parts = text.split(/\r?\n/);
+      carry = parts.pop() ?? '';
+      for (const line of parts) parser.feedLine(line);
+    }
+    const tail = carry + decoder.end();
+    if (tail) parser.feedLine(tail);
+    const logTruncated = (limit - remaining) < logBytes;
+    const result = parser.finish();
+    if (logTruncated && result.succeeded) { result.succeeded = false; result.stage = 'unknown'; }
+    return { logPath: resolved, logBytes, logTruncated, ...result };
   } finally { closeSync(fd); }
 }

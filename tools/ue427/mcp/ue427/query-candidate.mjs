@@ -1,8 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
-import { isStrictAbsolute, localPath, projectPath, readBytes, resolveLocal, utf8 } from './files.mjs';
-import { sessionQueryRoot } from './query.mjs';
+import { createHash } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { isStrictAbsolute, localPath, projectPath, readBytes, resolveLocal, utf8, writeAtomic } from './files.mjs';
+import { parseManifest, sessionQueryRoot } from './query.mjs';
 import { editorRequest } from '../../src/client.js';
 import { createRequest } from '../../src/request.mjs';
 import { QUERY_BRIDGE_BUILD, QUERY_POLICY, QUERY_VERSION, recipeQueryPlan } from '../../src/reading/query-contract.mjs';
@@ -35,7 +35,8 @@ export async function planCandidate({ project, session, candidate, replace = fal
   project = await projectPath(project);
   const root = sessionQueryRoot(project, session);
   if (!root) throw new TypeError('Specify the active Editor session GUID');
-  const evidence = JSON.parse(utf8(await readBytes(await localPath(resolve(candidate)), manifestLimit)));
+  if (!isStrictAbsolute(candidate)) throw new TypeError('Expected an absolute query candidate JSON path');
+  const evidence = parseManifest(utf8(await readBytes(await localPath(candidate), manifestLimit, signal)));
   checkCandidate(evidence);
   if (plan && (plan.recipeId !== evidence.recipeId || plan.queryHash !== evidence.queryHash)) throw new Error('Candidate does not match requested query');
   if (typeof evidence.path !== 'string' || !evidence.path.toLowerCase().endsWith('.dll')) throw new TypeError('Expected candidate DLL');
@@ -69,15 +70,17 @@ export async function planCandidate({ project, session, candidate, replace = fal
     await localPath(root);
     const existing = await current();
     if ((existing && digest(existing)) !== (previous && digest(previous))) throw new Error('Session manifest changed during approval');
-    try { await writeFile(path, image, { flag: 'wx' }); }
-    catch (error) { if (error.code !== 'EEXIST') throw error; }
-    if (digest(await readBytes(await localPath(path, root), imageLimit)) !== sha256) throw new Error('Staged DLL digest mismatch');
-    if (!previous) await writeFile(manifest, data, { flag: 'wx' });
-    else if (digest(previous) !== pin) {
-      const temp = join(root, randomUUID() + '.tmp');
-      await writeFile(temp, data, { flag: 'wx' });
-      try { await rename(temp, manifest); }
-      catch (error) { await unlink(temp); throw error; }
+    await writeAtomic(path, image, {
+      root,
+      immutable: true,
+      signal,
+      onConflict: () => { throw new Error('Staged DLL digest mismatch'); },
+    });
+    if (digest(await readBytes(await localPath(path, root), imageLimit, signal)) !== sha256) throw new Error('Staged DLL digest mismatch');
+    if (!previous) {
+      await writeAtomic(manifest, data, { root, exclusive: true, signal });
+    } else if (digest(previous) !== pin) {
+      await writeAtomic(manifest, data, { root, immutable: false, signal });
     }
   }
   return { publish, entry, manifest, manifestSha256: pin, engineBuildId, sourcePath, alreadyStaged: Boolean(previous && digest(previous) === pin), sourceSha256: evidence.sourceSha256,

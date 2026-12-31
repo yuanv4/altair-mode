@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createAutoMaintenance } from '../../src/auto-maintenance.js';
-import { BUNDLED_BUILD_ID } from '../../src/bridge-compatibility.js';
 import { BUILD_ID } from '../../src/contract/wire.mjs';
 import { summarize } from '../../src/presentation.mjs';
 import { createRequest } from '../../src/request.mjs';
@@ -27,7 +26,7 @@ function fixture({ check = {}, live = {}, manager, request: requestHandler } = {
     async editorRequest(value, options) {
       calls.push(value);
       if (requestHandler) return requestHandler(value, options);
-      return { report: { status: value.operation === 'status' ? 'ready' : 'ok', session: 'session-1', build_id: BUNDLED_BUILD_ID, capabilities: CAPABILITIES, ...live }, receiptPath: 'real-receipt', elapsedMs: 4 };
+      return { report: { status: value.operation === 'status' ? 'ready' : 'ok', session: 'session-1', build_id: BUILD_ID, capabilities: CAPABILITIES, ...live }, receiptPath: 'real-receipt', elapsedMs: 4 };
     },
   });
   return { run, calls };
@@ -64,7 +63,7 @@ for (const receiptPath of ['busy-inspect-receipt', undefined]) test(`busy inspec
   const { run, calls } = fixture({
     request: async (value) => {
       if (value.operation === 'status') {
-        return { report: { status: 'ready', session: 'session-1', build_id: BUNDLED_BUILD_ID, capabilities: CAPABILITIES }, receiptPath: 'handshake', elapsedMs: 1 };
+        return { report: { status: 'ready', session: 'session-1', build_id: BUILD_ID, capabilities: CAPABILITIES }, receiptPath: 'handshake', elapsedMs: 1 };
       }
       throw Object.assign(new Error('Editor rejected inspection: pie_active'), { code: 'editor_busy', nativeError: 'pie_active', requestId: 'inspect-id', recovery: { publication: 'published', outcome: 'rejected', replayAllowed: false }, ...(receiptPath === undefined ? {} : { receiptPath }) });
     },
@@ -84,7 +83,7 @@ test('large native busy errors retain model-visible classification and recovery'
   const nativeError = '错误'.repeat(20000);
   const error = withRecovery(Object.assign(new Error(nativeError), { code: 'editor_busy', nativeError }), { published: true, operation: 'inspect', requestId: 'inspect-id', receiptPath: 'inspect-receipt', receiptReceived: true });
   const { run, calls } = fixture({ request: async value => {
-    if (value.operation === 'status') return { report: { status: 'ready', session: 'session-1', build_id: BUNDLED_BUILD_ID, capabilities: CAPABILITIES }, receiptPath: 'handshake', elapsedMs: 1 };
+    if (value.operation === 'status') return { report: { status: 'ready', session: 'session-1', build_id: BUILD_ID, capabilities: CAPABILITIES }, receiptPath: 'handshake', elapsedMs: 1 };
     throw error;
   } });
   const text = summarize(await run(request()));
@@ -191,7 +190,7 @@ test('cancellation before and after check stops further work', async () => {
 });for (const failingOperation of ['status', 'inspect']) test(`${failingOperation} timeout never builds or replays`, async () => {
   const { run, calls } = fixture({ request: async (value) => {
     if (value.operation === failingOperation) throw Error('receipt timed out; request was not replayed');
-    return { report: { status: 'ready', session: 's', build_id: BUNDLED_BUILD_ID, capabilities: CAPABILITIES }, receiptPath: 'receipt', elapsedMs: 1 };
+    return { report: { status: 'ready', session: 's', build_id: BUILD_ID, capabilities: CAPABILITIES }, receiptPath: 'receipt', elapsedMs: 1 };
   } });
   await assert.rejects(run(request()), /timed out/);
   assert.equal(calls.filter((call) => typeof call === 'string').length, 1);

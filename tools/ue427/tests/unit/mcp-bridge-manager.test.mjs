@@ -154,6 +154,7 @@ test('old installation stays outdated even with a matching prior cache and after
   const descriptor = path.join(f.sourceRoot, 'UE427EditorBridge.uplugin');
   const version = (Version, VersionName) => f.put(descriptor, { Version, VersionName, Installed: true, EnabledByDefault: true });
   await version(19, '0.12.4');
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const old = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(old.outcome, 'deployed', old.error);
   assert.equal((await f.manage(f.args)).installed, 'cache_verified');
@@ -172,6 +173,7 @@ test('old installation stays outdated even with a matching prior cache and after
 
 test('deploy installs shared engine plugin, leaves project unchanged when enabled by default', async t => {
   const f = await fixture(t);
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy', reopenEditor: true }, { approve: f.approve });
   assert.equal(result.outcome, 'deployed', result.error);
   assert.equal(result.outcome, 'deployed');
@@ -189,6 +191,7 @@ test('deploy installs shared engine plugin, leaves project unchanged when enable
 
 test('a read-only check hashes the installed source and DLL once and observes changes on the next call', async t => {
   const f = await fixture(t);
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const deployed = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(deployed.outcome, 'deployed', deployed.error);
   const source = path.join(deployed.pluginPath, 'Source/Test.cpp');
@@ -213,6 +216,7 @@ test('a read-only check hashes the installed source and DLL once and observes ch
 
 test('shared engine installation is visible to two projects', async t => {
   const f = await fixture(t);
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const deployed = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(deployed.outcome, 'deployed', deployed.error);
   const secondProject = path.join(path.dirname(f.project), 'Other.uproject');
@@ -227,6 +231,7 @@ test('DisableEnginePluginsByDefault requires separately approved explicit enable
   const f = await fixture(t);
   const original = { EngineAssociation: '4.27', DisableEnginePluginsByDefault: true, Keep: 7 };
   await fs.writeFile(f.project, JSON.stringify(original));
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.outcome, 'deployed', result.error);
   assert.equal(f.counters.approvals.length, 3);
@@ -239,6 +244,7 @@ test('explicit project disable requires separate approval and writes only that o
   const original = JSON.parse(await fs.readFile(f.project));
   original.Plugins.push({ Name: 'UE427EditorBridge', Enabled: false, Extra: 'preserve' });
   await fs.writeFile(f.project, JSON.stringify(original));
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.outcome, 'deployed', result.error);
   assert.match(f.counters.approvals[2], /Enable UE427EditorBridge/);
@@ -300,6 +306,7 @@ test('renamed bridge folder is detected by its descriptor, not only folder name'
 
 test('duplicate appearing during approval blocks replacement', async t => {
   const f = await fixture(t);
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({...f.args, action:'deploy'}, {approve:async reason => {
     if (reason.startsWith('Deploy')) await f.put(path.join(f.engineRoot, 'Engine/Plugins/OtherCopy/UE427EditorBridge.uplugin'), {});
     return true;
@@ -368,7 +375,8 @@ test('another engine cannot override an open or unidentified project, and unknow
 
 test('a new affected process at final replacement blocks deployment and refreshes counts', async t => {
   let count = 0;
-  const f = await fixture(t, { editors: async () => ++count === 3 ? [{}] : [] });
+  const f = await fixture(t, { editors: async () => ++count === 4 ? [{}] : [] });
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.errorCode, 'editor_busy');
   assert.equal(result.editorScope.unknown, 1);
@@ -378,7 +386,7 @@ test('a new affected process at final replacement blocks deployment and refreshe
 
 test('build failure returns retained diagnostic path without deploying', async t => {
   const f = await fixture(t, { build: async () => { throw new Error('mock UAT failure'); } });
-  const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
+  const result = await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve });
   assert.equal(result.outcome, 'failed');
   assert.match(result.error, /mock UAT failure/);
   assert.ok(result.logPath);
@@ -393,6 +401,7 @@ test('failed replacement restores old plugin and leaves project unchanged', asyn
   const plugin = path.join(f.engineRoot, 'Engine/Plugins/UE427EditorBridge');
   await f.put(path.join(plugin, 'old.txt'), 'old plugin');
   const original = await fs.readFile(f.project, 'utf8');
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.outcome, 'failed');
   assert.equal(await fs.readFile(path.join(plugin, 'old.txt'), 'utf8'), 'old plugin');
@@ -406,6 +415,7 @@ test('failed replacement restores old plugin and leaves project unchanged', asyn
 
 test('project mutation in approval is rejected before installation', async t => {
   const f = await fixture(t);
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: async reason => {
     if (reason.startsWith('Deploy')) await fs.appendFile(f.project, '\n');
     return true;
@@ -417,6 +427,7 @@ test('project mutation in approval is rejected before installation', async t => 
 test('editor launched during approval blocks final replacement', async t => {
   let busy = false;
   const f = await fixture(t, { editors: async () => busy ? [{ ProcessId: 1 }] : [] });
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: async reason => {
     if (reason.startsWith('Deploy')) busy = true;
     return true;
@@ -452,7 +463,7 @@ test('cancelled build is awaited and never deployed', async t => {
   const controller = new AbortController();
   let drained = false;
   const f = await fixture(t, { build: async () => { controller.abort(); await Promise.resolve(); drained = true; } });
-  const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve, signal: controller.signal });
+  const result = await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve, signal: controller.signal });
   assert.equal(result.outcome, 'cancelled');
   assert.equal(drained, true);
   await assert.rejects(fs.stat(result.pluginPath), { code: 'ENOENT' });
@@ -463,6 +474,7 @@ test('engine-wide deploy lock refuses overlapping transactions from any project'
   const secondProject = path.join(path.dirname(f.project), 'Other.uproject');
   await f.put(secondProject, { EngineAssociation: '4.27', Plugins: [] });
   await f.put(path.join(f.engineRoot, '.dsh-bridge-deploy.lock'), 'existing lock');
+  assert.equal((await f.manage({ ...f.args, project: secondProject, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, project: secondProject, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.errorCode, 'deploy_busy');
 });
@@ -493,12 +505,13 @@ test('cancellation during staging prevents the first transaction rename', async 
   const controller = new AbortController();
   let probes = 0, transactionRenames = 0;
   const f = await fixture(t, {
-    editors: async () => { if (++probes === 3) controller.abort(); return []; },
+    editors: async () => { if (++probes === 4 && controller.signal.aborted === false) controller.abort(); return []; },
     rename: async (from, to) => { if (path.basename(from) === 'stage' || path.basename(to) === 'plugin') transactionRenames++; return fs.rename(from, to); },
   });
   const plugin = path.join(f.engineRoot, 'Engine/Plugins/UE427EditorBridge');
   await f.put(path.join(plugin, 'old.txt'), 'old plugin');
   const original = await fs.readFile(f.project, 'utf8');
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve, signal: controller.signal });
   assert.equal(result.outcome, 'cancelled');
   assert.equal(transactionRenames, 0);
@@ -573,6 +586,7 @@ test('cancellation after transaction begins completes deployment', async t => {
   } });
   const plugin = path.join(f.engineRoot, 'Engine/Plugins/UE427EditorBridge');
   await f.put(path.join(plugin, 'old.txt'), 'old plugin');
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve, signal: controller.signal });
   assert.equal(result.outcome, 'deployed', result.error);
   assert.equal(await fs.readFile(path.join(result.backupPath, 'plugin/old.txt'), 'utf8'), 'old plugin');
@@ -584,6 +598,7 @@ test('post-commit reopen denial, cancellation and error retain deployment', asyn
   for (const mode of ['denial', 'cancel', 'error']) {
     const controller = new AbortController();
     const f = await fixture(t, { reopen: async () => { throw new Error('launch failed'); } });
+    assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
     const result = await f.manage({ ...f.args, action: 'deploy', reopenEditor: true }, {
       signal: controller.signal, approve: async reason => {
         if (reason.startsWith('Launch')) { if (mode === 'cancel') controller.abort(); if (mode === 'denial') return false; }
@@ -616,6 +631,7 @@ test('additional plugin directories are scanned initially and again before repla
     if (timing === 'initial') await f.put(copy, {});
     const checked = await f.manage(f.args);
     assert.deepEqual(checked.conflicts.filter((conflict) => conflict.kind === 'additional_copy').map((conflict) => conflict.path), timing === 'initial' ? [path.dirname(copy)] : []);
+    if (timing === 'approval') assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
     const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: async reason => { if (timing === 'approval' && reason.startsWith('Deploy')) await f.put(copy, {}); return true; } });
     assert.equal(result.errorCode, timing === 'initial' ? 'duplicate_plugin_conflict' : 'target_changed');
     await assert.rejects(fs.stat(result.pluginPath), { code: 'ENOENT' });
@@ -640,6 +656,7 @@ for (const [location, group] of [
   assert.match(checked.pluginScanScopeLimitations.join(' '), /ExtraSearchPaths.*offline/);
   assert.match(checked.pluginScanScopeLimitations.join(' '), /platform.*conservatively/);
   assert.deepEqual(checked.conflicts.filter((conflict) => conflict.kind === group + '_copy').map((conflict) => conflict.path), timing === 'initial' ? [root] : []);
+  if (timing === 'approval') assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: async reason => {
     if (timing === 'approval' && reason.startsWith('Deploy')) await f.put(copy, {});
     return true;
@@ -658,6 +675,7 @@ test('plugin content is not searched for nested descriptors', async t => {
 
 test('failed deploy lock cleanup preserves committed result and reports warning', async t => {
   const f = await fixture(t, { unlinkDeployLock: async () => { throw new Error('injected lock cleanup failure'); } });
+  assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
   const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.outcome, 'deployed');
   assert.match(result.lockCleanupWarning, /injected lock cleanup failure/);
@@ -850,8 +868,7 @@ async function opsFixture(t) {
   const session = randomUUID();
   const plugin = path.join(f.engineRoot, 'Engine/Plugins/UE427EditorBridge');
   const modulePath = path.join(plugin, 'Binaries/Win64/UE4Editor-UE427EditorBridge.dll');
-  const runtime = { ...identity(c), epoch: 'a'.repeat(32), activeManifestSha256: '', modules: {},
-    builtinDomains: [], diagnostics: {} };
+  const runtime = { ...identity(c), epoch: 'a'.repeat(32), activeManifestSha256: '', modules: {}, diagnostics: {} };
   const peers = new Map();
   const publications = [];
   const counters = { grants: 0, reloads: 0, failCommit: false, mode: 'ok', running: false, generation: 0 };
@@ -1162,4 +1179,38 @@ test('Ops distinguishes pre-publication cancellation from interrupted activation
     assert.equal(await readOpsTrust(f.c), null);
   }
   assert.equal(f.counters.reloads, 4);
+});
+
+test('custom sourceRoot cold deploy fails closed even with legacy requirePrepared:false until prepared', async t => {
+  const f = await fixture(t);
+  const denied = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve, requirePrepared: false });
+  assert.equal(denied.outcome, 'failed');
+  assert.equal(denied.errorCode, 'approval_denied');
+  assert.equal(denied.error, 'Deploy requires a prepared kernel cache. Run prepare separately.');
+  assert.equal(f.counters.approvals.length, 0);
+  assert.equal(f.counters.builds, 0);
+  await assert.rejects(fs.stat(path.join(f.engineRoot, 'Engine/Plugins/UE427EditorBridge')), { code: 'ENOENT' });
+
+  const prepared = await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve });
+  assert.equal(prepared.outcome, 'prepared', prepared.error);
+  const deployed = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve, requirePrepared: false });
+  assert.equal(deployed.outcome, 'deployed', deployed.error);
+  assert.equal(f.counters.builds, 1);
+  assert.ok(await fs.stat(deployed.pluginPath));
+});
+
+test('check advertises hot_update_available only when the kernel is cache_verified, not current_unverified', async t => {
+  const f = await opsFixture(t);
+  const verified = await f.invoke({}, 'check');
+  assert.equal(verified.installed, 'cache_verified');
+  assert.equal(verified.opsDeployment, 'hot_update_available');
+
+  // Tamper the cache DLL so the installed kernel becomes current_unverified.
+  const cacheEntries = await fs.readdir(f.cacheRoot);
+  const kernelDir = cacheEntries.find(name => !name.startsWith('ops') && !name.endsWith('.lock'));
+  const cacheDll = path.join(f.cacheRoot, kernelDir, 'package/Binaries/Win64/UE4Editor-UE427EditorBridge.dll');
+  await fs.writeFile(cacheDll, 'tampered-cache-dll');
+  const unverified = await f.invoke({}, 'check');
+  assert.equal(unverified.installed, 'current_unverified');
+  assert.equal(unverified.opsDeployment, undefined);
 });

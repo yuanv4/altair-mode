@@ -20,7 +20,7 @@ function fixture(linked = true) {
   r.graph_count = 1; r.node_count = 2; r.pin_count = 2;
   return r;
 }
-function run(r, options = {}) { return indexWidgetFirstHop({ project: r.project, session: r.session, build: BUILD_ID, receipt: JSON.stringify(r), maxInputBytes: 100000, maxWidgets: 100, maxGraphs: 100, maxNodes: 100, maxPins: 100, maxLinks: 100, ...options }); }
+function run(r, options = {}) { return indexWidgetFirstHop({ project: r.project, session: r.session, build: BUILD_ID, receipt: JSON.stringify(r), maxInputBytes: 100000, maxWidgets: 100, maxGraphs: 100, maxNodes: 100, maxEdges: 100, maxPins: 100, maxLinks: 100, ...options }); }
 const status = r => run(r).widgets[0].status;
 
 test('reports reciprocal first hop with exact identities and no runtime claim', () => {
@@ -162,7 +162,19 @@ test('large synthetic graph resolves each widget by its own identity', () => {
 });
 
 test('rejects invalid identity, protocol and budget inputs', () => {
-  for (const opt of [{ session: 'other' }, { build: 'old' }, { receipt: '{' }, { maxNodes: -1 }]) assert.throws(() => run(fixture(), opt));
+  for (const opt of [{ session: 'other' }, { build: 'old' }, { receipt: '{' }, { maxNodes: -1 }, { maxEdges: undefined }, { maxEdges: -1 }, { maxEdges: '1' }, { maxEdges: null }]) assert.throws(() => run(fixture(), opt));
+});
+
+test('maxEdges and maxLinks enforce independent budgets when unequal', () => {
+  const edgeLimited = run(fixture(), { maxEdges: 0, maxLinks: 100 });
+  assert.equal(edgeLimited.complete, false);
+  assert.ok(edgeLimited.reasons.includes('budget_edges'), JSON.stringify(edgeLimited.reasons));
+  assert.ok(!edgeLimited.reasons.includes('budget_links'), JSON.stringify(edgeLimited.reasons));
+
+  const linkLimited = run(fixture(), { maxEdges: 100, maxLinks: 0 });
+  assert.equal(linkLimited.complete, false);
+  assert.ok(linkLimited.reasons.includes('budget_links'), JSON.stringify(linkLimited.reasons));
+  assert.ok(!linkLimited.reasons.includes('budget_edges'), JSON.stringify(linkLimited.reasons));
 });
 
 test('public indices read each supplied option once', () => {

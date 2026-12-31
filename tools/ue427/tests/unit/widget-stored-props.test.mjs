@@ -12,7 +12,7 @@ const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [BLUEPRINT
 
 test('cached TextBlock display capability is optional for full receipts', () => {
   assert.ok(contractFor('inspect', 'full').optionalCapabilities.includes(BLUEPRINT_WIDGET_CACHED_TEXT_CAPABILITY));
-  const legacy = makeReceipt({ widgets: [{ class: '/Script/UMG.TextBlock', text_omitted: 'text_unavailable' }] });
+  const legacy = makeReceipt({ build_id: BUILD_ID, widgets: [{ class: '/Script/UMG.TextBlock', text_omitted: 'text_unavailable' }] });
   assert.deepEqual(parseWith(legacy, request), legacy);
 });
 

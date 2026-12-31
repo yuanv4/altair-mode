@@ -1,7 +1,7 @@
 import { planRead } from '../../src/reading/reader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequest, publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { BUILD_ID, makeReceipt, parseWith, project, mount, tool } from '../fixtures/support.mjs';
 
 // --- registry.test.mjs ---
@@ -181,7 +181,9 @@ for (const content of ['registry', 'static_mesh']) {
       const mounted = mount('allowed-once', { async editorRequest() { calls.push('mailbox'); }, async manageBridge() { calls.push('maintenance'); } }, preset);
       const definition = tool(mounted, 'ue427_read');
       assert.ok(definition.parameters.properties.content.enum.includes(content));
-      for (const context of [{ agent: { session: {} } }, {}]) await assert.rejects(definition.execute(args, context), /disabled/i);
+      for (const context of [{ agent: { session: {} } }, {}]) {
+        await assert.rejects(mounted.run('native.query', { ...args, session: 's' }, context), /disabled/i);
+      }
       assert.deepEqual(calls, []);
       assert.deepEqual(mounted.requests, []);
     }

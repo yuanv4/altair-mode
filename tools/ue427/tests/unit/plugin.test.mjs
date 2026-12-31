@@ -10,8 +10,9 @@ test('register tools with owned cleanup and render contracts', () => {
   assert.deepEqual(mounted.definitions.map((d) => d.name), ['ue427_search', 'ue427_read', 'ue427_inspect_runtime', 'ue427_edit', 'ue427_play', 'ue427_python', 'ue427_bridge', 'ue427_build']);
   assert.match(tool(mounted, 'ue427_bridge').description, /engine-wide shared/);
   assert.match(tool(mounted, 'ue427_bridge').description, /all projects/);
+  assert.equal(typeof mounted.run, 'function');
   for (const d of mounted.definitions.slice(0, -1)) {
-    assert.equal(typeof d.execute, 'function');
+    assert.equal(d.execute, undefined);
     assert.equal(d.output.schema.type, 'object');
     const result = d.output.render({}, { report: { status: 'ok' }, receiptPath: 'test', elapsedMs: 1 });
     assert.equal(result[0].type, 'text');
@@ -26,7 +27,7 @@ test('only the active batch catalog supplies graph and widget schemas', async ()
     assert.throws(() => tool(mounted, name), /not registered/);
   }
   for (const op of ['connect', 'widget_add']) {
-    const { operationSchema, batch } = await tool(mounted, 'ue427_read').execute({ action: 'discover', editAction: 'batch', op });
+    const { operationSchema, batch } = await mounted.run('read.offline', { action: 'discover', editAction: 'batch', op });
     assert.deepEqual(operationSchema.properties.op.enum, [op]);
     assert.equal(batch.maxOperations, 64);
   }
@@ -40,7 +41,7 @@ test('bundled engine bridge is explicitly enabled by default', async () => {
 test('maintenance verify requires approval before mailbox IO', async () => {
   for (const outcome of ['rejected', 'cancelled', 'unavailable']) {
     const mounted = mount(outcome);
-    await assert.rejects(tool(mounted, 'ue427_bridge').execute({ project: 'C:/NoAccess/Test.uproject', action: 'verify' }, { agent: { id: 'test' }, signal: new AbortController().signal }), new RegExp(outcome));
+    await assert.rejects(mounted.run('bridge.verify', { project: 'C:/NoAccess/Test.uproject', action: 'verify' }, { agent: { id: 'test' }, signal: new AbortController().signal }), new RegExp(outcome));
     assert.equal(mounted.requests.length, 1);
   }
 });
@@ -53,9 +54,8 @@ test('maintenance tool injects the bridge manager for check, prepare and deploy'
       return { outcome, installed: action === 'check' ? 'missing' : 'cache_verified', pluginEnabled: true, editorCount: 1, conflicts: [] };
     },
   });
-  const maintenance = tool(mounted, 'ue427_bridge');
   for (const action of ['check', 'prepare', 'deploy']) {
-    const result = await maintenance.execute({ project: 'C:/Test.uproject', action, engineRoot: 'C:/UE_4.27' }, { agent: { id: 'test' } });
+    const result = await mounted.run(`bridge.${action}`, { project: 'C:/Test.uproject', action, engineRoot: 'C:/UE_4.27' }, { agent: { id: 'test' } });
     assert.equal(result.outcome, action === 'check' ? 'checked' : action === 'prepare' ? 'prepared' : 'deployed');
   }
   assert.deepEqual(calls.map((call) => call.action), ['check', 'prepare', 'deploy']);
@@ -70,7 +70,7 @@ test('status tool approves once, performs one handshake, and returns the ready r
     async manageBridge({ action }) { calls.push(`manager:${action}`); return { outcome: 'checked', installed: 'current_unverified', pluginEnabled: true, editorCount: 1, conflicts: [] }; },
     async editorRequest(request) { calls.push(`editor:${request.operation}`); return { report: { status: 'ready', build_id: BUILD_ID, session: 'fresh', capabilities }, receiptPath: 'handshake', elapsedMs: 1 }; },
   });
-  const result = await tool(mounted, 'ue427_bridge').execute({ project: 'C:/Test.uproject', action: 'status' }, { agent: { id: 'test' } });
+  const result = await mounted.run('bridge.status', { project: 'C:/Test.uproject', action: 'status' }, { agent: { id: 'test' } });
   assert.equal(mounted.requests.length, 1);
   assert.equal(mounted.requests[0].toolName, 'ue427_bridge');
   assert.equal(mounted.requests[0].opId, 'bridge.status');
@@ -87,13 +87,13 @@ test('ordinary reads only check an unhealthy bridge after mailbox approval', asy
     return { outcome: 'checked', installed: 'missing', pluginEnabled: false, editorCount: 0, conflicts: [] };
   }, async editorRequest() { throw Error('must not inspect'); } };
   const allowed = mount('allowed-once', dependencies);
-  const result = await tool(allowed, 'ue427_read').execute({ project: 'C:/Test.uproject', target: '/Game/Test', content: 'blueprint' }, { agent: { id: 'test' } });
+  const result = await allowed.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content: 'blueprint' }, { agent: { id: 'test' } });
   assert.deepEqual(calls, ['check']);
   assert.equal(allowed.requests.length, 1);
   assert.equal(result.diagnostic.maintenance.reason, 'explicit_maintenance_required');
   calls.length = 0;
   const denied = mount('rejected', dependencies);
-  assert.equal((await tool(denied, 'ue427_read').execute({ project: 'C:/Test.uproject', target: '/Game/Test', content: 'blueprint' }, { agent: { id: 'test' } })).error.code, 'approval_denied');
+  assert.equal((await denied.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content: 'blueprint' }, { agent: { id: 'test' } })).error.code, 'approval_denied');
   assert.deepEqual(calls, []);
 });
 test('invalid content and legacy memberNames reject before mailbox approval', async () => {
@@ -104,14 +104,14 @@ test('invalid content and legacy memberNames reject before mailbox approval', as
   for (const args of [
     { project: 'C:/Test.uproject', target: '/Game/Test', content: 'functions' },
     { project: 'C:/Test.uproject', target: '/Game/Test', content: 'blueprint', memberNames: ['Example'] },
-  ]) await assert.rejects(inspect.execute(args, { agent: { id: 'test' } }), /arguments|content/i);
+  ]) await assert.rejects(mounted.run('native.query', { session: 'fresh', ...args }, { agent: { id: 'test' } }), /arguments|content/i);
   assert.equal(mounted.requests.length, 0);
 });
 
 test('invalid original inspect arguments never reach automatic check', async () => {
   let checked = false;
   const mounted = mount('allowed-once', { async manageBridge() { checked = true; } });
-  await assert.rejects(tool(mounted, 'ue427_read').execute({ project: 'C:/Test.uproject', target: '/Game/Test', content: 'blueprint', loadIfNeeded: 'yes' }, { agent: { id: 'test' } }), /arguments/i);
+  await assert.rejects(mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content: 'blueprint', loadIfNeeded: 'yes' }, { agent: { id: 'test' } }), /arguments/i);
   assert.equal(checked, false);
 });
 for (const [content, operation] of [['blueprint', 'inspect'], ['niagara.structure', 'inspect_niagara']]) test(`${content} owns loading policy and binds its fresh session`, async () => {
@@ -126,9 +126,9 @@ for (const [content, operation] of [['blueprint', 'inspect'], ['niagara.structur
   const read = tool(mounted, 'ue427_read');
   assert.equal(read.parameters.properties.loadIfNeeded, undefined);
   assert.equal(read.parameters.additionalProperties, false);
-  for (const value of [false, true]) await assert.rejects(read.execute({ project: 'C:/Test.uproject', target: '/Game/Test', content: 'blueprint', loadIfNeeded: value }, { agent: { id: 'test' } }), /arguments/i);
+  for (const value of [false, true]) await assert.rejects(mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content: 'blueprint', loadIfNeeded: value }, { agent: { id: 'test' } }), /arguments/i);
   assert.equal(mounted.requests.length, 0);
-  await read.execute({ project: 'C:/Test.uproject', target: '/Game/Test', content }, { agent: { id: 'test' } });
+  await mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content }, { agent: { id: 'test' } });
   assert.equal(calls.length, 2);
   assert.equal(calls[1].operation, 'query');
   assert.equal(calls[1].parameters.operation, operation);
@@ -149,9 +149,9 @@ test('data, material and Blueprint views are resident-only', async () => {
       },
     });
     const inspect = tool(mounted, 'ue427_read');
-    await assert.rejects(inspect.execute({ project: 'C:/Test.uproject', target: '/Game/Test', content, loadIfNeeded: true }, { agent: { id: 'test' } }), /arguments/i);
+    await assert.rejects(mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content, loadIfNeeded: true }, { agent: { id: 'test' } }), /arguments/i);
     assert.equal(calls.length, 0);
-    await inspect.execute({ project: 'C:/Test.uproject', target: '/Game/Test', content }, { agent: { id: 'test' } });
+    await mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content }, { agent: { id: 'test' } });
     assert.equal(calls.at(-1).parameters.loadIfNeeded, false);
   }
 });
@@ -164,7 +164,7 @@ test('read description and denied approval retain resident-only policy', async (
   assert.match(read.description, /require load authorization even for resident assets/);
   assert.match(read.description, /Registry and StaticMesh live reads remain disabled/);
   for (const content of ['data.asset', 'material.graph', 'world.actors']) {
-    const value = await read.execute({ project: 'C:/Test.uproject', target: '/Game/Test', content }, { agent: { id: 'test' } });
+    const value = await mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content }, { agent: { id: 'test' } });
     assert.equal(value.error.code, 'approval_denied');
     assert.match(mounted.requests.at(-1).reason, /Never load, compile, save, prepare or deploy/);
   }
@@ -176,25 +176,25 @@ test('manual verify and ordinary status share baseline compatibility policy', as
     const mounted = mount('allowed-once', {
       async editorRequest() { return { report: { status: 'ready', build_id: BUILD_ID, session: 'fresh', capabilities: capabilities.filter((c) => c !== missing) }, receiptPath: 'receipt' }; },
     });
-    const result = await tool(mounted, 'ue427_bridge').execute({ project: 'C:/Test.uproject', action: 'verify' }, { agent: { id: 'test' } });
+    const result = await mounted.run('bridge.verify', { project: 'C:/Test.uproject', action: 'verify' }, { agent: { id: 'test' } });
     assert.equal(result.status, 'live_verified');
   }
 });
 
 test('maintenance requires initiating agent', async () => {
   const mounted = mount();
-  await assert.rejects(tool(mounted, 'ue427_bridge').execute({ project: 'C:/NoAccess/Test.uproject' }, {}), /initiating/);
+  await assert.rejects(mounted.run('bridge.status', { project: 'C:/NoAccess/Test.uproject' }, {}), /initiating/);
 });
 test('no initiating agent fails closed', async () => {
   const mounted = mount();
-  await assert.rejects(tool(mounted, 'ue427_bridge').execute({ project: 'C:/NoAccess/Test.uproject', action: 'status' }, { signal: new AbortController().signal }), /initiating/);
+  await assert.rejects(mounted.run('bridge.status', { project: 'C:/NoAccess/Test.uproject', action: 'status' }, { signal: new AbortController().signal }), /initiating/);
   assert.equal(mounted.requests.length, 0);
 });
 for (const outcome of ['rejected', 'cancelled', 'unavailable']) {
   test(`approval ${outcome} prevents mailbox IO`, async () => {
     const mounted = mount(outcome);
     const signal = new AbortController().signal;
-    const value = await tool(mounted, 'ue427_read').execute({ project: 'C:/NoAccess/Test.uproject', target: '/Game/Test', content: 'blueprint' }, { agent: { id: 'test' }, callId: 'test-call', signal });
+    const value = await mounted.run('native.query', { project: 'C:/NoAccess/Test.uproject', session: 'fresh', target: '/Game/Test', content: 'blueprint' }, { agent: { id: 'test' }, callId: 'test-call', signal });
     assert.equal(value.error.code, 'approval_denied');
     assert.match(value.error.message, new RegExp(outcome));
     assert.equal(mounted.requests.length, 1);

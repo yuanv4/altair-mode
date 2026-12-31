@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import Ajv from 'ajv/dist/2019.js';
 import { READ_ANALYSES } from '../src/read-analyses.mjs';
 import { contents, recipes, readCatalog, readArguments } from '../src/reading/registry.mjs';
-import { createUE427Service, toolDefinitions } from '../src/core/index.js';
+import { toolDefinitions } from '../src/core/index.js';
 import { callTool as callMcpTool, toolDefinitions as mcpToolDefinitions } from '../mcp/ue427/run.mjs';
 import { prepareQuery, queryEnvelope } from '../tests/fixtures/query-envelope.mjs';
 import { planRead } from '../src/reading/reader.mjs';
@@ -126,24 +126,25 @@ async function replay(directory) {
       return { report: validated, receiptPath, elapsedMs: 0 };
     },
   });
-  async function invoke(name, args) {
-    trace.push(name);
-    const result = await service.execute(name, args);
+  async function invoke(opId, args) {
+    trace.push(opId);
+    const result = await service.run(opId, args);
     return { value: result, model: JSON.parse(JSON.stringify(result)) };
   }
-  const data = await invoke('ue427_read', { project, target: '/Game/Data/DA_Test', fields: ['Speed'] });
+  const session = 'fixture-session';
+  const data = await invoke('native.query', { project, session, target: '/Game/Data/DA_Test', fields: ['Speed'] });
   assert.equal(data.model.facts.properties.fields[0].value, 1.5);
   assert.ok(!trace.includes('receipt_read'));
-  const texture = await invoke('ue427_read', { project, target: '/Game/Textures/T_Read', fields: ['SRGB', 'LODBias', 'Filter'] });
+  const texture = await invoke('native.query', { project, session, target: '/Game/Textures/T_Read', fields: ['SRGB', 'LODBias', 'Filter'] });
   assert.deepEqual(texture.model.facts.properties.fields.map(field => field.value), [false, '0', '2']);
-  const material = await invoke('ue427_read', { project, target: '/Game/Materials/M_Test', content: 'material.graph' });
+  const material = await invoke('native.query', { project, session, target: '/Game/Materials/M_Test', content: 'material.graph' });
   assert.deepEqual(material.model.facts['material.graph'].inputs, corpus.material.material.inputs);
   const nativeBefore = trace.filter(item => item === 'status' || item === 'query').length;
-  const historical = await invoke('ue427_read', { source: texture.value.source, fields: ['Filter'] });
+  const historical = await invoke('read.offline', { source: texture.value.source, fields: ['Filter'] });
   assert.equal(historical.model.facts.properties.fields[0].value, '2');
   assert.equal(historical.model.freshness, 'historical');
   assert.equal(trace.filter(item => item === 'status' || item === 'query').length, nativeBefore);
-  const missing = await invoke('ue427_read', { project, target: '/Game/Textures/T_Read', fields: ['Typo'] });
+  const missing = await invoke('native.query', { project, session, target: '/Game/Textures/T_Read', fields: ['Typo'] });
   assert.equal(missing.model.facts.properties.fields[0].state, 'missing');
   assert.equal(missing.model.recovery.suggestedCall.action, 'discover');
   return { kind: 'current_core_replay', scalar: 1.5, texture: [false, '0', '2'], unlistedField: 'Filter', materialRelationships: 'preserved', historicalExpansion: 'no_native_request', missingField: 'explicit_with_discovery_recovery', trace };

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEditBatch, batchEffects } from '../../src/blueprint/blueprint-batch.mjs';
-import { publicRequest } from '../../src/request.mjs';
+import { validateEditRequest } from '../../src/request.mjs';
 import { createUE427Service } from '../../src/core/index.js';
 import { resolve } from 'node:path';
 import { BLUEPRINT_DELETE_NODES_CAPABILITY, BLUEPRINT_UNLUA_BIND_CAPABILITY, WIDGET_SET_VARIABLE_CAPABILITY, WIDGET_ANIMATION_PLAYBACK_RANGE_CAPABILITY, BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
+import { OPS_ABI, OPS_DOMAINS } from '../../src/ops/ops-contract.mjs';
 
 const ref = (opId, field) => ({ $ref: { opId, field } });
 const fixture = () => ({ expectedDirty: false, operations: [
@@ -37,9 +38,9 @@ test('batch authorization sees the same immutable snapshot and implicit compile'
   const args = { action: 'batch', project: resolve('Fixture.uproject'), session: 'session-1', asset: '/Game/BP', batch: fixture() }; args.batch.compileAfter = false;
   let approved, calls = 0;
   const service = createUE427Service({ policy: { assertWritable: () => true, authorize: context => { approved = context; args.batch.operations[0].name = 'Changed'; return false; } }, editorRequest: () => { calls++; } });
-  await assert.rejects(service.execute('ue427_edit', args));
+  await assert.rejects(service.run('edit.blueprint_batch', args));
   assert.equal(calls, 0); assert.equal(approved.request.batch.operations[0].name, 'Score'); assert.equal(approved.effects.implicitStructuralCompile, true); assert.equal(approved.effects.explicitCompile, false); assert.equal(approved.effects.save, false);
-  assert.equal(publicRequest('ue427_edit', { ...args, batch: fixture() }).batch.operations.length, 5);
+  assert.equal(validateEditRequest({ ...args, batch: fixture() }).batch.operations.length, 5);
 });
 
 test('batch preflight bounds nested data without invoking accessors', () => {
@@ -157,27 +158,29 @@ test('batch dispatch requires the capabilities of every requested operation', as
   const operation = { opId: 'bind', op: 'unlua_bind', expectedModule: '', module: 'Game.Flight' };
   const bindingArgs = { ...args, batch: { expectedDirty: false, operations: [operation] } };
   const calls = [], capabilities = [OPERATION_CAPABILITIES.blueprint_batch];
+  const opsPack = { epoch: 'a'.repeat(32), abiVersion: OPS_ABI, bridgeBuildId: BUILD_ID, activeManifestSha256: 'b'.repeat(64),
+    modules: { BlueprintOps: { generation: 1, dllSha256: 'c'.repeat(64), operations: [...OPS_DOMAINS.BlueprintOps.operations], capabilities: [...OPS_DOMAINS.BlueprintOps.capabilities] } }, diagnostics: {} };
   const service = createUE427Service({
     policy: { assertWritable: () => true, authorize: () => true },
     editorRequest: async request => {
       calls.push(request);
-      return { report: request.operation === 'status' ? { status: 'ready', build_id: BUILD_ID, session: args.session, capabilities } : { status: 'ok' } };
+      return { report: request.operation === 'status' ? { status: 'ready', build_id: BUILD_ID, session: args.session, capabilities, ops_pack: opsPack } : { status: 'ok' } };
     },
   });
-  await assert.rejects(service.execute('ue427_edit', bindingArgs), /capability mismatch/);
+  await assert.rejects(service.run('edit.blueprint_batch', bindingArgs), /capability mismatch/);
   assert.deepEqual(calls.map(request => request.operation), ['status']);
-  await service.execute('ue427_edit', { ...args, batch: fixture() });
+  await service.run('edit.blueprint_batch', { ...args, batch: fixture() });
   capabilities.push(BLUEPRINT_UNLUA_BIND_CAPABILITY);
-  await service.execute('ue427_edit', bindingArgs);
+  await service.run('edit.blueprint_batch', bindingArgs);
   assert.deepEqual(calls.map(request => request.operation), ['status', 'status', 'blueprint_batch', 'status', 'blueprint_batch']);
   assert.deepEqual({ ...calls.at(-1).batch.operations[0] }, operation);
   const deletion = { opId: 'remove', op: 'delete_nodes', graph: { name: 'EventGraph' }, expectedNodeCount: 1, nodeGuids: ['a'.repeat(32)] };
   assert.equal(batchEffects(parseEditBatch({ expectedDirty: false, operations: [deletion] })).implicitStructuralCompile, true);
   const mixed = { ...args, batch: { expectedDirty: false, operations: [operation, deletion] } };
-  await assert.rejects(service.execute('ue427_edit', mixed), /capability mismatch/);
+  await assert.rejects(service.run('edit.blueprint_batch', mixed), /capability mismatch/);
   assert.equal(calls.at(-1).operation, 'status');
   capabilities.push(BLUEPRINT_DELETE_NODES_CAPABILITY);
-  await service.execute('ue427_edit', mixed);
+  await service.run('edit.blueprint_batch', mixed);
   assert.equal(calls.at(-1).operation, 'blueprint_batch');
   assert.deepEqual(calls.at(-1).batch.operations[1].nodeGuids, deletion.nodeGuids);
 
@@ -204,10 +207,10 @@ test('batch dispatch requires the capabilities of every requested operation', as
   assert.throws(() => parseEditBatch({ expectedDirty: false, operations: [{ ...animRange, value: { lower: { type: 'inclusive', frame: 0 }, upper: { type: 'inclusive', frame: 10 } } }] }), TypeError);
   assert.throws(() => parseEditBatch({ expectedDirty: false, operations: [{ ...animRange, value: { lower: { type: 'exclusive', frame: 0 }, upper: { type: 'exclusive', frame: 10 } } }] }), TypeError);
   const widgetMixed = { ...args, batch: { expectedDirty: false, operations: [setVar, animRange] } };
-  await assert.rejects(service.execute('ue427_edit', widgetMixed), /capability mismatch/);
+  await assert.rejects(service.run('edit.blueprint_batch', widgetMixed), /capability mismatch/);
   capabilities.push(WIDGET_SET_VARIABLE_CAPABILITY);
-  await assert.rejects(service.execute('ue427_edit', widgetMixed), /capability mismatch/);
+  await assert.rejects(service.run('edit.blueprint_batch', widgetMixed), /capability mismatch/);
   capabilities.push(WIDGET_ANIMATION_PLAYBACK_RANGE_CAPABILITY);
-  await service.execute('ue427_edit', widgetMixed);
+  await service.run('edit.blueprint_batch', widgetMixed);
   assert.equal(calls.at(-1).operation, 'blueprint_batch');
 });

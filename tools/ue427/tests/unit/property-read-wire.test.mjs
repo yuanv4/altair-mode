@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, isAbsolute } from 'node:path';
-import { createRequest, withSession, publicRequest } from '../../src/request.mjs';
+import { createRequest, withSession } from '../../src/request.mjs';
 import { parseReceipt, parseOfflineReceipt } from '../../src/protocol.mjs';
 import { editorRequest } from '../../src/client.js';
 import { installTransport } from '../fixtures/support-v2-transport.mjs';
@@ -34,7 +34,9 @@ test('property request snapshots target selection and finite budgets without acc
   assert.equal(withSession(r, 'fresh').session, 'fresh');
   for (const extra of [{ loadIfNeeded: true }, { view: 'full' }, { rowNames: ['A'] }, { target: { kind: 'row' } }, { target: { kind: 'object', object_path: '/Game/Other.Other' } }, { propertyNames: ['SRGB', 'srgb'] }, { propertyNames: [] }, { readBudget: { max_depth: 0 } }]) assert.throws(() => request(extra));
   assert.throws(() => request({ target: { kind: 'object', expected_class: '/Script/Engine.StaticMesh' } }), /disabled_pending_synchronization/);
-  for (const name of ['ue427_editor_inspect', 'ue427_niagara_inspect', 'ue427_widget_query', 'ue427_receipt_query']) assert.throws(() => publicRequest(name, { project: r.project, asset: r.asset }), /Unsupported tool/);
+  for (const name of ['ue427_editor_inspect', 'ue427_niagara_inspect', 'ue427_widget_query', 'ue427_receipt_query']) {
+    assert.throws(() => createRequest({ operation: name, project: r.project, asset: r.asset }), /unsupported bridge operation/);
+  }
   for (const budget of [{ max_elements: 65537 }, { max_bytes: 1048577 }, { unknown: 1 }]) assert.throws(() => propertyReadBudget(budget));
 });
 

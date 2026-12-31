@@ -120,7 +120,7 @@ test('explicit runtime preflight authorizes exactly one handshake without disk d
       return true;
     } },
   });
-  const result = await core.execute('ue427_runtime_preflight', input);
+  const result = await core.run('bridge.preflight', input);
   assert.deepEqual(calls, ['authorize', 'status']);
   assert.equal(result.report.runtimePreflight.compatible, true);
   assert.equal(result.report.runtimePreflight.identity.state, 'matched');
@@ -134,14 +134,14 @@ test('runtime-only entry validates, honors denial/cancellation and never retries
   const core = allow => createUE427Service({ manageBridge: () => assert.fail('disk check'),
     editorRequest: async () => { published++; throw new Error('handshake timed out'); },
     policy: { assertWritable: () => assert.fail('write'), authorize: async () => { approved++; return allow; } } });
-  await assert.rejects(core(true).execute('ue427_runtime_preflight', { ...input, expectedPluginPath: 'relative' }), TypeError);
-  await assert.rejects(core(true).execute('ue427_runtime_preflight', { ...input, unknown: true }), TypeError);
+  await assert.rejects(core(true).run('bridge.preflight', { ...input, expectedPluginPath: 'relative' }), TypeError);
+  await assert.rejects(core(true).run('bridge.preflight', { ...input, unknown: true }), TypeError);
   assert.equal(approved, 0);
-  await assert.rejects(core(false).execute('ue427_runtime_preflight', input), /not authorized/);
+  await assert.rejects(core(false).run('bridge.preflight', input), /not authorized/);
   assert.equal(published, 0);
   const controller = new AbortController(); controller.abort();
-  await assert.rejects(core(true).execute('ue427_runtime_preflight', input, { signal: controller.signal }), /cancelled/);
+  await assert.rejects(core(true).run('bridge.preflight', input, { signal: controller.signal }), /cancelled/);
   assert.equal(approved, 1);
-  await assert.rejects(core(true).execute('ue427_runtime_preflight', input), /timed out/);
+  await assert.rejects(core(true).run('bridge.preflight', input), /timed out/);
   assert.equal(published, 1);
 });

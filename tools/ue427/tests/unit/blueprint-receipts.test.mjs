@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest, validateEditRequest } from '../../src/request.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
 import { BLUEPRINT_DELETE_NODES_CAPABILITY, BLUEPRINT_UNLUA_BIND_CAPABILITY, WIDGET_SET_VARIABLE_CAPABILITY, WIDGET_ANIMATION_PLAYBACK_RANGE_CAPABILITY, BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 
@@ -12,9 +12,9 @@ const varObs = { kind: 'variable', guid: varGuid, name: 'Health', category: 'int
 const stableBoundary = { mode: 'end_boundary', status: 'stable', observations: [{ op_id: 'v', status: 'observed', baseline: varObs, actual: varObs }] };
 const notCheckedBoundary = { mode: 'end_boundary', status: 'not_checked', observations: [] };
 const inputs = [
-  [publicRequest('ue427_edit', { action: 'batch', project, session, asset, batch: { expectedDirty: true, operations: [{ opId: 'v', op: 'add_variable', name: 'Health', type: { category: 'int', container: 'none' } }] } }), { ...base(OPERATION_CAPABILITIES.blueprint_batch), asset: asset + '.NewBP', target_was_resident: true, target_load_attempted: false, target_loaded_by_request: false, saved: false, dependency_load_side_effects_possible: true, possibly_modified: true, possibly_modified_asset: asset, undo: 'single_group_not_rollback', end_boundary: stableBoundary, operation_results: [{ opId: 'v', status: 'ok', mutation_attempted: true, dependency_load_attempted: false, identity_kind: 'variable', identity: varGuid }], compile: { status: 'ok', errors: 0, warnings: 0, diagnostics: [], truncated: false } }],
-  [publicRequest('ue427_edit', { action: 'create_blueprint', project, session, asset, parentClass: '/Script/Engine.Actor' }), { ...base(OPERATION_CAPABILITIES.create_blueprint), asset: asset + '.NewBP', asset_kind: 'blueprint', mutation_attempted: true, parent_was_resident: true, parent_load_attempted: false, parent_loaded_by_request: false, saved: false, asset_creation_undo: 'removal_not_guaranteed', possibly_modified_asset: asset }],
-  [publicRequest('ue427_search', { project, session, packagePath: '/Game', recursive: true, limit: 1 }), { ...base(OPERATION_CAPABILITIES.search_assets), scope: 'asset_registry_disk_index', package_path: '/Game', recursive: true, limit: 1, truncated: false, initial_scan_active: false, complete_for_scope: true, results: [] }],
+  [validateEditRequest({ action: 'batch', project, session, asset, batch: { expectedDirty: true, operations: [{ opId: 'v', op: 'add_variable', name: 'Health', type: { category: 'int', container: 'none' } }] } }), { ...base(OPERATION_CAPABILITIES.blueprint_batch), asset: asset + '.NewBP', target_was_resident: true, target_load_attempted: false, target_loaded_by_request: false, saved: false, dependency_load_side_effects_possible: true, possibly_modified: true, possibly_modified_asset: asset, undo: 'single_group_not_rollback', end_boundary: stableBoundary, operation_results: [{ opId: 'v', status: 'ok', mutation_attempted: true, dependency_load_attempted: false, identity_kind: 'variable', identity: varGuid }], compile: { status: 'ok', errors: 0, warnings: 0, diagnostics: [], truncated: false } }],
+  [validateEditRequest({ action: 'create_blueprint', project, session, asset, parentClass: '/Script/Engine.Actor' }), { ...base(OPERATION_CAPABILITIES.create_blueprint), asset: asset + '.NewBP', asset_kind: 'blueprint', mutation_attempted: true, parent_was_resident: true, parent_load_attempted: false, parent_loaded_by_request: false, saved: false, asset_creation_undo: 'removal_not_guaranteed', possibly_modified_asset: asset }],
+  [createRequest({ operation: 'search_assets', project, session, packagePath: '/Game', recursive: true, limit: 1 }), { ...base(OPERATION_CAPABILITIES.search_assets), scope: 'asset_registry_disk_index', package_path: '/Game', recursive: true, limit: 1, truncated: false, initial_scan_active: false, complete_for_scope: true, results: [] }],
 ];
 for (const [request, receipt] of inputs) test(request.operation + ' receipt routes through its own contract and retains identity checks', () => {
   const parse = value => parseReceipt(JSON.stringify(value), { request, requestId });
@@ -59,7 +59,7 @@ test('blueprint_batch_v4 enforces end_boundary status, observations, undo, and c
   const compGuid = '11223344556677889900aabbccddeeff';
   const widgetPath = asset + '.NewBP:WidgetTree.Btn';
   const rootPath = asset + '.NewBP:WidgetTree.Canvas';
-  const dedupReq = publicRequest('ue427_edit', {
+  const dedupReq = validateEditRequest({
     action: 'batch', project, session, asset,
     batch: {
       expectedDirty: true, compileAfter: false,
@@ -95,7 +95,7 @@ test('blueprint_batch_v4 enforces end_boundary status, observations, undo, and c
   };
   assert.equal(parseReceipt(JSON.stringify(dedupReceipt), { request: dedupReq, requestId }).end_boundary.observations.length, 2);
   const gGuid = '22334455667788990011aabbccddeeff', aGuid = '33445566778899001122aabbccddeeff', bGuid = '44556677889900112233aabbccddeeff';
-  const connectReq = publicRequest('ue427_edit', {
+  const connectReq = validateEditRequest({
     action: 'batch', project, session, asset,
     batch: { expectedDirty: true, compileAfter: false, operations: [{ opId: 'link', op: 'connect', graph: { guid: gGuid }, a: { node: { name: 'NodeA' }, name: 'then', direction: 'output' }, b: { node: { name: 'NodeB' }, name: 'execute', direction: 'input' } }] },
   });
@@ -108,7 +108,7 @@ test('blueprint_batch_v4 enforces end_boundary status, observations, undo, and c
 
 test('delete_nodes receipts require the capability and all requested identities to be absent', () => {
   const op = { opId: 'remove', op: 'delete_nodes', graph: { name: 'EventGraph' }, expectedNodeCount: 1, nodeGuids: [varGuid] };
-  const request = publicRequest('ue427_edit', { action: 'batch', project, session, asset, batch: { expectedDirty: false, operations: [op] } });
+  const request = validateEditRequest({ action: 'batch', project, session, asset, batch: { expectedDirty: false, operations: [op] } });
   const parse = value => parseReceipt(JSON.stringify(value), { request, requestId });
   const value = { kind: 'nodes_absent', graph_guid: 'a'.repeat(32), graph_name: 'EventGraph', remaining_count: 0, node_guids: [varGuid.toUpperCase()] };
   const observation = { op_id: op.opId, status: 'observed', baseline: value, actual: value };
@@ -128,7 +128,7 @@ test('UnLua batch receipts bind the final module and retain end-boundary drift',
     { opId: 'first', op: 'unlua_bind', expectedModule: '', module: 'Game.First' },
     { opId: 'second', op: 'unlua_bind', expectedModule: 'Game.First', module: 'Game.Second' },
   ];
-  const request = publicRequest('ue427_edit', { action: 'batch', project, session, asset, batch: { expectedDirty: false, compileAfter: false, operations } });
+  const request = validateEditRequest({ action: 'batch', project, session, asset, batch: { expectedDirty: false, compileAfter: false, operations } });
   const parse = value => parseReceipt(JSON.stringify(value), { request, requestId });
   const binding = { kind: 'unlua_binding', module: operations[1].module };
   const observed = { op_id: 'second', status: 'observed', baseline: binding, actual: binding };
@@ -165,7 +165,7 @@ test('widget_set_variable and widget_animation_playback_range receipts enforce p
       value: { lower: { type: 'inclusive', frame: 0 }, upper: { type: 'exclusive', frame: 120001 } },
     },
   ];
-  const request = publicRequest('ue427_edit', { action: 'batch', project, session, asset, batch: { expectedDirty: false, operations: ops } });
+  const request = validateEditRequest({ action: 'batch', project, session, asset, batch: { expectedDirty: false, operations: ops } });
   const parse = value => parseReceipt(JSON.stringify(value), { request, requestId });
   const varObs2 = { kind: 'widget_variable', path: widgetPath, is_variable: true };
   const absent = { kind: 'widget_absent' };

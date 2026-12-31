@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { readInlineScreenshot, sameFileIdentity } from '../../mcp/ue427/result.mjs';
 import { parseSavePackages, assertSavePackagesReceipt } from '../../src/asset-save.mjs';
 import { parseActorBatch } from '../../src/actor/actor-batch.mjs';
-import { publicRequest } from '../../src/request.mjs';
+import { validateEditRequest } from '../../src/request.mjs';
 import { BUILD_ID, makeReceipt, parseWith, project } from '../fixtures/support.mjs';
 
 test('screenshot identity distinguishes NTFS file IDs and timestamps beyond Number precision', () => {
@@ -50,8 +50,8 @@ test('parseSavePackages requires explicit /Game/... list and forbids empty or du
   assertSavePackagesReceipt({ saved: ['/Game/Maps/Main'], skipped: [], failed: [] }, ['/Game/Maps/Main']);
 });
 
-test('publicRequest routes ue427_edit action=save to save_packages', () => {
-  const req = publicRequest('ue427_edit', {
+test('validateEditRequest routes action=save to save_packages', () => {
+  const req = validateEditRequest({
     action: 'save',
     project, session: 's',
     packages: ['/Game/UI/WBP_Hud', '/Game/Maps/Main'],
@@ -61,7 +61,7 @@ test('publicRequest routes ue427_edit action=save to save_packages', () => {
   assert.deepEqual(parseWith(receipt, req), receipt);
   assert.throws(() => parseWith({ ...receipt, skipped: [] }, req), /save_packages/);
   assert.throws(() => parseWith({ ...receipt, skipped: receipt.saved }, req), /save_packages/);
-  assert.throws(() => publicRequest('ue427_edit', { action: 'save', project: 'Demo.uproject', session: 's', packages: req.packages }), /absolute/);
+  assert.throws(() => validateEditRequest({ action: 'save', project: 'Demo.uproject', session: 's', packages: req.packages }), /absolute/);
 });
 
 test('parseActorBatch accepts spawn_actor and delete_actor with strict validation', () => {

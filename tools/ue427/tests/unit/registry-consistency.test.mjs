@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeRegistryConsistency } from '../../src/reading/recipes/offline/registry-consistency.mjs';
-import { BUNDLED_BUILD_ID } from '../../src/bridge-compatibility.js';
+import { BUILD_ID } from '../../src/contract/wire.mjs';
 
 const A = '/Game/A', B = '/Game/B', C = '/Game/C';
 const edge = (package_name, flags) => ({ package_name, flags, hard: !!(flags & 1), game: !!(flags & 2), build: !!(flags & 4) });
-const reg = (asset, deps = [], refs = []) => ({ schema: 'ue427-editor-receipt-v1', request_id: asset, status: 'ok', project: 'P', session: 'S', build_id: BUNDLED_BUILD_ID, complete_for_scope: true, limitations: ['snapshot'], asset, view: 'registry', scope: 'on-disk-registry-single-package-assets-and-direct-package-dependencies-referencers', report_version: 'ue427-registry-report-v1', capabilities: ['asset_registry_v1', 'asset_registry_package_edges_v1'], registry: { is_loading_assets: false, dependencies_available: true, referencers_available: true, assets: [{ package_name: asset, package_path: '/Game', asset_name: asset.split('/').at(-1), asset_class: 'Blueprint', object_path: `${asset}.${asset.split('/').at(-1)}` }], dependencies: [...new Set(deps.map(x => x.package_name))], dependency_edges: deps, referencers: [...new Set(refs.map(x => x.package_name))], referencer_edges: refs } });
-const run = (rs, options = {}) => analyzeRegistryConsistency({ project: 'P', session: 'S', build: BUNDLED_BUILD_ID, registryReceipts: rs.map(JSON.stringify), expectedPackages: [A, B], maxInputBytes: 100000, maxPairs: 100, maxEdges: 100, ...options });
+const reg = (asset, deps = [], refs = []) => ({ schema: 'ue427-editor-receipt-v1', request_id: asset, status: 'ok', project: 'P', session: 'S', build_id: BUILD_ID, complete_for_scope: true, limitations: ['snapshot'], asset, view: 'registry', scope: 'on-disk-registry-single-package-assets-and-direct-package-dependencies-referencers', report_version: 'ue427-registry-report-v1', capabilities: ['asset_registry_v1', 'asset_registry_package_edges_v1'], registry: { is_loading_assets: false, dependencies_available: true, referencers_available: true, assets: [{ package_name: asset, package_path: '/Game', asset_name: asset.split('/').at(-1), asset_class: 'Blueprint', object_path: `${asset}.${asset.split('/').at(-1)}` }], dependencies: [...new Set(deps.map(x => x.package_name))], dependency_edges: deps, referencers: [...new Set(refs.map(x => x.package_name))], referencer_edges: refs } });
+const run = (rs, options = {}) => analyzeRegistryConsistency({ project: 'P', session: 'S', build: BUILD_ID, registryReceipts: rs.map(JSON.stringify), expectedPackages: [A, B], maxInputBytes: 100000, maxPairs: 100, maxEdges: 100, ...options });
 const pair = (result, from = A, to = B) => result.pairs.find(p => p.from === from && p.to === to);
 
 test('compares directed observations and preserves distinct flag combinations', () => {

@@ -20,7 +20,7 @@ function offline(report, selection) {
 }
 for (const [report, content] of [[dataAsset, 'data.asset'], [dataTable, 'data.rows'], [material, 'material.graph'], [materialInstance, 'material.overrides']]) test(`unchanged source infers ${content} from validated asset kind`, async () => {
   const fixture = offline(report, { ...(report.requested_property_names?.length ? { propertyNames: report.requested_property_names } : {}), ...(report.requested_row_names?.length ? { rowNames: report.requested_row_names } : {}) });
-  const result = await fixture.service.execute('ue427_read', { source: fixture.source });
+  const result = await fixture.service.run('read.offline', { source: fixture.source });
   assert.notEqual(result.status, 'failed', JSON.stringify(result));
   assert.equal(result.content, content);
   assert.equal(result.freshness, 'historical');
@@ -31,12 +31,12 @@ for (const [report, content] of [[dataAsset, 'data.asset'], [dataTable, 'data.ro
 });
 for (const [report, wrong, correct] of [[material, 'material.overrides', 'material.graph'], [materialInstance, 'material.graph', 'material.overrides']]) test(`historical ${wrong} mismatch retains source and offers correct content`, async () => {
   const fixture = offline(report);
-  const rejected = await fixture.service.execute('ue427_read', { source: fixture.source, content: wrong });
+  const rejected = await fixture.service.run('read.offline', { source: fixture.source, content: wrong });
   assert.equal(rejected.status, 'not_applicable');
   assert.equal(rejected.facts[wrong].state, 'not_applicable');
   assert.equal(rejected.recovery.nextContent, correct);
   assert.equal(rejected.recovery.automaticRetry, false);
-  const recovered = await fixture.service.execute('ue427_read', { source: rejected.source, content: rejected.recovery.nextContent });
+  const recovered = await fixture.service.run('read.offline', { source: rejected.source, content: rejected.recovery.nextContent });
   assert.deepEqual(recovered.facts[correct], report.material);
 });
 for (const [report, wrong, correct] of [[material, 'material.overrides', 'material.graph'], [materialInstance, 'material.graph', 'material.overrides']]) test(`live fixture ${wrong} mismatch recovers from same receipt without native replay`, async () => {
@@ -49,11 +49,11 @@ for (const [report, wrong, correct] of [[material, 'material.overrides', 'materi
     const receiptPath = path.resolve(`${wrong}.json`); receipts.set(receiptPath, JSON.stringify(queryEnvelope(request, native)));
     return { report: validated, receiptPath };
   }, readReceipt: async file => receipts.get(file) });
-  const rejected = await service.execute('ue427_read', { project: report.project, target: report.asset.split('.')[0], content: wrong });
+  const rejected = await service.run('native.query', { project: report.project, session: report.session, target: report.asset.split('.')[0], content: wrong });
   assert.equal(rejected.status, 'not_applicable');
   assert.equal(rejected.recovery.nextContent, correct);
   assert.deepEqual(calls, ['check', 'status', 'query']);
-  const recovered = await service.execute('ue427_read', { source: rejected.source });
+  const recovered = await service.run('read.offline', { source: rejected.source });
   assert.equal(recovered.content, correct);
   assert.deepEqual(recovered.facts[correct], report.material);
   assert.deepEqual(calls, ['check', 'status', 'query']);
@@ -74,7 +74,7 @@ function pagingTable(length) {
 test('page boundaries include escaped UTF-8, commas and changes in returned digit count', async () => {
   const report = pagingTable(180);
   const { service, source } = offline(report, { propertyNames: ['Speed'] });
-  const read = (maxOutputBytes, cursor) => service.execute('ue427_read', { source, content: 'data.rows', maxOutputBytes, ...(cursor && { cursor }) });
+  const read = (maxOutputBytes, cursor) => service.run('read.offline', { source, content: 'data.rows', maxOutputBytes, ...(cursor && { cursor }) });
   const full = await read(65536);
   assert.equal(full.output.page, undefined);
   const exact = Buffer.byteLength(JSON.stringify(full));
@@ -108,11 +108,11 @@ test('oversized record advances the cursor exactly once and keeps the following 
   report.data.rows[0].name = '大'.repeat(5000);
   const { service, source } = offline(report, { propertyNames: ['Speed'] });
   const args = { source, content: 'data.rows', maxOutputBytes: 4096 };
-  const first = await service.execute('ue427_read', args);
+  const first = await service.run('read.offline', args);
   assert.deepEqual(first.output.omissions[0], { index: 0, reason: 'record_exceeds_output_budget' });
   assert.equal(first.output.page.returned, 0);
   assert.equal(first.nextCursor.offset, 1);
-  const last = await service.execute('ue427_read', { ...args, cursor: first.nextCursor });
+  const last = await service.run('read.offline', { ...args, cursor: first.nextCursor });
   assert.deepEqual(last.facts['data.rows'].rows, [report.data.rows[1]]);
   assert.equal(last.output.complete, true);
 });
@@ -139,7 +139,7 @@ test('Niagara graphs-only history explicitly marks every unacquired system field
   report.requested_sections = ['graphs'];
   report.niagara = { path: niagaraSystem.niagara.path, class: niagaraSystem.niagara.class, partial: false, graphs: [] };
   const fixture = offline(report, { sections: ['graphs'] });
-  const result = await fixture.service.execute('ue427_read', { source: fixture.source, content: 'niagara.structure', selector: { sections: ['system'] } });
+  const result = await fixture.service.run('read.offline', { source: fixture.source, content: 'niagara.structure', selector: { sections: ['system'] } });
   assert.notEqual(result.status, 'failed', JSON.stringify(result));
   for (const name of [...contents['niagara.structure'].fieldSets.system, 'emitter_handles', 'emitter_handles_available']) assert.deepEqual(result.facts['niagara.structure'][name], { state: 'not_acquired', reason: 'not_in_source_selection' });
   assert.deepEqual(result.facts['niagara.structure'].graphs, { state: 'not_selected' });
@@ -156,14 +156,14 @@ test('Niagara replay keeps child scripts selected through an emitter absent from
   report.niagara = { path: report.asset, class: report.asset_class, scripts: report.niagara.scripts, partial: false };
   const selector = { sections: report.requested_sections, objectPaths: paths };
   const { service, source } = offline(report, selector);
-  const result = await service.execute('ue427_read', { source, selector });
+  const result = await service.run('read.offline', { source, selector });
   const facts = result.facts['niagara.structure'];
   assert.deepEqual(facts.scripts, report.niagara.scripts);
   assert.deepEqual(facts.selection.objectPaths, [{ path: paths[0], state: 'found' }, { path: paths[1], state: 'unmatched' }]);
   assert.equal(facts.emitters.state, 'not_selected');
-  const narrower = await service.execute('ue427_read', { source, selector: { objectPaths: [paths[0].toLowerCase()] } });
+  const narrower = await service.run('read.offline', { source, selector: { objectPaths: [paths[0].toLowerCase()] } });
   assert.deepEqual(narrower.facts['niagara.structure'].scripts, report.niagara.scripts);
-  const outside = await service.execute('ue427_read', { source, selector: { objectPaths: [`${report.asset}:Other`] } });
+  const outside = await service.run('read.offline', { source, selector: { objectPaths: [`${report.asset}:Other`] } });
   assert.equal(outside.facts['niagara.structure'].selection.objectPaths[0].state, 'not_acquired');
   assert.deepEqual(outside.facts['niagara.structure'].scripts, []);
 });
@@ -179,7 +179,7 @@ test('narrowing a scripts-only receipt to one previously selected emitter keeps 
   delete report.niagara.emitters;
   delete report.niagara.emitter_handles;
   const { source, service } = offline(report, { sections: ['scripts'], objectPaths: [first, second] });
-  const result = await service.execute('ue427_read', { source, selector: { objectPaths: [first] } });
+  const result = await service.run('read.offline', { source, selector: { objectPaths: [first] } });
   assert.deepEqual(result.facts['niagara.structure'].scripts, [script]);
 });
 
@@ -192,7 +192,7 @@ test('Niagara root identity does not duplicate an emitter record or hide ambiguo
   report.requested_sections = ['emitters'];
   report.niagara = { path: emitter.path, class: emitter.class, emitters: [emitter], partial: false };
   const { service, source } = offline(report, { sections: report.requested_sections });
-  const read = async () => (await service.execute('ue427_read', { source, selector: { objectPaths: [emitter.path.toLowerCase()] } })).facts['niagara.structure'];
+  const read = async () => (await service.run('read.offline', { source, selector: { objectPaths: [emitter.path.toLowerCase()] } })).facts['niagara.structure'];
   const unique = await read();
   assert.equal(unique.selection.objectPaths[0].state, 'found');
   assert.deepEqual(unique.emitters, [emitter]);
@@ -208,17 +208,17 @@ test('large overrides remain retrievable in bounded windows with unchanged sourc
   report.material.local_overrides.LargeBlob = value;
   report.requested_field_sets = { instance: ['ScalarParameterValues', 'BasePropertyOverrides', 'LargeBlob'] };
   const fixture = offline(report, { fieldSets: report.requested_field_sets });
-  const first = await fixture.service.execute('ue427_read', { source: fixture.source, content: 'material.overrides', maxOutputBytes: 65536 });
+  const first = await fixture.service.run('read.offline', { source: fixture.source, content: 'material.overrides', maxOutputBytes: 65536 });
   assert.equal(first.facts['material.overrides'].state, 'omitted');
   assert.equal(first.output.complete, false);
   assert.equal(first.recovery.skill, undefined);
   assert.ok(first.recovery.availableProjections.some(hint => hint.pointer === '/local_overrides/LargeBlob' && hint.length === value.length));
-  const omittedWindow = await fixture.service.execute('ue427_read', { source: fixture.source, content: 'material.overrides', maxOutputBytes: 4096, projection: { pointer: '/local_overrides/LargeBlob', offset: 0, limit: 4096 } });
+  const omittedWindow = await fixture.service.run('read.offline', { source: fixture.source, content: 'material.overrides', maxOutputBytes: 4096, projection: { pointer: '/local_overrides/LargeBlob', offset: 0, limit: 4096 } });
   assert.equal(omittedWindow.output.complete, false);
   assert.equal(omittedWindow.nextProjection, undefined);
   let projection = { pointer: '/local_overrides/LargeBlob', offset: 0, limit: 4096 }, rebuilt = '';
   do {
-    const result = await fixture.service.execute('ue427_read', { source: fixture.source, content: 'material.overrides', projection, maxOutputBytes: 16384 });
+    const result = await fixture.service.run('read.offline', { source: fixture.source, content: 'material.overrides', projection, maxOutputBytes: 16384 });
     assert.equal(result.output.complete, true, JSON.stringify(result));
     assert.ok(Buffer.byteLength(JSON.stringify(result), 'utf8') <= 16384);
     assert.deepEqual(JSON.parse(JSON.stringify(result.source)), fixture.source);
@@ -230,8 +230,8 @@ test('large overrides remain retrievable in bounded windows with unchanged sourc
 
 test('projection validates before I/O and cannot change acquisition or paginate analysis results', async () => {
   const fixture = offline(dataAsset, { propertyNames: dataAsset.requested_property_names });
-  for (const projection of [{ pointer: 'bad' }, { pointer: '', offset: 0 }, { pointer: '', offset: -1, limit: 1 }]) await assert.rejects(fixture.service.execute('ue427_read', { source: fixture.source, projection }));
-  await assert.rejects(fixture.service.execute('ue427_read', { source: fixture.source, content: 'analysis.data.asset-fields', projection: { pointer: '' } }), /atomic/);
+  for (const projection of [{ pointer: 'bad' }, { pointer: '', offset: 0 }, { pointer: '', offset: -1, limit: 1 }]) await assert.rejects(fixture.service.run('read.offline', { source: fixture.source, projection }));
+  await assert.rejects(fixture.service.run('read.offline', { source: fixture.source, content: 'analysis.data.asset-fields', projection: { pointer: '' } }), /atomic/);
   assert.throws(() => readArguments({ action: 'discover', projection: { pointer: '' } }));
   assert.throws(() => readArguments({ source: fixture.source, projection: { pointer: '' }, cursor: {} }), /mutually exclusive/);
   assert.equal(fixture.reads(), 0);
@@ -260,7 +260,7 @@ test('missing property preserves facts, source and discovery recovery without ex
     return { report: parseReceipt(JSON.stringify(queryEnvelope(request, report)), { request, requestId: report.request_id }), receiptPath: path.resolve('missing-property.json') };
   }, readReceipt: forbidden });
   const project = path.resolve('Fixture.uproject'), target = '/Game/Textures/T_Test';
-  const result = await service.execute('ue427_read', { project, target, fields: ['Missing'] });
+  const result = await service.run('native.query', { project, session: 's', target, fields: ['Missing'] });
   assert.notEqual(result.status, 'failed', JSON.stringify(result));
   assert.deepEqual(result.facts.properties.fields, [{ name: 'Missing', state: 'missing' }]);
   assert.equal(result.source.requestId, 'missing-property');
@@ -274,7 +274,7 @@ test('artifact and historical errors retain diagnostics and do not trigger extra
   const error = Object.assign(new Error('artifact absent'), { code: 'query_artifact_unavailable', diagnostic: { phase: 'load' } });
   let preparations = 0;
   const service = createUE427Service({ prepareQuery: async () => { preparations++; throw error; }, policy: { authorize: forbidden, assertWritable: forbidden }, editorRequest: forbidden, manageBridge: forbidden });
-  const result = await service.execute('ue427_read', { project: path.resolve('Fixture.uproject'), target: '/Game/Textures/T_Test', fields: ['SRGB'] });
+  const result = await service.run('native.query', { project: path.resolve('Fixture.uproject'), session: 's', target: '/Game/Textures/T_Test', fields: ['SRGB'] });
   assert.equal(result.error.code, 'query_artifact_unavailable');
   assert.deepEqual(result.error.diagnostic, { phase: 'load' });
   assert.equal(result.recovery.suggestedCall.action, 'discover');
@@ -282,7 +282,7 @@ test('artifact and historical errors retain diagnostics and do not trigger extra
   assert.equal(preparations, 1);
   const fixture = offline(dataAsset, { propertyNames: dataAsset.requested_property_names });
   const bad = { ...fixture.source, requestId: 'wrong-id' };
-  const failure = await fixture.service.execute('ue427_read', { source: bad });
+  const failure = await fixture.service.run('read.offline', { source: bad });
   assert.equal(failure.status, 'failed');
   assert.deepEqual(JSON.parse(JSON.stringify(failure.source)), bad);
   assert.equal(failure.freshness, 'historical');
@@ -297,7 +297,7 @@ test('native failed report remains intact and causes no retry', async () => {
     if (request.operation === 'status') return { report: { status: 'ready', build_id: BUILD_ID, session: 's', capabilities: [...BASE_CAPABILITIES, 'cpp_query_v1', 'property_read_v1'] } };
     return { report: { status: 'failed', error: 'fixture_native_error', nextAction: 'Inspect native failure.' }, receiptPath: path.resolve('native-failure.json') };
   }, readReceipt: forbidden });
-  const result = await service.execute('ue427_read', { project: path.resolve('Fixture.uproject'), target: '/Game/Textures/T_Test', fields: ['SRGB'] });
+  const result = await service.run('native.query', { project: path.resolve('Fixture.uproject'), session: 's', target: '/Game/Textures/T_Test', fields: ['SRGB'] });
   assert.equal(result.status, 'failed');
   assert.equal(result.diagnostic.error, 'fixture_native_error');
   assert.equal(result.receiptPath, path.resolve('native-failure.json'));
@@ -327,7 +327,7 @@ test('published unknown outcome retains lookup identity and replayAllowed=false 
       },
       readReceipt: forbidden,
     });
-    const result = await service.execute('ue427_read', { project, target: '/Game/Textures/T_Test', fields: ['SRGB'], session: 'sess-unknown', maxOutputBytes });
+    const result = await service.run('native.query', { project, target: '/Game/Textures/T_Test', fields: ['SRGB'], session: 'sess-unknown', maxOutputBytes });
     assert.ok(Buffer.byteLength(JSON.stringify(result), 'utf8') <= maxOutputBytes, `exceeded ${maxOutputBytes}`);
     assert.equal(result.error.requestId, 'req-unknown-4096');
     assert.equal(result.error.session, 'sess-unknown');
@@ -372,7 +372,7 @@ test('boundedFailure preserves explicit published+rejected outcome as failed and
       nextAction: 'Inspect the original receipt and Editor state before deciding on any new load.',
     },
   });
-  const rejectedRes = await makeService(rejectedErr).execute('ue427_read', { project, target: '/Game/Textures/T_Test', fields: ['SRGB'], session: 's', maxOutputBytes: 4096 });
+  const rejectedRes = await makeService(rejectedErr).run('native.query', { project, target: '/Game/Textures/T_Test', fields: ['SRGB'], session: 's', maxOutputBytes: 4096 });
   assert.ok(Buffer.byteLength(JSON.stringify(rejectedRes), 'utf8') <= 4096);
   assert.equal(rejectedRes.error.requestId, 'req-rejected-1');
   assert.equal(rejectedRes.error.recovery.outcome, 'rejected');
@@ -392,7 +392,7 @@ test('boundedFailure preserves explicit published+rejected outcome as failed and
     receiptPath: path.resolve('uncertain.json'),
     recovery: { publication: 'uncertain', outcome: 'unknown', mayHaveModifiedAsset: false, replayAllowed: false },
   });
-  const uncertainRes = await makeService(uncertainErr).execute('ue427_read', { project, target: '/Game/Textures/T_Test', fields: ['SRGB'], session: 's', maxOutputBytes: 4096 });
+  const uncertainRes = await makeService(uncertainErr).run('native.query', { project, target: '/Game/Textures/T_Test', fields: ['SRGB'], session: 's', maxOutputBytes: 4096 });
   assert.ok(Buffer.byteLength(JSON.stringify(uncertainRes), 'utf8') <= 4096);
   assert.equal(uncertainRes.error.requestId, 'req-uncertain-1');
   assert.equal(uncertainRes.error.recovery.outcome, 'unknown');

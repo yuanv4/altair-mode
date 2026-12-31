@@ -210,7 +210,7 @@ for (const spec of VIEW_SPECS) test(`tool routes ${spec.view} through inspect an
   const inspect = tool(mounted, 'ue427_read');
   const content = ({ defaults: 'blueprint.defaults', data: 'data.rows', material: 'material.graph' })[spec.view];
   assert.ok(inspect.parameters.properties.content.enum.includes(content));
-  await inspect.execute({ project, target: '/Game/A', content, ...(props ? { fields: props } : {}), ...(rows ? { rows } : {}) }, { agent: { id: 'test' } });
+  await mounted.run('native.query', { project, session: 's', target: '/Game/A', content, ...(props ? { fields: props } : {}), ...(rows ? { rows } : {}) }, { agent: { id: 'test' } });
   assert.equal(last.operation, 'query');
   assert.equal(last.parameters.operation, 'inspect');
   assert.equal(last.view, 'query');
@@ -224,7 +224,7 @@ test('denied mailbox approval prevents preflight for every read view', async () 
     let touched = false;
     const mounted = mount('rejected', { manageBridge: async () => { touched = true; return { outcome: 'checked' }; } });
     const content = ({ defaults: 'blueprint.defaults', data: 'data.rows', material: 'material.graph' })[spec.view];
-    assert.equal((await tool(mounted, 'ue427_read').execute({ project, target: '/Game/M', content }, { agent: { id: 'test' } })).error.code, 'approval_denied');
+    assert.equal((await mounted.run('native.query', { project, session: 's', target: '/Game/M', content }, { agent: { id: 'test' } })).error.code, 'approval_denied');
     assert.equal(touched, false);
   }
 });

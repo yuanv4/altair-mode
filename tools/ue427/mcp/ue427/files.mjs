@@ -1,7 +1,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, sep } from 'node:path';
 import { localPath } from '../../src/fs-safety.mjs';
-export { inside, isStrictAbsolute, resolveLocal, localPath, readBytes, utf8 } from '../../src/fs-safety.mjs';
+export { inside, isStrictAbsolute, resolveLocal, localPath, sameFileIdentity, readBytes, utf8, parseStrictJson, writeAtomic } from '../../src/fs-safety.mjs';
 
 export async function projectPath(file, root) {
   if (file === undefined) {

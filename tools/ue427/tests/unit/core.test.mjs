@@ -5,10 +5,12 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createUE427Service, CORE_OPERATION_IDS, OPERATIONS } from '../../src/core/index.js';
+import { validateEditRequest } from '../../src/request.mjs';
+import { callTool } from '../../mcp/ue427/run.mjs';
 import { prepareQuery } from '../fixtures/query-envelope.mjs';
 import { project, ready, CAPABILITIES, domainReport } from '../fixtures/support.mjs';
 
-const inspect = { project, target: '/Game/Test', content: 'blueprint' };
+const inspect = { project, session: 's', target: '/Game/Test', content: 'blueprint' };
 const editArgs = () => ({
   project, asset: '/Game/Test', session: 's', action: 'batch',
   batch: { expectedDirty: false, operations: [{ opId: 'health', op: 'add_variable', name: 'Health', type: { category: 'int', container: 'none' } }] },
@@ -34,35 +36,175 @@ function fixture(policy = allow, overrides = {}) {
   return { service, calls };
 }
 
-test('core requires both host policy callbacks without requiring DSH services', () => {
+test('core requires both host policy callbacks and exposes only run without execute', () => {
   for (const policy of [undefined, {}, { authorize() {} }, { assertWritable() {} }]) {
     assert.throws(() => createUE427Service({ policy }), TypeError);
   }
-  assert.equal(typeof createUE427Service({ policy: allow }).execute, 'function');
+  const service = createUE427Service({ policy: allow });
+  assert.equal(typeof service.run, 'function');
+  assert.equal(Object.hasOwn(service, 'execute'), false);
+  assert.equal(service.execute, undefined);
+  assert.deepEqual(Object.keys(service), ['run']);
 });
 
-test('legacy edit tools reject before authorization and batch discovery stays offline', async () => {
+test('retired tool names and aliases have no dispatcher and batch discovery stays offline', async () => {
   const forbidden = () => assert.fail('unexpected authorization');
   const { service, calls } = fixture({ authorize: forbidden, assertWritable: forbidden });
-  for (const tool of ['ue427_editor_edit', 'ue427_data_edit', 'ue427_editor_edit_schema']) {
-    await assert.rejects(service.execute(tool, { project }), /Unsupported tool/);
+  for (const opId of [
+    'ue427_editor_edit', 'ue427_data_edit', 'ue427_editor_edit_schema',
+    'ue427_editor_status', 'ue427_runtime_preflight', 'ue427_bridge_manage',
+    'ue427_asset_inventory', 'ue427_actor_batch', 'ue427_material_inspect',
+    'ue427_material_batch', 'ue427_data_inspect', 'ue427_data_batch',
+  ]) {
+    await assert.rejects(service.run(opId, { project }), /Unsupported domain operation/);
   }
-  const schema = await service.execute('ue427_read', { action: 'discover', editAction: 'batch', op: 'add_variable' });
+  const schema = await service.run('read.offline', { action: 'discover', editAction: 'batch', op: 'add_variable' });
   assert.ok(schema.operationSchema.required.includes('name'));
+  assert.deepEqual(calls, []);
+});
+
+test('edit and validate_edit preflight envelopes and batch descriptors before recursive snapshot', async () => {
+  const forbidden = () => assert.fail('unexpected authorization or I/O');
+  const { service, calls } = fixture({ authorize: forbidden, assertWritable: forbidden });
+  let getterHits = 0;
+  const badBatch = {
+    expectedDirty: false,
+    operations: [{ opId: 'x', op: 'add_variable', get name() { getterHits++; throw new Error('getter invoked'); } }],
+  };
+  const badEdit = { project, session: 's', action: 'batch', asset: '/Game/Test', batch: badBatch };
+  const badSibling = { project, session: 's', action: 'batch', asset: '/Game/Test', batch: editArgs().batch, get extra() { getterHits++; throw new Error('sibling getter invoked'); } };
+  await assert.rejects(service.run('edit.blueprint_batch', badEdit), TypeError);
+  await assert.rejects(service.run('edit.blueprint_batch', badSibling), TypeError);
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: badEdit }), TypeError);
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: badSibling }), TypeError);
+  assert.throws(() => validateEditRequest(badEdit), TypeError);
+  assert.throws(() => validateEditRequest(badSibling), TypeError);
+  const mcpEdit = await callTool('ue427_edit', badEdit, { ipc: true });
+  assert.equal(mcpEdit.category, 'invalid');
+  const mcpSibling = await callTool('ue427_edit', badSibling, { ipc: true });
+  assert.equal(mcpSibling.category, 'invalid');
+  const mcpValidate = await callTool('ue427_read', { action: 'validate_edit', edit: badEdit }, { ipc: false });
+  assert.equal(mcpValidate.category, 'invalid');
+  assert.equal(getterHits, 0);
+  assert.deepEqual(calls, []);
+});
+
+test('preflightEditInput rejects hostile actions and non-plain objects with zero getter or toJSON execution and exact validate_edit depth', async () => {
+  const forbidden = () => assert.fail('unexpected authorization or I/O');
+  const { service, calls } = fixture({ authorize: forbidden, assertWritable: forbidden });
+  let getterHits = 0;
+  let toJsonHits = 0;
+
+  const arrayWithActionGetter = [];
+  Object.defineProperty(arrayWithActionGetter, 'action', {
+    get() { getterHits++; return 'batch'; },
+    enumerable: true,
+  });
+  const actionObjWithGetter = { get x() { getterHits++; return 1; } };
+  const actionObjWithToJson = { toJSON() { toJsonHits++; return 'batch'; } };
+  const longAction = 'x'.repeat(200);
+
+  const longActionEdit = { project, session: 's', action: longAction, asset: '/Game/Test' };
+  const hostileEdits = [
+    arrayWithActionGetter,
+    { project, session: 's', action: actionObjWithGetter, asset: '/Game/Test' },
+    { project, session: 's', action: actionObjWithToJson, asset: '/Game/Test' },
+    longActionEdit,
+  ];
+
+  for (const bad of hostileEdits) {
+    assert.throws(() => validateEditRequest(bad), (err) => {
+      assert.ok(err instanceof TypeError);
+      if (bad === longActionEdit) {
+        assert.match(err.message, /string\(200\)/);
+        assert.ok(!err.message.includes(longAction));
+      }
+      return true;
+    });
+    await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: bad }), TypeError);
+    const mcpEdit = await callTool('ue427_edit', bad, { ipc: true });
+    assert.equal(mcpEdit.category, 'invalid');
+    const mcpValidate = await callTool('ue427_read', { action: 'validate_edit', edit: bad }, { ipc: false });
+    assert.equal(mcpValidate.category, 'invalid');
+  }
+
+  // Caller action conflicts on service.run('edit.blueprint_batch', ...) including hostile values and oversized string.
+  const conflicts = [
+    { project, session: 's', action: 'save', packages: ['/Game/Test'] },
+    { project, session: 's', action: 'data_batch', asset: '/Game/Test', batch: editArgs().batch },
+    { project, session: 's', action: actionObjWithGetter, asset: '/Game/Test', batch: editArgs().batch },
+    { project, session: 's', action: actionObjWithToJson, asset: '/Game/Test', batch: editArgs().batch },
+    { project, session: 's', action: longAction, asset: '/Game/Test', batch: editArgs().batch },
+  ];
+  for (const conflict of conflicts) {
+    await assert.rejects(service.run('edit.blueprint_batch', conflict), (err) => {
+      assert.ok(err instanceof TypeError);
+      assert.match(err.message, /edit\.blueprint_batch conflicts with action=/);
+      if (conflict.action === longAction) {
+        assert.match(err.message, /string\(200\)/);
+        assert.ok(!err.message.includes(longAction));
+      }
+      return true;
+    });
+  }
+
+  // Outer validate_edit envelope accessors must never fire.
+  const getterValidateAction = {};
+  Object.defineProperty(getterValidateAction, 'action', {
+    get() { getterHits++; return 'validate_edit'; },
+    enumerable: true,
+  });
+  const getterValidateEdit = { action: 'validate_edit' };
+  Object.defineProperty(getterValidateEdit, 'edit', {
+    get() { getterHits++; return editArgs(); },
+    enumerable: true,
+  });
+  for (const badEnvelope of [getterValidateAction, getterValidateEdit]) {
+    await assert.rejects(service.run('read.offline', badEnvelope), TypeError);
+    const mcpRes = await callTool('ue427_read', badEnvelope, { ipc: false });
+    assert.equal(mcpRes.category, 'invalid');
+  }
+
+  // Exact validate_edit outer snapshot depth parity (spec.depth + 1; create_blueprint inner createRequest enforces maxDepth 5).
+  const nest = (levels) => (levels === 0 ? 1 : { n: nest(levels - 1) });
+  const createAtLimit = { project, session: 's', action: 'create_blueprint', asset: '/Game/Test', parentClass: nest(5) };
+  const createOverLimit = { project, session: 's', action: 'create_blueprint', asset: '/Game/Test', parentClass: nest(6) };
+  const createOverOuter = { project, session: 's', action: 'create_blueprint', asset: '/Game/Test', parentClass: nest(7) };
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: createAtLimit }), /parentClass must be a reflected class path/);
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: createOverLimit }), /invalid request data depth/);
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: createOverOuter }), /invalid request data depth/);
+  await assert.rejects(service.run('edit.create_blueprint', createAtLimit), /parentClass must be a reflected class path/);
+  await assert.rejects(service.run('edit.create_blueprint', createOverLimit), /invalid request data depth/);
+  assert.equal((await callTool('ue427_read', { action: 'validate_edit', edit: createOverOuter }, { ipc: false })).category, 'invalid');
+
+  const dataAtLimit = { project, session: 's', action: 'data_batch', asset: nest(32), batch: { expectedDirty: false, operations: [] } };
+  const dataOverLimit = { project, session: 's', action: 'data_batch', asset: nest(33), batch: { expectedDirty: false, operations: [] } };
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: dataAtLimit }), /asset must be a \/Game\/\.\.\./);
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: dataOverLimit }), /invalid request data depth/);
+  await assert.rejects(service.run('edit.data_batch', dataAtLimit), /asset must be a \/Game\/\.\.\./);
+  await assert.rejects(service.run('edit.data_batch', dataOverLimit), /invalid request data depth/);
+
+  const batchNestedOk = { project, session: 's', action: 'data_batch', asset: '/Game/Test', batch: { expectedDirty: false, operations: [{ opId: 'x', op: 'set_scalar', value: nest(29) }] } };
+  const batchNestedOver = { project, session: 's', action: 'data_batch', asset: '/Game/Test', batch: { expectedDirty: false, operations: [{ opId: 'x', op: 'set_scalar', value: nest(30) }] } };
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: batchNestedOk }), /invalid data operation/);
+  await assert.rejects(service.run('read.offline', { action: 'validate_edit', edit: batchNestedOver }), /invalid data batch size/);
+
+  assert.equal(getterHits, 0);
+  assert.equal(toJsonHits, 0);
   assert.deepEqual(calls, []);
 });
 
 test('validation and disabled operations reject before host authorization or I/O', async () => {
   let authorizations = 0;
   const { service, calls } = fixture({ authorize() { authorizations++; return true; }, assertWritable: () => true });
-  for (const [name, args] of [
-    ['unknown', inspect],
-    ['ue427_read', { ...inspect, loadIfNeeded: true }],
-    ['ue427_read', { ...inspect, content: 'registry' }],
-    ['ue427_read', { project, target: '/Game/Test', content: 'static_mesh' }],
-    ['ue427_edit', { ...editArgs(), operations: [] }],
-    ['ue427_edit', { ...editArgs(), batch: { expectedDirty: false, operations: [] } }],
-  ]) await assert.rejects(service.execute(name, args));
+  for (const [opId, args, pattern] of [
+    ['unknown', inspect, /Unsupported domain operation/],
+    ['native.query', { ...inspect, loadIfNeeded: true }, /unexpected key\(s\) loadIfNeeded/],
+    ['native.query', { ...inspect, content: 'registry' }, /Registry live reads are disabled/],
+    ['native.query', { ...inspect, content: 'static_mesh' }, /StaticMesh live reads are disabled/],
+    ['edit.blueprint_batch', { ...editArgs(), operations: [] }, /unexpected key|invalid/i],
+    ['edit.blueprint_batch', { ...editArgs(), batch: { expectedDirty: false, operations: [] } }, /invalid edit batch/i],
+  ]) await assert.rejects(service.run(opId, args), pattern);
   assert.equal(authorizations, 0);
   assert.deepEqual(calls, []);
 });
@@ -70,7 +212,7 @@ test('validation and disabled operations reject before host authorization or I/O
 test('core requires an explicit true authorization before any read I/O', async () => {
   for (const decision of [false, undefined, null, 'allowed-once']) {
     const { service, calls } = fixture({ authorize: () => decision, assertWritable: () => true });
-    assert.equal((await service.execute('ue427_read', inspect)).error.code, 'approval_denied');
+    assert.equal((await service.run('native.query', inspect)).error.code, 'approval_denied');
     assert.deepEqual(calls, []);
   }
 });
@@ -89,7 +231,7 @@ test('host policy sees immutable request data and the same cancellation signal',
       return true;
     },
   });
-  const value = await service.execute('ue427_read', args, { signal });
+  const value = await service.run('native.query', args, { signal });
   assert.equal(value.identity.asset, '/Game/Test');
   assert.equal(authorization.signal, signal);
   assert.equal(authorization.viewOnly, true);
@@ -102,8 +244,8 @@ test('core refuses writes without explicit writable permission', async () => {
   for (const decision of [false, undefined, null]) {
     let authorized = false;
     const { service, calls } = fixture({ assertWritable: () => decision, authorize() { authorized = true; return true; } });
-    await assert.rejects(service.execute('ue427_edit', editArgs()), { code: 'approval_denied' });
-    await assert.rejects(service.execute('ue427_bridge_manage', { project, action: 'deploy' }), { code: 'approval_denied' });
+    await assert.rejects(service.run('edit.blueprint_batch', editArgs()), { code: 'approval_denied' });
+    await assert.rejects(service.run('bridge.deploy', { project, action: 'deploy' }), { code: 'approval_denied' });
     assert.equal(authorized, false);
     assert.deepEqual(calls, []);
   }
@@ -115,12 +257,16 @@ test('edit uses the authorized snapshot and requires the matching live bridge', 
     assertWritable: () => true,
     authorize({ request }) { assert.equal(request.batch.operations[0].name, 'Health'); args.batch.operations[0].name = 'Changed'; return true; },
   });
-  await service.execute('ue427_edit', args);
+  await service.run('edit.blueprint_batch', args);
   assert.deepEqual(calls.map(call => call.input.operation), ['status', 'blueprint_batch']);
   assert.equal(calls[1].input.batch.operations[0].name, 'Health');
-  for (const live of [ready({ session: 'other', capabilities: [OPERATION_CAPABILITIES.blueprint_batch] }), ready({ build_id: 'old', capabilities: [OPERATION_CAPABILITIES.blueprint_batch] }), ready()]) {
+  for (const [live, pattern] of [
+    [ready({ session: 'other', capabilities: [OPERATION_CAPABILITIES.blueprint_batch] }), /mismatch/],
+    [ready({ build_id: 'old', capabilities: [OPERATION_CAPABILITIES.blueprint_batch] }), /mismatch/],
+    [ready(), /ops_module_unavailable/],
+  ]) {
     const rejected = fixture(allow, { editorRequest: () => result(live) });
-    await assert.rejects(rejected.service.execute('ue427_edit', editArgs()), /mismatch/);
+    await assert.rejects(rejected.service.run('edit.blueprint_batch', editArgs()), pattern);
     assert.equal(rejected.calls.length, 1);
   }
 });
@@ -130,7 +276,7 @@ test('cancellation before or during approval prevents publication', async () => 
     const controller = new AbortController();
     if (before) controller.abort();
     const { service, calls } = fixture({ assertWritable: () => true, authorize() { controller.abort(); return true; } });
-    await assert.rejects(service.execute('ue427_edit', editArgs(), { signal: controller.signal }), { code: 'cancelled' });
+    await assert.rejects(service.run('edit.blueprint_batch', editArgs(), { signal: controller.signal }), { code: 'cancelled' });
     assert.deepEqual(calls, []);
   }
 });
@@ -141,7 +287,7 @@ test('cancellation during the live handshake prevents edit publication with a ca
     controller.abort();
     return result(ready({ capabilities: [...CAPABILITIES, OPERATION_CAPABILITIES.blueprint_batch] }));
   } });
-  await assert.rejects(service.execute('ue427_edit', editArgs(), { signal: controller.signal }), { code: 'cancelled' });
+  await assert.rejects(service.run('edit.blueprint_batch', editArgs(), { signal: controller.signal }), { code: 'cancelled' });
   assert.deepEqual(calls.map(call => call.input.operation), ['status']);
 });
 
@@ -151,37 +297,48 @@ test('published request errors retain identity and are never replayed', async ()
     if (input.operation === 'status') return result(ready({ capabilities: [...CAPABILITIES, OPERATION_CAPABILITIES.blueprint_batch] }));
     throw error;
   } });
-  await assert.rejects(service.execute('ue427_edit', editArgs()), actual => actual === error);
+  await assert.rejects(service.run('edit.blueprint_batch', editArgs()), actual => actual === error);
   assert.deepEqual(calls.map(call => call.input.operation), ['status', 'blueprint_batch']);
 });
 
-test('maintenance preserves phase approvals and verify uses a fresh handshake', async () => {
+test('maintenance keeps prepare and deploy approvals separate, forbids prepare under deploy, and verify uses a fresh handshake', async () => {
   const reasons = [];
   const { service, calls } = fixture({ assertWritable: () => true, authorize(context) { reasons.push([context.opId, context.reason]); return true; } }, {
     async manageBridge(input, { approve }) {
-      if (input.action === 'deploy') {
+      if (input.action === 'prepare') {
         await approve('build', 'prepare');
+        return { outcome: 'prepared' };
+      }
+      if (input.action === 'deploy') {
         await approve('replace', 'deploy');
         return { outcome: 'deployed' };
       }
       return checked;
     },
   });
-  assert.equal((await service.execute('ue427_bridge_manage', { project, action: 'deploy' })).outcome, 'deployed');
+  assert.equal((await service.run('bridge.prepare', { project, action: 'prepare' })).outcome, 'prepared');
+  assert.equal((await service.run('bridge.deploy', { project, action: 'deploy' })).outcome, 'deployed');
   assert.deepEqual(reasons, [['bridge.prepare', 'build'], ['bridge.deploy', 'replace']]);
-  assert.equal((await service.execute('ue427_bridge_manage', { project, action: 'verify' })).status, 'live_verified');
-  assert.deepEqual(calls.map(call => call.input.action ?? call.input.operation), ['deploy', 'status']);
-  await service.execute('ue427_bridge_manage', { project });
-  assert.equal(calls.at(-1).input.action, undefined);
+  assert.equal((await service.run('bridge.verify', { project, action: 'verify' })).status, 'live_verified');
+  assert.deepEqual(calls.map(call => call.input.action ?? call.input.operation), ['prepare', 'deploy', 'status']);
+  await service.run('bridge.check', { project });
+  assert.equal(calls.at(-1).input.action, 'check');
+
+  let unauthorized = 0;
+  const blocked = fixture({ assertWritable: () => true, authorize() { unauthorized++; return true; } }, {
+    manageBridge: async (_input, { approve }) => { await approve('build', 'prepare'); return { outcome: 'deployed' }; },
+  });
+  await assert.rejects(blocked.service.run('bridge.deploy', { project, action: 'deploy' }), { code: 'approval_denied' });
+  assert.equal(unauthorized, 0);
 });
 
 test('maintenance rejects missing or disallowed bridge sub-steps without invoking authorize', async () => {
-  for (const [parentAction, badStep] of [
-    ['deploy', undefined],
-    ['deploy', 'unknown_step'],
-    ['prepare', 'deploy'],
-    ['prepare', 'enable_project'],
-    ['check', 'prepare'],
+  for (const [opId, parentAction, badStep] of [
+    ['bridge.deploy', 'deploy', undefined],
+    ['bridge.deploy', 'deploy', 'unknown_step'],
+    ['bridge.prepare', 'prepare', 'deploy'],
+    ['bridge.prepare', 'prepare', 'enable_project'],
+    ['bridge.check', 'check', 'prepare'],
   ]) {
     let authorized = 0;
     const { service } = fixture(
@@ -189,7 +346,7 @@ test('maintenance rejects missing or disallowed bridge sub-steps without invokin
       { async manageBridge(_input, { approve }) { await approve('step', badStep); return { outcome: 'deployed' }; } }
     );
     await assert.rejects(
-      service.execute('ue427_bridge_manage', { project, action: parentAction }),
+      service.run(opId, { project, action: parentAction }),
       { code: 'approval_denied' },
       `${parentAction} with step=${String(badStep)}`
     );
@@ -202,7 +359,7 @@ test('maintenance snapshots action and project before writable permission awaits
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const { service, calls } = fixture({ authorize: () => true, assertWritable: () => gate });
-  const pending = service.execute('ue427_bridge_manage', args);
+  const pending = service.run('bridge.prepare', args);
   args.action = 'deploy';
   args.project = 'changed.uproject';
   release(true);
@@ -217,7 +374,7 @@ test('maintenance verify uses the project authorized before awaiting approval', 
   const gate = new Promise(resolve => { release = resolve; });
   let reason;
   const { service, calls } = fixture({ assertWritable: () => true, authorize(context) { reason = context.reason; return gate; } });
-  const pending = service.execute('ue427_bridge_manage', args);
+  const pending = service.run('bridge.verify', args);
   args.project = project.replace('Fixture.uproject', 'Other.uproject');
   release(true);
   const value = await pending;
@@ -230,13 +387,13 @@ test('maintenance verify uses the project authorized before awaiting approval', 
 test('invalid maintenance input causes no policy callbacks or I/O', async () => {
   let callbacks = 0;
   const { service, calls } = fixture({ authorize() { callbacks++; return true; }, assertWritable() { callbacks++; return true; } });
-  for (const args of [
-    { project: 'relative.uproject', action: 'prepare' },
-    { project: 'relative.uproject', action: 'verify' },
-    { project, action: 'deploy', engineRoot: 'relative' },
-    { project, action: 'deploy', extra: {} },
+  for (const [opId, args] of [
+    ['bridge.prepare', { project: 'relative.uproject', action: 'prepare' }],
+    ['bridge.verify', { project: 'relative.uproject', action: 'verify' }],
+    ['bridge.deploy', { project, action: 'deploy', engineRoot: 'relative' }],
+    ['bridge.deploy', { project, action: 'deploy', extra: {} }],
   ]) {
-    const value = await service.execute('ue427_bridge_manage', args).catch(error => error);
+    const value = await service.run(opId, args).catch(error => error);
     assert.ok(value instanceof Error || value.outcome === 'failed');
   }
   assert.equal(callbacks, 0);
@@ -288,15 +445,16 @@ test('service.run strictly binds opId and rejects conflicting actions, contents,
     ['bridge.status', { project, session: 'unexpected' }],
     ['bridge.preflight', { project, action: 'deploy' }],
     ['read.offline', { project, target: '/Game/Test', fields: ['SRGB'] }],
-    ['load.blueprint_structure', { project, target: '/Game/Test', content: 'data.structure' }],
-    ['native.query', { action: 'discover' }],
-    ['native.query', { project, target: '/Game/Test', content: 'blueprint.structure', session: 's' }],
-    ['native.query', { project, target: '/Game/Test', fields: ['SRGB'] }],
-    ['load.blueprint_structure', { project, target: '/Game/Test' }],
+    ['load.blueprint_structure', { project, session: 's', target: '/Game/Test', content: 'data.structure' }, /conflicts with content="data\.structure"/],
+    ['native.query', { action: 'discover', project, session: 's' }, /native\.query requires target/],
+    ['native.query', { action: 'discover' }, /requires a non-empty session/],
+    ['native.query', { project, target: '/Game/Test', content: 'blueprint.structure', session: 's' }, /does not accept structure load contents/],
+    ['native.query', { project, target: '/Game/Test', fields: ['SRGB'] }, /requires a non-empty session/],
+    ['load.blueprint_structure', { project, target: '/Game/Test' }, /requires a non-empty session/],
     ['python.exec', { project, session: 's', code: 'pass', action: 'exec' }],
   ];
-  for (const [opId, args] of conflicts) {
-    await assert.rejects(service.run(opId, args), TypeError, `${opId} must reject conflicting args`);
+  for (const [opId, args, pattern] of conflicts) {
+    await assert.rejects(service.run(opId, args), pattern ?? TypeError, `${opId} must reject conflicting args`);
   }
   assert.equal(policyCalls, 0);
   assert.deepEqual(calls, []);
@@ -414,13 +572,20 @@ test('every registered core operation dispatches with its own policy and wire id
   }
 });
 
-test('Ops preflight distinguishes an unavailable domain from an outdated kernel and admits the built-in adapter', async () => {
-  for (const [pack, accepted] of [[{ modules: {}, builtinDomains: [] }, false],
-    [{ modules: {}, builtinDomains: ['BlueprintOps'] }, true],
-    [{ modules: { BlueprintOps: { generation: 1 } }, builtinDomains: [] }, true]]) {
-    const live = ready({ ops_pack: pack, capabilities: ['ops_pack_v1', OPERATION_CAPABILITIES.blueprint_batch] });
+test('Ops preflight rejects missing ops_pack, legacy builtinDomains, and malformed module entries', async () => {
+  const basePack = ready().ops_pack;
+  for (const [pack, accepted] of [
+    [undefined, false],
+    [{ ...basePack, activeManifestSha256: '', modules: {} }, false],
+    [{ ...basePack, activeManifestSha256: '', modules: {}, builtinDomains: ['BlueprintOps'] }, false],
+    [{ ...basePack, modules: { BlueprintOps: { generation: 1 } } }, false],
+    [{ ...basePack, modules: { BlueprintOps: basePack.modules.BlueprintOps } }, true],
+  ]) {
+    const live = ready({ capabilities: ['ops_pack_v1', OPERATION_CAPABILITIES.blueprint_batch] });
+    if (pack === undefined) delete live.ops_pack;
+    else live.ops_pack = pack;
     const { service, calls } = fixture(allow, { editorRequest: () => result(live) });
-    const attempt = service.execute('ue427_edit', editArgs());
+    const attempt = service.run('edit.blueprint_batch', editArgs());
     if (!accepted) await assert.rejects(attempt, { code: 'ops_module_unavailable', rejectedBeforeExecution: true });
     else await attempt;
     assert.equal(calls.length, accepted ? 2 : 1);

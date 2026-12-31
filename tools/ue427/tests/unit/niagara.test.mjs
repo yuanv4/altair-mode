@@ -96,17 +96,16 @@ test('Public invalid selectors reject before approval or asynchronous maintenanc
   const mounted = mount('allowed-once', { manageBridge: async () => { maintenance++; return healthyCheck; }, editorRequest: async () => { requests++; return handshake; } });
   const niagara = tool(mounted, 'ue427_read');
   for (const invalid of [{ sections: [] }, { sections: ['graphs', 'graphs'] }, { sections: ['GRAPH'] }, { sections: null }, { objectPaths: [] }, { objectPaths: ['/Game/A'] }, { objectPaths: ['/Game/A.A', '/game/a.a'] }, { objectPaths: [null] }])
-    await assert.rejects(niagara.execute({ project, target: '/Game/A', content: 'niagara.structure', selector: invalid }, { agent: { id: 'test' } }), /section|objectPaths/i);
-  for (const name of ['ue427_read', 'ue427_bridge']) {
-    const other = tool(mounted, name);
+    await assert.rejects(mounted.run('native.query', { project, session: 'fresh-session', target: '/Game/A', content: 'niagara.structure', selector: invalid }, { agent: { id: 'test' } }), /section|objectPaths/i);
+  for (const [opId, name] of [['native.query', 'ue427_read'], ['bridge.check', 'ue427_bridge']]) {
     for (const selectors of [{ sections: ['system'] }, { objectPaths: ['/Game/A.A'] }])
-      await assert.rejects(other.execute({ project, ...(name === 'ue427_read' ? { target: '/Game/A', content: 'blueprint' } : {}), ...selectors }, { agent: { id: 'test' } }), /argument/i);
+      await assert.rejects(mounted.run(opId, { project, ...(name === 'ue427_read' ? { session: 'fresh-session', target: '/Game/A', content: 'blueprint' } : {}), ...selectors }, { agent: { id: 'test' } }), /argument/i);
   }
   assert.equal(mounted.requests.length, 0);
   assert.deepEqual([maintenance, requests], [0, 0]);
 });
 test('Public selectors snapshot before approval and preserve appended API positions', async () => {
-  const args = { project, target: '/Game/A', content: 'niagara.structure', selector: { sections: ['graphs', 'scripts'], objectPaths: ['/Game/A.A:Emitter'] } };
+  const args = { project, session: 'fresh-session', target: '/Game/A', content: 'niagara.structure', selector: { sections: ['graphs', 'scripts'], objectPaths: ['/Game/A.A:Emitter'] } };
   const calls = [];
   const mounted = mount(async () => {
     args.selector.sections[0] = 'system'; args.selector.objectPaths.push('/Game/B.B');
@@ -114,7 +113,7 @@ test('Public selectors snapshot before approval and preserve appended API positi
     args.selector.sections = ['renderers']; args.selector.objectPaths = ['/Game/C.C'];
     return 'allowed-once';
   }, { manageBridge: async () => healthyCheck, editorRequest: async (request) => { calls.push(request); return request.operation === 'status' ? handshake : { ...handshake, report: domainReport(request, 'fresh-session') }; } });
-  await tool(mounted, 'ue427_read').execute(args, { agent: { id: 'test' } });
+  await mounted.run('native.query', args, { agent: { id: 'test' } });
   assert.equal(calls.length, 2);
   assert.equal(calls[0].operation, 'status');
   assert.equal(calls[1].operation, 'query');
@@ -188,7 +187,7 @@ test('Niagara tool exposes content selectors and routes independently', async ()
   assert.ok(niagara.parameters.properties.content.enum.includes('niagara.structure'));
   assert.equal(niagara.parameters.properties.sections, undefined);
   assert.equal(niagara.parameters.properties.selector.type, 'object');
-  await niagara.execute({ project, target: '/Game/A', content: 'niagara.structure' }, { agent: { id: 'test' } });
+  await mounted.run('native.query', { project, session: 's', target: '/Game/A', content: 'niagara.structure' }, { agent: { id: 'test' } });
   assert.equal(last.operation, 'query');
   assert.equal(last.parameters.operation, 'inspect_niagara');
 });

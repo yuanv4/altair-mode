@@ -38,7 +38,7 @@ test('unverified registry-sync candidate is neither live-compatible nor accepted
   assert.equal(isCompatibleBridge({ status: 'ready', build_id: unverifiedCandidate, capabilities: BASE_CAPABILITIES }), false);
 });
 
-test('live legacy full and functions may omit build but reject any wrong build', () => {
+test('live legacy full and functions require current build_id and reject missing or wrong build', () => {
   for (const view of ['full', 'functions']) {
     const req = { ...request, view };
     const receipt = { ...full(current), view };
@@ -46,11 +46,14 @@ test('live legacy full and functions may omit build but reject any wrong build',
     delete receipt.capabilities;
     delete receipt.graphs;
     if (view === 'functions') Object.assign(receipt, { complete_for_scope: true, generated_functions: [] });
-    assert.deepEqual(parseReceipt(JSON.stringify(receipt), { request: req, requestId: 'id' }), receipt);
+    assert.throws(() => parseReceipt(JSON.stringify(receipt), { request: req, requestId: 'id' }), new RegExp(`receipt build mismatch \\(expected ${current}, got missing\\)`));
+    assert.deepEqual(parseReceipt(JSON.stringify({ ...receipt, build_id: current }), { request: req, requestId: 'id' }), { ...receipt, build_id: current });
     for (const build_id of [old, 'unknown', null]) {
-      assert.throws(() => parseReceipt(JSON.stringify({ ...receipt, build_id }), { request: req, requestId: 'id' }));
+      assert.throws(() => parseReceipt(JSON.stringify({ ...receipt, build_id }), { request: req, requestId: 'id' }), /receipt build mismatch/);
     }
     assert.throws(() => parse(receipt, expected({ request: req }, old)));
+    const historical = { ...receipt, build_id: old, capabilities: [] };
+    assert.deepEqual(parse(historical, expected({ request: req }, old)), historical);
   }
 });
 

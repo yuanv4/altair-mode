@@ -55,8 +55,7 @@ test('all nine Ops requests require their active module while kernel services re
   const domainCaps = Object.values(OPS_DOMAINS).flatMap(d => d.capabilities);
   ready.capabilities = [...ready.capabilities.filter(c => !domainCaps.includes(c)), 'runtime_identity_v1'];
   ready.ops_pack = { epoch: randomUUID().replaceAll('-', ''), abiVersion: OPS_ABI, bridgeBuildId: BUILD_ID,
-    engineRoot: dir, engineBuildId: 'fixture', activeManifestSha256: '', modules: {}, diagnostics: {},
-    builtinDomains: [] };
+    engineRoot: dir, engineBuildId: 'fixture', activeManifestSha256: '', modules: {}, diagnostics: {} };
   const status = (await invoke('ue427_bridge', { action: 'status' })).result.report;
   const verified = (await invoke('ue427_bridge', { action: 'verify' })).result;
   assert.equal(status.status, 'ready');
@@ -121,7 +120,7 @@ test('queued ActorOps generation rejection survives the actual client and MCP re
   const sent = [];
   await installTransport(t, project, 's', body => {
     sent.push(body);
-    if (body.operation === 'status') return { ...ready, ops_pack: { modules: { ActorOps: { generation: 1 } }, builtinDomains: [] } };
+    if (body.operation === 'status') return { ...ready, ops_pack: { ...ready.ops_pack, modules: { ActorOps: ready.ops_pack.modules.ActorOps } } };
     return { status: 'error', error: 'ops_generation_changed_while_queued', build_id: BUILD_ID, possibly_modified: false };
   });
   const { error } = await invoke('ue427_edit', actorEdit, 'failed', { editorRequest: undefined });

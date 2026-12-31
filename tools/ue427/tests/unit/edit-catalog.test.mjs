@@ -5,13 +5,13 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { batchSchemas } from '../../src/edit-catalog.mjs';
 import { createUE427Service, toolDefinitions } from '../../src/core/index.js';
-import { publicRequest } from '../../src/request.mjs';
+import { validateEditRequest } from '../../src/request.mjs';
 import { callTool, toolDefinitions as mcp } from '../../mcp/ue427/run.mjs';
 
 const forbidden = () => assert.fail('offline discovery or validation attempted approval or I/O');
 const service = createUE427Service({ policy: { authorize: forbidden, assertWritable: forbidden },
   readReceipt: forbidden, editorRequest: forbidden, manageBridge: forbidden, prepareQuery: forbidden });
-const read = args => service.execute('ue427_read', args);
+const read = args => service.run('read.offline', args);
 const project = resolve('Example.uproject');
 const common = { project, asset: '/Game/Test', session: 's' };
 const variable = { opId: 'health', op: 'add_variable', name: 'Health', type: { category: 'int', container: 'none' } };
@@ -66,7 +66,7 @@ test('delete_nodes discovers and validates a full event graph without publishing
   assert.equal(result.published, false);
   assert.equal(result.compileAfter, true);
   assert.equal((await preview({ graph: { guid: 'a'.repeat(32) }, nodeGuids: [nodeGuids[0]] })).status, 'valid');
-  const parsed = publicRequest('ue427_edit', args()).batch.operations[0];
+  const parsed = validateEditRequest(args()).batch.operations[0];
   assert.ok(Object.isFrozen(parsed.nodeGuids));
   assert.deepEqual(parsed.nodeGuids, nodeGuids);
   for (const change of [{ graph: {} }, { graph: { name: 'EventGraph', guid: 'a'.repeat(32) } }, { graph: { guid: 'bad' } },
@@ -88,7 +88,7 @@ test('discovered map types enforce the same value type and key restrictions as e
   const map = { category: 'int', container: 'map', valueType: { category: 'string' } };
   for (const type of [map, variable.type, { category: 'int', container: 'map' }, { ...map, container: 'array' }, { ...map, category: 'bool' }]) {
     const op = { ...variable, type };
-    const parse = () => publicRequest('ue427_edit', { ...edit, batch: { ...edit.batch, operations: [op] } });
+    const parse = () => validateEditRequest({ ...edit, batch: { ...edit.batch, operations: [op] } });
     if (type === map || type === variable.type) { assert.doesNotThrow(parse); assert.equal(validate(op), true); }
     else { assert.throws(parse); assert.equal(validate(op), false); }
   }
@@ -165,11 +165,11 @@ test('offline edits use the same strict parser without publishing or validating 
     assert.equal(result.editAction, payload.action);
     assert.equal(result.liveStateChecked, false);
     assert.equal(result.published, false);
-    assert.equal(result.compileAfter, publicRequest('ue427_edit', payload).batch?.compileAfter);
+    assert.equal(result.compileAfter, validateEditRequest(payload).batch?.compileAfter);
   }
   for (const bad of [{ ...edit, session: '' }, { ...edit, action: 'data_batch' }, { ...edit, batch: { expectedDirty: false, operations: [variable, variable] } },
     { ...edit, batch: { ...edit.batch, operations: [{ ...variable, type: { category: 'int' } }] } }]) {
-    assert.throws(() => publicRequest('ue427_edit', bad));
+    assert.throws(() => validateEditRequest(bad));
     await assert.rejects(read({ action: 'validate_edit', edit: bad }));
   }
   for (const invalid of [{ edit }, { action: 'validate_edit', edit, target: '/Game/Test' }, { action: 'discover', op: 'connect' },

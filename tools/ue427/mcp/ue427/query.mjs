@@ -2,29 +2,10 @@ import { createHash } from 'node:crypto';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createQueryArtifactResolver } from '../../src/reading/query-artifacts.mjs';
 import { queryDiagnostic } from '../../src/reading/query-contract.mjs';
-import { localPath, readBytes, resolveLocal, utf8 } from './files.mjs';
+import { localPath, parseStrictJson, readBytes, resolveLocal, utf8 } from './files.mjs';
 
 export function parseManifest(text) {
-  const manifest = JSON.parse(text, (_, value) => {
-    if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected finite JSON numbers');
-    return value;
-  });
-  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new TypeError('Expected a query manifest object');
-  // Reject ambiguous manifest keys before relying on the parser’s last value for each key.
-  const stack = [];
-  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]/g)) {
-    if (token === '{' || token === '[') {
-      if (stack.length >= 32) throw new RangeError('Query manifest exceeds 32 levels');
-      stack.push(new Set());
-    } else if (token === '}' || token === ']') stack.pop();
-    else if (token.endsWith(':')) {
-      const key = JSON.parse(token.slice(0, -1));
-      const keys = stack.at(-1);
-      if (keys.has(key)) throw new TypeError('Duplicate manifest field: ' + key);
-      keys.add(key);
-    }
-  }
-  return manifest;
+  return parseStrictJson(text, { maxBytes: 1024 * 1024, maxDepth: 32, label: 'Query manifest' });
 }
 
 export function sessionQueryRoot(project, session) {

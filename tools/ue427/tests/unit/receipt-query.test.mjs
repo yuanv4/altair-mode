@@ -17,7 +17,7 @@ test('public dispatcher and tool expose graph and data without live access', asy
     assert.equal(file, args.receiptPath);
     assert.equal(options.maxInputBytes, RECEIPT_QUERY_LIMITS.maxInputBytes);
     return JSON.stringify({ ...dataAsset, load_if_needed: false });
-  }).execute('ue427_read', readArgs);
+  }).run('read.offline', readArgs);
   assert.equal(reads, 1);
   assert.equal(result.facts['data.asset'].properties[0].value, 1.5);
   assert.equal(toolDefinitions.find(definition => definition.name === 'ue427_read').effect, 'read');
@@ -28,24 +28,24 @@ test('public dispatcher and tool expose graph and data without live access', asy
 
 test('invalid arguments and pre-aborted signals never read; cancellation after read never returns facts', async () => {
   const core = service(forbidden);
-  await assert.rejects(core.execute('ue427_read', { ...readArgs, graphPath: '/G' }), /argument/);
-  await assert.rejects(core.execute('ue427_read', { ...readArgs, maxOutputBytes: 100 }), /maxOutputBytes/);
+  await assert.rejects(core.run('read.offline', { ...readArgs, graphPath: '/G' }), /argument/);
+  await assert.rejects(core.run('read.offline', { ...readArgs, maxOutputBytes: 100 }), /maxOutputBytes/);
   const before = new AbortController(); before.abort();
-  await assert.rejects(core.execute('ue427_read', readArgs, { signal: before.signal }), { name: 'AbortError' });
+  await assert.rejects(core.run('read.offline', readArgs, { signal: before.signal }), { name: 'AbortError' });
   const after = new AbortController();
-  await assert.rejects(service(() => { after.abort(); return JSON.stringify({ ...dataAsset, load_if_needed: false }); }).execute('ue427_read', readArgs, { signal: after.signal }), { name: 'AbortError' });
+  await assert.rejects(service(() => { after.abort(); return JSON.stringify({ ...dataAsset, load_if_needed: false }); }).run('read.offline', readArgs, { signal: after.signal }), { name: 'AbortError' });
 });
 
 test('arguments are detached before the asynchronous receipt read', async () => {
   const input = structuredClone(readArgs);
-  const result = await service(async () => { input.fields[0] = 'Wrong'; input.source.requestId = 'wrong'; return JSON.stringify({ ...dataAsset, load_if_needed: false }); }).execute('ue427_read', input);
+  const result = await service(async () => { input.fields[0] = 'Wrong'; input.source.requestId = 'wrong'; return JSON.stringify({ ...dataAsset, load_if_needed: false }); }).run('read.offline', input);
   assert.equal(result.content, 'data.asset');
   assert.equal(result.facts['data.asset'].properties[0].name, 'Speed');
 });
 
 test('offline receipt read preserves host denial codes and input byte budget errors', async () => {
   const denied = service(() => { throw Object.assign(new Error('denied'), { code: 'FS_PERMISSION_DENIED' }); });
-  assert.equal((await denied.execute('ue427_read', readArgs)).error.code, 'FS_PERMISSION_DENIED');
+  assert.equal((await denied.run('read.offline', readArgs)).error.code, 'FS_PERMISSION_DENIED');
   const oversized = service(() => { throw new RangeError('input byte budget exceeded'); });
-  assert.match((await oversized.execute('ue427_read', readArgs)).error.message, /input byte budget/);
+  assert.match((await oversized.run('read.offline', readArgs)).error.message, /input byte budget/);
 });

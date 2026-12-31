@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve, join } from 'node:path';
 import { createUE427Service } from '../../src/core/index.js';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { parseReceipt, parseOfflineReceipt } from '../../src/protocol.mjs';
 import { BUILD_ID, RECEIPT_SCHEMA, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
+import { OPS_ABI, OPS_DOMAINS } from '../../src/ops/ops-contract.mjs';
 import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import os, { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
@@ -23,17 +24,17 @@ const report = () => ({ schema: RECEIPT_SCHEMA, request_id: requestId, project, 
 test('search approval binds the exact request before the bridge sees it', async () => {
   const calls = [], approvals = [];
   const service = createUE427Service({ policy: { assertWritable: () => true, authorize: context => { approvals.push(context); return true; } }, editorRequest: async request => { calls.push(request); return { report: request.operation === 'status' ? { status: 'ready', build_id: BUILD_ID, session: args.session, capabilities: ['asset_index_search_v1'] } : report() }; } });
-  await service.execute('ue427_search', args);
+  await service.run('search.assets', args);
   assert.equal(approvals.length, 1); assert.equal(approvals[0].viewOnly, true); assert.match(approvals[0].reason, /disk index/);
   assert.equal(calls[0].operation, 'status'); assert.equal(calls[1].operation, 'search_assets'); assert.equal(calls[1], approvals[0].request);
 });
 
 test('search validates bounds and refuses unexpected fields', () => {
-  for (const change of [{ limit: 101 }, { limit: 0 }, { packagePath: '/Game/../Other' }, { packagePath: '/Game/' }, { recursive: 'yes' }, { loadIfNeeded: true }]) assert.throws(() => publicRequest('ue427_search', { ...args, ...change }));
+  for (const change of [{ limit: 101 }, { limit: 0 }, { packagePath: '/Game/../Other' }, { packagePath: '/Game/' }, { recursive: 'yes' }, { loadIfNeeded: true }]) assert.throws(() => createRequest({ operation: 'search_assets', ...args, ...change }));
 });
 
 test('search receipt identifies scope, truncation and the requested directory', () => {
-  const request = publicRequest('ue427_search', args); const expected = { request, requestId, project };
+  const request = createRequest({ operation: 'search_assets', ...args }); const expected = { request, requestId, project };
   assert.equal(parseReceipt(JSON.stringify(report()), expected).results[0].asset_name, 'A');
   for (const change of [{ complete_for_scope: true }, { package_path: '/Game/Other' }, { limit: 100 }, { results: [{ object_path: '/Game/A.A' }] }]) assert.throws(() => parseReceipt(JSON.stringify({ ...report(), ...change }), expected));
 });
@@ -43,12 +44,13 @@ test('search receipt identifies scope, truncation and the requested directory', 
 {
 const project = resolve('Fixture.uproject'), session = 's', asset = '/Game/BP';
 const input = { action: 'graph', project, session, asset, graph: { name: 'EventGraph' }, query: 'Health', limit: 5 };
+const { action: _graphAction, ...graphRest } = input;
 test('graph discovery approves loading and freezes the target before publication', async () => {
   let approval, calls = 0; const args = structuredClone(input);
   const service = createUE427Service({ policy: { assertWritable: () => true, authorize: value => { approval = value; args.graph.name = 'changed'; return false; } }, editorRequest: () => { calls++; } });
-  await assert.rejects(service.execute('ue427_search', args)); assert.equal(calls, 0); assert.equal(approval.request.graph.name, 'EventGraph'); assert.match(approval.reason, /PostLoad/);
-  assert.throws(() => publicRequest('ue427_search', { ...input, graph: { name: 'a', guid: '00112233445566778899aabbccddeeff' } }));
-  assert.throws(() => publicRequest('ue427_search', { ...input, graph: { $ref: { opId: 'x', field: 'graph' } } }));
+  await assert.rejects(service.run('load.graph', args)); assert.equal(calls, 0); assert.equal(approval.request.graph.name, 'EventGraph'); assert.match(approval.reason, /PostLoad/);
+  assert.throws(() => createRequest({ operation: 'discover_blueprint_graph', ...graphRest, graph: { name: 'a', guid: '00112233445566778899aabbccddeeff' } }));
+  assert.throws(() => createRequest({ operation: 'discover_blueprint_graph', ...graphRest, graph: { $ref: { opId: 'x', field: 'graph' } } }));
 });
 for (const submitRejected of [false, true]) test('loading discovery distinguishes lookup and submit rejection ' + submitRejected, async t => {
   const root = await mkdtemp(resolve(os.tmpdir(), 'ue427-graph-recovery-')); t.after(() => rm(root, { recursive: true, force: true }));
@@ -56,11 +58,11 @@ for (const submitRejected of [false, true]) test('loading discovery distinguishe
   const server = createServer(async (req, res) => { const chunks = []; for await (const chunk of req) chunks.push(chunk); const data = JSON.parse(Buffer.concat(chunks)); const body = req.url === '/request' ? data.request : data; if (req.url === '/request') submissions++; res.end(JSON.stringify({ schema: 'ue427.execution.v2', project: body.project, session: body.session, request_id: body.request_id, state: req.url === '/request' && !submitRejected ? 'accepted' : 'rejected', error: 'unauthorized' })); });
   await new Promise(done => server.listen(0, '127.0.0.1', done)); t.after(() => new Promise(done => server.close(done)));
   const path = resolve(mailbox, 'endpoint.json'), endpoint = JSON.parse(await readFile(path, 'utf8')); endpoint.http_url = 'http://127.0.0.1:' + server.address().port; endpoint.ws_url = 'ws://127.0.0.1:' + server.address().port; await writeFile(path, JSON.stringify(endpoint));
-  await assert.rejects(editorRequest(publicRequest('ue427_search', { ...input, project: targetProject, session: 'session-A' })), error => { assert.equal(error.recovery.outcome, submitRejected ? 'rejected' : 'unknown'); assert.equal(error.recovery.mayHaveModifiedAsset, !submitRejected); assert.equal(error.recovery.replayAllowed, false); return true; }); assert.equal(submissions, 1);
+  await assert.rejects(editorRequest(createRequest({ operation: 'discover_blueprint_graph', ...graphRest, project: targetProject, session: 'session-A' })), error => { assert.equal(error.recovery.outcome, submitRejected ? 'rejected' : 'unknown'); assert.equal(error.recovery.mayHaveModifiedAsset, !submitRejected); assert.equal(error.recovery.replayAllowed, false); return true; }); assert.equal(submissions, 1);
 });
 
 test('graph discovery receipt binds graph, owner, query and results', () => {
-  const request = publicRequest('ue427_search', input), id = 'r';
+  const request = createRequest({ operation: 'discover_blueprint_graph', ...graphRest }), id = 'r';
   const report = { schema: 'ue427-editor-receipt-v1', request_id: id, project, session, status: 'ok', build_id: BUILD_ID, capabilities: [OPERATION_CAPABILITIES.discover_blueprint_graph], asset: asset + '.BP', scope: 'selected_graph_and_owner', dependency_load_side_effects_possible: true, saved: false, graph_name: 'EventGraph', graph_guid: '00112233445566778899aabbccddeeff', owner: 'self', query: 'Health', limit: 5, target_was_resident: true, target_load_attempted: false, target_loaded_by_request: false, owner_load_attempted: false, owner_loaded_by_request: false, truncated: false, complete_for_scope: true, results: [{ kind: 'get_variable', name: 'Health', variable: { guid: '10112233445566778899aabbccddeeff' } }] };
   const parse = value => parseReceipt(JSON.stringify(value), { request, requestId: id }); assert.equal(parse(report).results[0].name, 'Health');
   const knownType = { category: 'struct', subcategory: '', object: '/Script/CoreUObject.Vector', container: 'none', isReference: false, isConst: false, isWeakPointer: false, isUObjectWrapper: false };
@@ -96,11 +98,12 @@ test('older load receipt capabilities are rejected before publication', async t 
     ['ue427_search', { action: 'graph', project, session, asset, graph: { name: 'EventGraph' }, query: '', limit: 5 }],
   ];
   for (const [tool, args] of cases) {
-    await assert.rejects(service.execute(tool, args), /ue427_bridge\b.*request not published/);
+    const opId = tool === 'ue427_search' ? 'load.graph' : args.action === 'create_blueprint' ? 'edit.create_blueprint' : 'edit.blueprint_batch';
+    await assert.rejects(service.run(opId, args), { code: 'ops_module_unavailable', rejectedBeforeExecution: true });
     assert.deepEqual(await readdir(root), []);
   }
   assert.deepEqual(calls, ['status', 'status', 'status', 'status', 'status']);
-  await assert.rejects(service.execute('ue427_edit', { action: 'batch', project, session, asset, batch: { expectedDirty: false, compileAfter: false, operations: [{ opId: 'slot', op: 'widget_slot_add', host: { name: 'Host' }, slot: 'Body', name: 'Content', class: '/Script/UMG.Button' }] } }), /invalid edit operation/);
+  await assert.rejects(service.run('edit.blueprint_batch', { action: 'batch', project, session, asset, batch: { expectedDirty: false, compileAfter: false, operations: [{ opId: 'slot', op: 'widget_slot_add', host: { name: 'Host' }, slot: 'Body', name: 'Content', class: '/Script/UMG.Button' }] } }), /invalid edit operation/);
   assert.deepEqual(calls, ['status', 'status', 'status', 'status', 'status']);
 });
 }
@@ -139,7 +142,7 @@ test('one oversized Blueprint observation supports graph, node and pin windows w
   let reads = 0;
   const service = createUE427Service({ editorRequest: forbidden, manageBridge: forbidden, prepareQuery: forbidden,
     policy: { authorize: forbidden, assertWritable: forbidden }, readReceipt: async file => { assert.equal(file, receiptPath); reads++; return text; } });
-  const read = input => service.execute('ue427_read', { source, maxOutputBytes: 4096, ...input });
+  const read = input => service.run('read.offline', { source, maxOutputBytes: 4096, ...input });
   const graph = first.graphIndex[0];
   assert.equal(graph.count, 120);
   const page = await read({ projection: { pointer: graph.pointer, offset: 5, limit: 2 } });
@@ -252,7 +255,7 @@ test('failed structure load retains truthful attempt facts', async () => {
 test('loading structure read is denied before even a status request', async () => {
   let calls = 0, context;
   const service = createUE427Service({ policy: { assertWritable: () => true, authorize: value => { context = value; return false; } }, editorRequest: () => { calls++; } });
-  const result = await service.execute('ue427_read', args);
+  const result = await service.run('load.blueprint_structure', args);
   assert.equal(result.status, 'failed'); assert.equal(calls, 0); assert.equal(context.operation, 'read_blueprint_structure'); assert.equal(context.viewOnly, false); assert.match(context.reason, /PostLoad/);
 });
 
@@ -276,13 +279,13 @@ test('older Blueprint receipts can be projected offline but cannot authorize a l
       },
       readReceipt: async () => JSON.stringify(old),
     });
-    assert.equal((await service.execute('ue427_read', args)).error.code, 'runtime_identity_unverified');
+    assert.equal((await service.run('load.blueprint_structure', args)).error.code, 'runtime_identity_unverified');
     const source = { build, project, session, asset: old.asset, requestId: id, receiptPath: resolve('receipt.json'),
       operation: 'read_blueprint_structure', view: 'structure', selection: {} };
-    const page = await service.execute('ue427_read', { source, projection: { pointer: '/graphs' } });
+    const page = await service.run('read.offline', { source, projection: { pointer: '/graphs' } });
     assert.equal(page.status, 'ok');
     assert.equal(page.source.build, build);
-    const changed = await service.execute('ue427_read', { source: { ...source, build: BUILD_ID } });
+    const changed = await service.run('read.offline', { source: { ...source, build: BUILD_ID } });
     assert.equal(changed.status, 'failed');
     assert.deepEqual(calls.splice(0), ['status']);
   }
@@ -290,15 +293,17 @@ test('older Blueprint receipts can be projected offline but cannot authorize a l
 
 test('fixed reads check live module identity without a disk maintenance check', async () => {
   const root = 'C:/Fixture/Plugins/UE427EditorBridge', module = root + '/Binaries/Win64/UE4Editor-UE427EditorBridge.dll';
-  const live = { status: 'ready', build_id: BUILD_ID, session, capabilities: ['runtime_identity_v1', OPERATION_CAPABILITIES.read_blueprint_structure], runtime_identity: { plugin_root: root, module_path: module, module_manager_path: module, unavailable: [] } };
+  const ops_pack = { epoch: 'a'.repeat(32), abiVersion: OPS_ABI, bridgeBuildId: BUILD_ID, activeManifestSha256: 'b'.repeat(64),
+    modules: { BlueprintOps: { generation: 1, dllSha256: 'c'.repeat(64), operations: [...OPS_DOMAINS.BlueprintOps.operations], capabilities: [...OPS_DOMAINS.BlueprintOps.capabilities] } }, diagnostics: {} };
+  const live = { status: 'ready', build_id: BUILD_ID, session, capabilities: ['runtime_identity_v1', OPERATION_CAPABILITIES.read_blueprint_structure], ops_pack, runtime_identity: { plugin_root: root, module_path: module, module_manager_path: module, unavailable: [] } };
   const calls = []; let approvals = 0, maintenance = 0;
   const service = createUE427Service({ policy: { assertWritable: () => true, authorize: () => { approvals++; return true; } }, manageBridge: () => { maintenance++; throw Error('unexpected disk check'); }, editorRequest: async request => { calls.push(request.operation); return request.operation === 'status' ? { report: live } : { report: receipt, receiptPath: 'receipt.json' }; } });
-  const result = await service.execute('ue427_read', args); assert.equal(result.status, 'ok'); assert.deepEqual(calls, ['status', 'read_blueprint_structure']); assert.equal(approvals, 1); assert.equal(maintenance, 0);
+  const result = await service.run('load.blueprint_structure', args); assert.equal(result.status, 'ok'); assert.deepEqual(calls, ['status', 'read_blueprint_structure']); assert.equal(approvals, 1); assert.equal(maintenance, 0);
   live.capabilities = ['runtime_identity_v1', 'blueprint_structure_v1']; calls.length = 0;
-  const old = await service.execute('ue427_read', args); assert.equal(old.error.code, 'runtime_identity_unverified'); assert.match(old.error.message, /ue427_bridge\b.*not published/); assert.deepEqual(calls, ['status']);
+  const old = await service.run('load.blueprint_structure', args); assert.equal(old.error.code, 'ops_module_unavailable'); assert.deepEqual(calls, ['status']);
   live.capabilities = ['runtime_identity_v1', OPERATION_CAPABILITIES.read_blueprint_structure];
   live.runtime_identity.module_manager_path = root + '/other.dll'; calls.length = 0;
-  const rejected = await service.execute('ue427_read', args); assert.equal(rejected.error.code, 'runtime_identity_unverified'); assert.deepEqual(calls, ['status']); assert.equal(maintenance, 0);
+  const rejected = await service.run('load.blueprint_structure', args); assert.equal(rejected.error.code, 'runtime_identity_unverified'); assert.deepEqual(calls, ['status']); assert.equal(maintenance, 0);
 });
 
 test('fixed reads do not silently accept old source or selectors', () => {

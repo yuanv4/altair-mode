@@ -19,7 +19,7 @@ function setup(t, slot = 'edit.bounds') {
   const session = ready.session = randomUUID().toUpperCase();
   const opsCaps = Object.values(OPS_DOMAINS).flatMap(d => d.capabilities);
   ready.capabilities = ready.capabilities.filter(name => !opsCaps.includes(name));
-  ready.ops_pack = { epoch: 'd'.repeat(32), activeManifestSha256: '', modules: {}, builtinDomains: [] };
+  ready.ops_pack = { epoch: 'd'.repeat(32), activeManifestSha256: '', modules: {} };
   const root = join(dir, 'Saved/UE427EditorBridge/Actions', session);
   const grants = join(dir, 'UE427EditorBridge/ActionApprovals', session);
   const trust = ready.action_trust = { version: ACTION_VERSION, epoch: 'a'.repeat(32), pins: {}, root,

@@ -35,12 +35,12 @@ for (const [id, recipe] of Object.entries(READ_ANALYSES).filter(([, recipe]) => 
     args.relatedSources = [second.source]; texts[second.source.receiptPath] = second.text;
   }
   const service = createUE427Service({ policy: { authorize: noIO, assertWritable: noIO }, editorRequest: noIO, manageBridge: noIO, readReceipt: async file => texts[file] });
-  const result = await service.execute('ue427_read', args);
+  const result = await service.run('read.offline', args);
   assert.ok(result.facts?.[id], JSON.stringify(result));
   assert.equal(result.freshness, 'historical');
   assert.equal(result.source.operation, 'query');
   assert.equal(result.source.selection.query.queryHash, primary.source.selection.query.queryHash);
-  const rejected = await service.execute('ue427_read', { ...args, source: { ...primary.source, requestId: 'different-request' } });
+  const rejected = await service.run('read.offline', { ...args, source: { ...primary.source, requestId: 'different-request' } });
   assert.equal(rejected.status, 'failed');
   assert.equal(rejected.facts, undefined);
 });

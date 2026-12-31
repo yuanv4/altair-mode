@@ -847,10 +847,18 @@ export function readOfflineObservation(text, expectationFor, source) {
     // Only identical requests can reuse validation. Other selectors must
     // match the same echoes as a standalone receipt, without parsing again.
     const { request, requestId, build } = expected;
-    if (observation.request.operation !== request.operation || value.view !== request.view ||
+    const blueprint = request.operation === 'read_blueprint_structure';
+    const expectedView = blueprint ? 'structure' : (request.view ?? 'full');
+    const viewMatches = value.view === expectedView ||
+      (value.view === undefined && request.operation === 'inspect' && expectedView === 'full');
+    const discovery = ['discover_registry', 'cached_registry_subpaths'].includes(request.operation);
+    const targetMatches = discovery
+      ? (typeof observation.request.packagePath === 'string' && observation.request.packagePath.toLowerCase() === request.packagePath.toLowerCase() &&
+        observation.request.recursive === request.recursive)
+      : matchesOfflineAsset(value.asset, request.asset);
+    if (observation.request.operation !== request.operation || !viewMatches ||
         value.request_id !== requestId || value.build_id !== build || value.session !== request.session ||
-        value.project.toLowerCase() !== request.project.toLowerCase() ||
-        !matchesOfflineAsset(value.asset, request.asset)) {
+        value.project.toLowerCase() !== request.project.toLowerCase() || !targetMatches) {
       throw new TypeError('receipt identity or scope mismatch');
     }
     if (sameReadSelection(observation.request, request)) return value;
@@ -906,8 +914,7 @@ function validateReceiptValue(value, expected, expectedBuild, offline) {
   // A ready handshake must report version mismatches for diagnostics. It
   // never authorizes an operation. Operation receipts require the expected ID.
   const handshake = !offline && request.operation === 'status' && value.status === 'ready' && isText(value.build_id);
-  const legacyBuildOptional = !offline && (value.status !== 'ok' || request.operation === 'status' ||
-    (request.operation === 'inspect' && ['full', 'functions'].includes(request.view ?? 'full')));
+  const buildIdOptional = !offline && (value.status !== 'ok' || request.operation === 'status');
   if (offline && value.build_id !== expectedBuild) throw buildMismatchError(expectedBuild, value.build_id);
   if ((offline || 'capabilities' in value) && (!Array.isArray(value.capabilities) || !value.capabilities.every(isText))) {
     throw new Error('receipt capabilities invalid');
@@ -999,6 +1006,6 @@ function validateReceiptValue(value, expected, expectedBuild, offline) {
        !Array.isArray(value.unmatched_member_names))) {
     throw new Error('当前Editor桥接不支持memberNames，请更新模块');
   }
-  if (!handshake && (!legacyBuildOptional || Object.hasOwn(value, 'build_id')) && value.build_id !== expectedBuild) throw buildMismatchError(expectedBuild, value.build_id);
+  if (!handshake && (!buildIdOptional || Object.hasOwn(value, 'build_id')) && value.build_id !== expectedBuild) throw buildMismatchError(expectedBuild, value.build_id);
   return value;
 }

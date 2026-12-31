@@ -7,11 +7,11 @@ import {
 } from '../../src/contract/wire.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
 import { summarize } from '../../src/presentation.mjs';
-import { createRequest, publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { BUILD_ID, CAPABILITIES, makeReceipt, parseWith, project } from '../fixtures/support.mjs';
 
 const baseReceipt = makeReceipt({
-  status: 'ok', capabilities: CAPABILITIES,
+  status: 'ok', build_id: BUILD_ID, capabilities: CAPABILITIES,
   load_if_needed: true, was_loaded: true, loaded_by_request: false,
 });
 const receiptPath = 'C:/Fixture/Saved/UE427EditorBridge/receipts/receipt.json';

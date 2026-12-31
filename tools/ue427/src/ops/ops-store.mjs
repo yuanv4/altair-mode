@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
-import { localPath, readBytes, utf8 } from '../fs-safety.mjs';
+import { localPath, parseStrictJson, readBytes, utf8, writeAtomic as writeAtomicFile } from '../fs-safety.mjs';
 import { fail } from '../errors.mjs';
 import { OPS_ABI, isEpoch, isSha, isUuid, normalizeImports } from './ops-contract.mjs';
 
@@ -37,26 +37,7 @@ const matches = (value, fields) => Object.entries(fields).every(([k, v]) => same
 
 // Tokenize strings before JSON.parse can collapse duplicate (including escaped) keys.
 export function parseManifestStrict(text) {
-  if (typeof text !== 'string' || Buffer.byteLength(text) > 256 * 1024) throw new TypeError('Invalid Ops document size');
-  const stack = [];
-  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]/g)) {
-    if (token === '{' || token === '[') {
-      if (stack.length >= 32) throw new SyntaxError('Ops document nesting limit');
-      stack.push(new Set());
-    } else if (token === '}' || token === ']') stack.pop();
-    else if (token.endsWith(':')) {
-      const name = JSON.parse(token.slice(0, -1));
-      const keys = stack.at(-1);
-      if (!keys || keys.has(name)) throw new SyntaxError('Duplicate Ops key: ' + name);
-      keys.add(name);
-    }
-  }
-  const value = JSON.parse(text, (_, v) => {
-    if (typeof v === 'number' && !Number.isFinite(v)) throw new SyntaxError('Non-finite Ops number');
-    return v;
-  });
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SyntaxError('Expected Ops document');
-  return value;
+  return parseStrictJson(text, { maxBytes: 256 * 1024, maxDepth: 32, label: 'Ops document' });
 }
 
 const read = async (file, limit = 256 * 1024) => readBytes(await localPath(file), limit);
@@ -65,22 +46,12 @@ const optional = async (fn, fallback = null) => {
   try { return await fn(); } catch (error) { if (error.code !== 'ENOENT') throw error; return fallback; }
 };
 
-async function writeAtomic(file, value, { immutable = false, rename = fs.rename } = {}) {
-  const bytes = Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value) + '\n');
-  const target = await localPath(file, undefined, { allowMissing: true });
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await localPath(path.dirname(target));
-  const tmp = target + '.' + randomUUID() + '.tmp';
-  const handle = await fs.open(tmp, 'wx', 0o600);
-  try {
-    try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
-    if (immutable) {
-      // Atomic create-if-absent. A collision is acceptable only for identical bytes.
-      try { await fs.link(tmp, target); }
-      catch (error) { if (error.code !== 'EEXIST') throw error; }
-      if (!(await read(target, bytes.length)).equals(bytes)) fail('ops_artifact_conflict', 'Immutable Ops artifact changed');
-    } else await rename(tmp, target);
-  } finally { await fs.unlink(tmp).catch(() => {}); }
+function writeAtomic(file, value, { immutable = false, rename = fs.rename } = {}) {
+  return writeAtomicFile(file, value, {
+    immutable,
+    rename,
+    onConflict: () => fail('ops_artifact_conflict', 'Immutable Ops artifact changed'),
+  });
 }
 
 export async function readOpsTrust(c) {

@@ -164,9 +164,9 @@ test('Offline core calls avoid editor, bridge, query preparation, builds and wri
     buildDependencies: { runProcess: unexpected, registryEngine: unexpected, findEditorPids: unexpected },
     policy: { authorize: req => req.viewOnly && req.action === 'diagnose_log', assertWritable: unexpected },
   });
-  assert.equal((await core.execute('ue427_read', { source })).identity.requestId, source.requestId);
-  await core.execute('ue427_search', { action: 'inventory', project, roots: [{ directory: cwd, mountPath: '/Game' }] });
-  const log = await core.execute('ue427_build', { action: 'diagnose_log', logPath: put('build.log', 'Build succeeded') });
+  assert.equal((await core.run('read.offline', { source })).identity.requestId, source.requestId);
+  await core.run('search.inventory', { action: 'inventory', project, roots: [{ directory: cwd, mountPath: '/Game' }] });
+  const log = await core.run('build.diagnose_log', { action: 'diagnose_log', logPath: put('build.log', 'Build succeeded') });
   assert.equal(log.succeeded, true);
   assert.equal(unexpected.mock.callCount(), 0);
 });

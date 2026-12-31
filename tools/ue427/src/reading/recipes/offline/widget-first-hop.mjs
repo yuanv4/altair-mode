@@ -29,14 +29,14 @@ function graphIndex(graphs, pathField, guidField, nodeGuidField) {
 }
 
 /** Compose both indices over the same full receipt; budgets do not bound collection or parsing memory. */
-export function indexWidgetFirstHop({ project, session, build, receipt, maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxPins, maxLinks }) {
+export function indexWidgetFirstHop({ project, session, build, receipt, maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxEdges, maxPins, maxLinks }) {
   const input = { project, session, build, receipt, maxInputBytes };
   // Budgets are checked in the documented order before receipt work so an
   // otherwise invalid call keeps reporting the same first failure.
-  assertBudgets([maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxPins, maxLinks]);
+  assertBudgets([maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxEdges, maxPins, maxLinks]);
   // One parse and one protocol validation back both indices and the raw pin snapshot.
   const observation = readVerifiedBlueprintObservation(input);
-  const events = indexWidgetEventsFromObservation(observation, { maxWidgets, maxNodes, maxEdges: maxLinks });
+  const events = indexWidgetEventsFromObservation(observation, { maxWidgets, maxNodes, maxEdges });
   const links = indexGraphLinksFromObservation(observation, { maxGraphs, maxNodes, maxPins, maxLinks });
   const raw = observation.receipt;
   // Even for empty pins, require the identities and slots needed to locate the

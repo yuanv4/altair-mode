@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyzeImpactGraph } from '../../src/reading/recipes/offline/impact-graph.mjs';
-import { BUNDLED_BUILD_ID } from '../../src/bridge-compatibility.js';
+import { BUILD_ID } from '../../src/contract/wire.mjs';
 
 const e = (package_name, flags = 1) => ({ package_name, flags, hard: !!(flags & 1), game: !!(flags & 2), build: !!(flags & 4) });
-const base = { schema: 'ue427-editor-receipt-v1', request_id: 'request', status: 'ok', project: 'P', session: 'S', build_id: BUNDLED_BUILD_ID, complete_for_scope: true, limitations: ['Snapshot only'] };
+const base = { schema: 'ue427-editor-receipt-v1', request_id: 'request', status: 'ok', project: 'P', session: 'S', build_id: BUILD_ID, complete_for_scope: true, limitations: ['Snapshot only'] };
 const reg = (asset, edges = []) => ({ ...base, asset, view: 'registry', scope: 'on-disk-registry-single-package-assets-and-direct-package-dependencies-referencers', report_version: 'ue427-registry-report-v1', capabilities: ['asset_registry_v1', 'asset_registry_package_edges_v1'], registry: { is_loading_assets: false, dependencies_available: true, dependencies: [], dependency_edges: [], referencers_available: true, assets: [{ package_name: asset, package_path: '/Game', asset_name: asset.split('/').at(-1), asset_class: 'StaticMesh', object_path: `${asset}.${asset.split('/').at(-1)}` }], referencers: [...new Set(edges.map(x => x.package_name))], referencer_edges: [...edges].sort((a,b) => a.package_name < b.package_name ? -1 : a.package_name > b.package_name ? 1 : a.flags - b.flags) } });
 const world = (...paths) => ({ ...base, asset: '/Game/Map', view: 'world', scope: 'current-editor-world-attached-levels-streaming-levels-valid-actors-owned-components-and-cached-world-transforms', report_version: 'ue427-world-report-v1', capabilities: ['editor_world_v1', 'editor_world_components_v1', 'editor_world_static_mesh_v1'], world: { object_path: '/Game/Map.Map', package_name: '/Game/Map', levels: [{ object_path: 'level', package_name: '/Game/Map', actors: [{ object_path: 'actor', class_path: '/Script/Engine.Actor', root_component_path: '', translation: [0,0,0], rotation: [0,0,0,1], scale: [1,1,1], components: paths.map((asset_path, i) => ({ object_path: `component${i}`, class_path: '/Script/Engine.StaticMeshComponent', registered: true, scene: { attach_parent_path: '', attach_socket_name: '', cached_world_transform: { translation: [0,0,0], rotation: [0,0,0,1], scale: [1,1,1] } }, static_mesh: { asset_path } })) }] }] } });
-const run = (registryReceipts, overrides = {}) => analyzeImpactGraph({ project: 'P', session: 'S', build: BUNDLED_BUILD_ID, root: '/Game/A', registryReceipts, worldReceipt: world(), maxQueries: 20, maxDepth: 20, maxEdges: 20, maxQueuedNodes: 20, ...overrides });
+const run = (registryReceipts, overrides = {}) => analyzeImpactGraph({ project: 'P', session: 'S', build: BUILD_ID, root: '/Game/A', registryReceipts, worldReceipt: world(), maxQueries: 20, maxDepth: 20, maxEdges: 20, maxQueuedNodes: 20, ...overrides });
 
 test('deterministic BFS retains directional distinct flags, cycles and first predecessor', () => {
   const rs = [reg('/Game/A', [e('/Game/C', 2), e('/Game/B', 7), e('/Game/B', 1)]), reg('/Game/B', [e('/Game/D')]), reg('/Game/C', [e('/Game/D')]), reg('/Game/D', [e('/Game/A')])];

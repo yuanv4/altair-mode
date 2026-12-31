@@ -55,7 +55,7 @@ test('packaged plugin stdio service stages once via ue427_native without elicita
   await installTransport(t, project, session, req => {
     if (req.operation === 'status') return { status: 'ready', build_id: BUILD_ID,
       capabilities: [...BASE_CAPABILITIES, 'cpp_query_v1', 'ops_pack_v1'], query_trust: trust,
-      ops_pack: { epoch: 'd'.repeat(32), activeManifestSha256: '', modules: {}, builtinDomains: [] } };
+      ops_pack: { epoch: 'd'.repeat(32), activeManifestSha256: '', modules: {} } };
     const grantFile = join(approvals, req.request_id + '.json');
     const grant = existsSync(grantFile) ? JSON.parse(readFileSync(grantFile, 'utf8')) : undefined;
     requests.push({ req, grant });

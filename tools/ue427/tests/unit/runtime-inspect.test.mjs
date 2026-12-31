@@ -1,38 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
-import { BUILD_ID, CAPABILITIES, mountFixture as mount, tool } from '../fixtures/support.mjs';
+import { BUILD_ID, CAPABILITIES, mountFixture as mount } from '../fixtures/support.mjs';
 
 const project = 'C:/Temp/Sample/Sample.uproject';
 const session = '11111111-1111-4111-8111-111111111111';
 const requestId = '22222222-2222-4222-8222-222222222222';
 
-test('ue427_inspect_runtime builds bounded logs and state requests and rejects invalid inputs', () => {
-  const logsReq = publicRequest('ue427_inspect_runtime', {
-    project, session, action: 'logs', cursor: 10, max_entries: 50, max_bytes: 4096,
-    min_verbosity: 'warning', categories: ['LogTemp'], contains: 'marker',
+test('inspect_runtime builds bounded logs and state requests and rejects invalid inputs', () => {
+  const logsReq = createRequest({
+    operation: 'inspect_runtime', project, session, runtime: {
+      action: 'logs', cursor: 10, max_entries: 50, max_bytes: 4096,
+      min_verbosity: 'warning', categories: ['LogTemp'], contains: 'marker',
+    },
   });
   assert.equal(logsReq.operation, 'inspect_runtime');
   assert.equal(logsReq.runtime.action, 'logs');
   assert.equal(logsReq.runtime.cursor, 10);
 
-  const stateReq = publicRequest('ue427_inspect_runtime', {
-    project, session, action: 'state', package_prefix: '/Game/UI/', max_blueprints: 25, only_with_issues: false,
+  const stateReq = createRequest({
+    operation: 'inspect_runtime', project, session, runtime: {
+      action: 'state', package_prefix: '/Game/UI/', max_blueprints: 25, only_with_issues: false,
+    },
   });
   assert.equal(stateReq.operation, 'inspect_runtime');
   assert.equal(stateReq.runtime.action, 'state');
   assert.equal(stateReq.runtime.only_with_issues, false);
 
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'logs', max_bytes: 128 }), /max_bytes/);
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'logs', package_prefix: '/Game/' }), /logs fields/);
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'state', cursor: 0 }), /state fields/);
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'state', package_prefix: 'Game/' }), /package_prefix/);
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'unknown' }), /unsupported/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'logs', max_bytes: 128 } }), /max_bytes/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'logs', package_prefix: '/Game/' } }), /logs fields/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'state', cursor: 0 } }), /state fields/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'state', package_prefix: 'Game/' } }), /package_prefix/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'unknown' } }), /unsupported/);
 });
 
 test('validateReceipt accepts valid runtime inspect logs and state receipts and rejects side-effect claims', () => {
-  const logsReq = publicRequest('ue427_inspect_runtime', { project, session, action: 'logs', cursor: 0 });
+  const logsReq = createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'logs', cursor: 0 } });
   const validLogs = {
     schema: 'ue427-editor-receipt-v1',
     request_id: requestId,
@@ -60,7 +64,7 @@ test('validateReceipt accepts valid runtime inspect logs and state receipts and 
   assert.throws(() => parseReceipt(JSON.stringify({ ...validLogs, compiled_by_request: true }), { requestId, project, request: logsReq }), /zero implicit/);
   assert.throws(() => parseReceipt(JSON.stringify({ ...validLogs, action: 'state' }), { requestId, project, request: logsReq }), /action mismatch/);
 
-  const stateReq = publicRequest('ue427_inspect_runtime', { project, session, action: 'state' });
+  const stateReq = createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'state' } });
   const validState = {
     schema: 'ue427-editor-receipt-v1',
     request_id: requestId,
@@ -109,20 +113,19 @@ test('ue427_inspect_runtime executes through host policy after live capability c
       };
     },
   });
-  const def = tool(mounted, 'ue427_inspect_runtime');
-  const res = await def.execute({ project, session, action: 'logs', cursor: 0 }, { agent: { id: 'a1', session: 's1' }, callId: 'c1' });
+  const res = await mounted.run('inspect.logs', { project, session, action: 'logs', cursor: 0 }, { agent: { id: 'a1', session: 's1' }, callId: 'c1' });
   assert.deepEqual(seen, ['status', 'inspect_runtime']);
   assert.equal(res.report.entries[0].message, 'ping');
 });
 
-test('ue427_inspect_runtime screenshot requires absolute .png path, blocks read-only preset, and validates receipt', async () => {
-  const ssReq = publicRequest('ue427_inspect_runtime', {
-    project, session, action: 'screenshot', output_path: 'C:/Temp/shot.png', target: 'pie', overwrite: true,
+test('inspect_runtime screenshot requires absolute .png path, blocks read-only preset, and validates receipt', async () => {
+  const ssReq = createRequest({
+    operation: 'inspect_runtime', project, session, runtime: { action: 'screenshot', output_path: 'C:/Temp/shot.png', target: 'pie', overwrite: true },
   });
   assert.equal(ssReq.runtime.action, 'screenshot');
   assert.equal(ssReq.runtime.output_path, 'C:/Temp/shot.png');
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'screenshot', output_path: 'relative.png' }), /output_path/);
-  assert.throws(() => publicRequest('ue427_inspect_runtime', { project, session, action: 'screenshot', output_path: 'C:/Temp/shot.jpg' }), /output_path/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'screenshot', output_path: 'relative.png' } }), /output_path/);
+  assert.throws(() => createRequest({ operation: 'inspect_runtime', project, session, runtime: { action: 'screenshot', output_path: 'C:/Temp/shot.jpg' } }), /output_path/);
 
   const validShot = {
     schema: 'ue427-editor-receipt-v1', request_id: requestId, project, session, source: 'editor_memory',
@@ -134,5 +137,5 @@ test('ue427_inspect_runtime screenshot requires absolute .png path, blocks read-
   assert.throws(() => parseReceipt(JSON.stringify({ ...validShot, width: 0 }), { requestId, project, request: ssReq }), /screenshot receipt/);
 
   const ro = mount('allowed-once', { editorRequest: async () => { throw new Error('should not call editor'); } }, 'read-only');
-  await assert.rejects(() => tool(ro, 'ue427_inspect_runtime').execute({ project, session, action: 'screenshot', output_path: 'C:/Temp/shot.png' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c1' }));
+  await assert.rejects(() => ro.run('inspect.screenshot', { project, session, action: 'screenshot', output_path: 'C:/Temp/shot.png' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c1' }));
 });

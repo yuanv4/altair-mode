@@ -1,10 +1,11 @@
-import { OPS_DOMAINS, opsArgs, validateOpsArgs } from '../ops/ops-contract.mjs';
+import { opsArgs, validateOpsArgs } from '../ops/ops-contract.mjs';
+import { assessOpsPack, assertOpsDomainActive } from '../ops/ops-status.mjs';
 import path from 'node:path';
 import { createQueryArtifactResolver } from '../reading/query-artifacts.mjs';
 import { inventoryAssets } from '../asset-inventory.mjs';
 export { inventoryAssets } from '../asset-inventory.mjs';
 
-import { createRequest, publicRequest, statusRequest, withSession } from '../request.mjs';
+import { createRequest, EDIT_ACTION_SPECS, preflightEditInput, preflightValidateEditEnvelope, statusRequest, withSession } from '../request.mjs';
 import { editorRequest as defaultEditorRequest } from '../client.js';
 import { manageBridge as defaultManageBridge } from '../bridge-manager.js';
 import { isCompatibleBridge } from '../bridge-compatibility.js';
@@ -12,28 +13,18 @@ import { createAutoMaintenance } from '../auto-maintenance.js';
 import { runtimePreflight } from '../runtime-preflight.mjs';
 import { assessRuntimeIdentity } from '../runtime-identity.mjs';
 import { snapshot } from '../snapshot.mjs';
-import { CODES } from '../errors.mjs';
+import { CODES, fail } from '../errors.mjs';
+import { isStrictAbsolute } from '../fs-safety.mjs';
 import { BUILD_ID, OPERATION_CAPABILITIES, operationEffect } from '../contract/wire.mjs';
 import { runBuildTool } from '../build/build-runner.mjs';
 import { batchEffects, blueprintBatchCapabilities } from '../blueprint/blueprint-batch.mjs';
-import { planRead, executeRead } from '../reading/reader.mjs';
+import { isStructureContent } from '../reading/registry.mjs';
+import { isOfflineRead, planRead, executeRead } from '../reading/reader.mjs';
 export { readArguments, isOfflineRead, planRead } from '../reading/reader.mjs';
 
 import { OPERATIONS, MCP_TOOL_ANNOTATIONS, getOperation } from '../contract/operations.mjs';
 export { rawToolDefinitions as toolDefinitions } from './tools.js';
 export { OPERATIONS, MCP_TOOL_ANNOTATIONS, getOperation };
-
-function requireOpsDomain(live, request) {
-  if (!live?.ops_pack || !isCompatibleBridge(live) || (request.session && request.session !== live.session)) return;
-  const domain = Object.keys(OPS_DOMAINS).find(key => OPS_DOMAINS[key].operations.includes(request.operation));
-  if (!domain) return;
-  const pack = live.ops_pack;
-  if ((!pack.modules?.[domain] && !pack.builtinDomains?.includes(domain)) ||
-      !live.capabilities.includes(OPERATION_CAPABILITIES[request.operation])) {
-    throw Object.assign(new Error('ops_module_unavailable: ' + domain + ' is not active for ' + request.operation),
-      { code: 'ops_module_unavailable', rejectedBeforeExecution: true });
-  }
-}
 
 function pythonExecution() {
   return {
@@ -97,7 +88,7 @@ function actorBatch(request) {
   const effects = Object.freeze({ loadTarget: false, loadDependenciesAndPostLoad: false, modify: true, editorCallbacks: true, save: false });
   const reason = `Edit actors in active Editor World ${request.asset} in one Undo group when the transaction remains active. Does not load worlds or save. Editor callbacks may alter state or cancel the transaction. First failure stops later operations; partial changes remain. No automatic retry.`;
   return {
-    write: true, checkOps: true,
+    write: true,
     effects, denial: 'Actor batch not approved', reason,
     mismatchMessage: 'Editor session or actor batch capability mismatch; request not published',
     cancelMessage: 'Actor batch cancelled before publication',
@@ -109,7 +100,7 @@ function materialOperation(request) {
   const reason = write ? 'Edit material instance ' + request.asset + ' in one Undo group when its transaction remains active. Target and dependencies may load and run PostLoad; static switches update permutation resources, and callbacks may alter state or cancel the transaction. First failure stops later operations; partial changes remain. Undo does not unload dependencies or reverse all callbacks. No save or retry.' : 'Read material parameter ' + request.name + ' in ' + request.asset + '. Target and dependencies may load and run PostLoad, which can modify other assets or state. No save or retry.';
   const effects = Object.freeze({ loadTarget: true, loadDependenciesAndPostLoad: true, modify: write, editorCallbacks: true, save: false });
   return {
-    write, checkOps: true,
+    write,
     effects, denial: 'Material operation not approved', reason,
     mismatchMessage: 'Editor session or material capability mismatch; request not published',
     cancelMessage: 'Material operation cancelled before publication',
@@ -118,7 +109,7 @@ function materialOperation(request) {
 
 function dataInspection(request) {
   return {
-    write: false, checkOps: true,
+    write: false,
     denial: 'Data inspection not approved', reason: `Read reflected fields and current values from data asset ${request.asset}. The target and dependencies may load and run PostLoad, which can modify other assets or state.`,
     mismatchMessage: 'Editor session or data structure capability mismatch; request not published',
     cancelMessage: 'Data inspection cancelled before publication',
@@ -129,7 +120,7 @@ function dataBatch(request) {
   const effects = Object.freeze({ loadTarget: true, loadDependenciesAndPostLoad: true, modify: true, editorCallbacks: true, save: false });
   const reason = `Edit data asset ${request.asset} in one Undo group when the transaction remains active. The target and dependencies may load and run PostLoad, which can modify other assets or state. Editor callbacks may change state or cancel the transaction, including on failure. The first failure stops the batch; partial changes remain. Undo does not reverse loading or all callback effects. No save or automatic retry.`;
   return {
-    write: true, checkOps: true,
+    write: true,
     effects, denial: 'Data batch not approved', reason,
     mismatchMessage: 'Editor session or data batch capability mismatch; request not published',
     cancelMessage: 'Data batch cancelled before publication',
@@ -140,7 +131,7 @@ function blueprintBatch(request) {
   const effects = batchEffects(request.batch);
   const reason = `Edit Blueprint ${request.asset} in one Undo group. Target and type dependencies may load and run PostLoad. ${effects.widgetCreationCallbacks ? 'Widget creation runs palette callbacks. ' : ''}Structural edits can compile implicitly${effects.explicitCompile ? ' and an explicit compile follows' : ''}. Compilation can reinstance objects and callbacks can modify state. The first failure stops later operations; dependency loading may have side effects even before any edit. Partial edits remain; Undo does not reverse loading or all compilation effects. No save and no automatic retry.`;
   return {
-    write: true, checkOps: true, capabilities: blueprintBatchCapabilities(request.batch),
+    write: true, capabilities: blueprintBatchCapabilities(request.batch),
     effects, denial: 'Blueprint batch not approved', reason,
     mismatchMessage: 'Editor session or Blueprint batch capability mismatch; update the bridge through ue427_bridge before retrying; request not published',
     cancelMessage: 'Blueprint batch cancelled before publication',
@@ -150,7 +141,7 @@ function blueprintBatch(request) {
 function createBlueprint(request) {
   const reason = `Create ${request.kind} ${request.asset} with parent ${request.parentClass}. The parent class and its dependencies may be loaded, running PostLoad. Creation performs a full compile, may reinstance objects, and runs engine and plugin callbacks. No save; Undo does not guarantee removal of the new asset. A failure may still modify state; do not replay an unknown result.`;
   return {
-    write: true, checkOps: true,
+    write: true,
     denial: 'Blueprint creation not approved', reason,
     mismatchMessage: 'Editor session or Blueprint creation capability mismatch; update the bridge through ue427_bridge before retrying; request not published',
     cancelMessage: 'Blueprint creation cancelled before publication',
@@ -159,7 +150,7 @@ function createBlueprint(request) {
 
 function graphDiscovery(request) {
   return {
-    write: false, checkOps: true,
+    write: false,
     denial: 'Blueprint graph discovery not approved', reason: `Discover up to ${request.limit} nodes or functions in ${request.asset}, graph ${request.graph.name ?? request.graph.guid}, owner ${request.owner ?? 'self'}, matching ${request.query || 'all'}. The Blueprint, owner and dependencies may load and run PostLoad or compilation callbacks. No save or automatic retry.`,
     mismatchMessage: 'Editor session or graph discovery capability mismatch; update the bridge through ue427_bridge before retrying; request not published',
     cancelMessage: 'Blueprint graph discovery cancelled before publication',
@@ -184,8 +175,7 @@ function bindAction(input, opId, expected = opId.split('.')[1]) {
 }
 
 function structure(content, describe) {
-  return ({ read, executeLiveOperation }, input, { opId, signal, toolName, request }) => {
-    if (request) return executeLiveOperation({ opId, toolName, request, signal, ...describe(request) });
+  return ({ read, executeLiveOperation }, input, { opId, signal }) => {
     if (input.source !== undefined) throw new TypeError(`${opId} does not accept offline source`);
     if (input.content !== undefined && input.content !== content) {
       throw new TypeError(`${opId} conflicts with content=${JSON.stringify(input.content)}`);
@@ -225,22 +215,20 @@ function inventoryOperation({ inventory }, input, { opId, signal }) {
 }
 
 function liveOperation(describe, { action, payload } = {}) {
-  return ({ executeLiveOperation }, input, { opId, signal, toolName, request }) => {
+  return ({ executeLiveOperation }, input, { opId, signal }) => {
     const spec = OPERATIONS[opId];
-    // Only the compatibility adapter supplies an already validated request.
-    if (!request) {
-      if (Object.hasOwn(input, 'operation')) throw new TypeError('Unexpected operation argument');
-      const bound = bindAction(input, opId, action);
-      const operation = spec.wireOperation;
-      if (payload) {
-        const { project, session, ...params } = bound;
-        request = createRequest({ project, session, operation, [payload]: params });
-      } else {
-        const { action: _action, ...params } = bound;
-        request = createRequest({ operation, ...params });
-      }
+    if (Object.hasOwn(input, 'operation')) throw new TypeError('Unexpected operation argument');
+    const bound = bindAction(input, opId, action);
+    const operation = spec.wireOperation;
+    let request;
+    if (payload) {
+      const { project, session, ...params } = bound;
+      request = createRequest({ project, session, operation, [payload]: params });
+    } else {
+      const { action: _action, ...params } = bound;
+      request = createRequest({ operation, ...params });
     }
-    return executeLiveOperation({ opId, toolName: toolName ?? spec.mcpTool, request, signal, ...describe(request) });
+    return executeLiveOperation({ opId, toolName: spec.mcpTool, request, signal, ...describe(request) });
   };
 }
 
@@ -284,6 +272,7 @@ const CORE_HANDLERS = Object.freeze({
   'python.exec': liveOperation(pythonExecution, { payload: 'python', action: null }),
 });
 export const CORE_OPERATION_IDS = Object.freeze(Object.keys(CORE_HANDLERS));
+const EDIT_ACTION_BY_OP_ID = Object.freeze(Object.fromEntries(Object.entries(EDIT_ACTION_SPECS).map(([action, spec]) => [spec.opId, action])));
 
 /** Policy callbacks must return true to approve communication or writes. */
 export function createUE427Service({ editorRequest = defaultEditorRequest, manageBridge = defaultManageBridge, readReceipt, listDirectory, policy, prepareQuery, queryManifestPath, buildDependencies, approvalBase, writeOpsGrant } = {}) {
@@ -309,7 +298,7 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     return true;
   }
 
-  async function maintain(args, { signal, toolName = 'ue427_bridge' }) {
+  async function maintain(args, { signal, toolName }) {
     args = snapshot(args);
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new TypeError('invalid maintenance arguments');
     for (const key of Object.keys(args)) {
@@ -319,9 +308,9 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     const action = args.action ?? 'check';
     let error;
     if (!['check', 'prepare', 'deploy', 'verify'].includes(action)) error = 'action must be check, prepare, deploy, or verify';
-    else if (typeof args.project !== 'string' || !path.isAbsolute(args.project) || path.extname(args.project).toLowerCase() !== '.uproject') error = 'project must be an absolute .uproject path';
+    else if (!isStrictAbsolute(args.project, { rejectC1: true }) || path.extname(args.project).toLowerCase() !== '.uproject') error = 'project must be an absolute .uproject path';
     else for (const key of ['engineRoot', 'cacheRoot']) {
-      if (args[key] !== undefined && (typeof args[key] !== 'string' || !path.isAbsolute(args[key]))) { error = key + ' must be absolute'; break; }
+      if (args[key] !== undefined && !isStrictAbsolute(args[key], { rejectC1: true })) { error = key + ' must be absolute'; break; }
     }
     if (!error) for (const key of ['closeEditor', 'reopenEditor', 'enableProject']) {
       if (args[key] !== undefined && typeof args[key] !== 'boolean') { error = key + ' must be boolean'; break; }
@@ -330,7 +319,7 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     const ALLOWED_BRIDGE_STEPS = Object.freeze({
       verify: new Set(['verify']),
       prepare: new Set(['prepare']),
-      deploy: new Set(['prepare', 'deploy', 'enable_project', 'reopen', 'ops_reload']),
+      deploy: new Set(['deploy', 'enable_project', 'reopen', 'ops_reload']),
     });
     const verifyRequest = action === 'verify' ? statusRequest(args.project) : undefined;
     if (action === 'prepare' || action === 'deploy') await assertWritable({ opId: `bridge.${action}`, toolName, operation: 'maintain', action });
@@ -358,10 +347,10 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
       const report = result.report;
       const compatible = isCompatibleBridge(report);
       return { status: compatible ? 'live_verified' : 'live_version_mismatch', project: args.project, buildId: report.build_id, expectedBuildId: BUILD_ID, session: report.session,
-        opsPack: report.ops_pack, capabilities: report.capabilities, receiptPath: result.receiptPath, installationCheck: 'not_performed', nextAction: compatible ? 'inspect' : 'check' };
+        opsPack: report.ops_pack, opsReadiness: assessOpsPack(report), capabilities: report.capabilities, receiptPath: result.receiptPath, installationCheck: 'not_performed', nextAction: compatible ? 'inspect' : 'check' };
     }
     const { enableProject: _enableProject, ...bridgeArgs } = args;
-    return manageBridge(bridgeArgs, { signal, approve, editorRequest, approvalBase, writeOpsGrant, requirePrepared: true });
+    return manageBridge(bridgeArgs, { signal, approve, editorRequest, approvalBase, writeOpsGrant });
   }
 
   async function runStatus(args, { signal }) {
@@ -382,7 +371,7 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
   async function runPreflight(args, { signal }) {
     const input = snapshot(args);
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['project', 'session', 'expectedPluginPath'].includes(key))) throw new TypeError('invalid runtime preflight arguments');
-    if (input.expectedPluginPath !== undefined && (typeof input.expectedPluginPath !== 'string' || !path.isAbsolute(input.expectedPluginPath))) throw new TypeError('expectedPluginPath must be absolute');
+    if (input.expectedPluginPath !== undefined && !isStrictAbsolute(input.expectedPluginPath, { rejectC1: true })) throw new TypeError('expectedPluginPath must be absolute');
     const request = statusRequest(input.project, input.session);
     await authorize({
       opId: 'bridge.preflight',
@@ -397,22 +386,22 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     const runtime = await runtimePreflight(request, { editorRequest, pluginPath: input.expectedPluginPath, signal });
     return { ...runtime.receipt, report: { ...runtime.receipt.report, runtimePreflight: {
       compatible: runtime.compatible, expectedBuildId: BUILD_ID, identity: runtime.identity, installationCheck: 'not_performed',
-      limitations: ['Compatibility and path agreement do not prove the absence of duplicate plugins, on-disk bytes, freshness beyond this handshake, or authorization for an asset operation. Blueprint structure reads use runtime identity and capability checks; legacy query, source and editor status retain disk checks.'],
+      limitations: ['Compatibility and path agreement do not prove the absence of duplicate plugins, on-disk bytes, freshness beyond this handshake, or authorization for an asset operation. Blueprint structure reads use runtime identity and capability checks; live queries and editor status retain disk checks, while historical source offline reads perform no bridge installation check.'],
     } } };
   }
 
   async function executeLiveOperation({
-    opId, toolName, request, signal, write, viewOnly, effects, denial, reason, checkOps,
+    opId, toolName, request, signal, write, viewOnly, effects, denial, reason,
     capabilities = [OPERATION_CAPABILITIES[request.operation]], mismatchMessage, cancelMessage,
   }) {
     const context = { opId, toolName, request, signal, operation: request.operation };
     if (write) await assertWritable({ ...context });
     await authorize({ ...context, denial, reason, ...(viewOnly !== undefined && { viewOnly }), ...(effects && { effects }) });
     const { report: live } = await editorRequest(statusRequest(request.project, request.session), { signal });
-    if (checkOps) requireOpsDomain(live, request);
+    assertOpsDomainActive(live, request);
     if (!isCompatibleBridge(live) || live.session !== request.session ||
         !capabilities.every(capability => live.capabilities.includes(capability))) {
-      throw new Error(mismatchMessage);
+      fail(CODES.runtimeMismatch, mismatchMessage);
     }
     if (signal?.aborted) throw Object.assign(new Error(cancelMessage), { code: CODES.cancelled });
     return editorRequest(request, { signal });
@@ -446,6 +435,9 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
   }
 
   function read(args, { opId, signal }) {
+    if (opId === 'read.offline' && !isOfflineRead(args)) {
+      throw new TypeError('read.offline only accepts offline discovery, receipt expansion, validate_edit, or validate_query');
+    }
     let plan;
     try { plan = planRead(args); }
     catch (error) {
@@ -455,22 +447,20 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     if (opId === 'read.offline' && !plan.offline) {
       throw new TypeError('read.offline only accepts offline discovery, receipt expansion, validate_edit, or validate_query');
     }
-    if (plan.structureTool) {
-      if (opId) throw new TypeError('Read plan conflicts with the requested domain operation');
-      const request = publicRequest(plan.structureTool, plan.params);
-      return executeLegacyRequest(plan.structureTool, request, signal);
+    if (isStructureContent(plan.args.content)) {
+      throw new TypeError('Read plan conflicts with the requested domain operation');
     }
     return executeRead(plan, { readReceipt, prepareQuery: resolveQuery, async acquire(request) {
       const id = plan.native ? 'load.blueprint_structure' : 'native.query';
-      if (opId && opId !== id) throw new TypeError('Read plan conflicts with the requested domain operation');
-      const toolName = opId ? OPERATIONS[id].mcpTool : 'ue427_read';
+      if (opId !== id) throw new TypeError('Read plan conflicts with the requested domain operation');
+      const toolName = OPERATIONS[id].mcpTool;
       await authorize({ opId: id, toolName, request, signal, operation: request.operation, viewOnly: !plan.native, denial: 'Mailbox access not approved',
         reason: plan.native ? `Read authored Blueprint structure for ${request.project} (${request.asset}). The target and dependencies may load and run PostLoad or plugin callbacks, even if it is already resident. No save, bridge preparation, deployment or automatic retry.` : `Read resident UE4.27 facts for ${request.project} (${request.asset}). Run an approved native query DLL. New session code requires separate host consent to stage and load it. Never load, compile, save, prepare or deploy project assets.`,
       });
       if (plan.native) {
         const runtime = await runtimePreflight(request, { editorRequest, signal });
         const live = runtime.receipt.report;
-        requireOpsDomain(live, request);
+        assertOpsDomainActive(live, request);
         const identity = assessRuntimeIdentity(live, { pluginPath: live.runtime_identity?.plugin_root });
         if (!runtime.compatible || identity.state !== 'matched') throw Object.assign(new Error('Running bridge identity or Blueprint structure capability could not be verified; update the bridge through ue427_bridge before retrying; read not published'), { code: 'runtime_identity_unverified' });
         signal?.throwIfAborted();
@@ -486,7 +476,14 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     if (typeof opId !== 'string' || !Object.hasOwn(CORE_HANDLERS, opId) || OPERATIONS[opId]?.layer !== 'core') {
       throw new TypeError(`Unsupported domain operation: ${String(opId)}`);
     }
-    const input = snapshot(args, 0, 'operation arguments', 32);
+    let depth = 32;
+    if (Object.hasOwn(EDIT_ACTION_BY_OP_ID, opId)) {
+      depth = preflightEditInput(args, { expectedAction: EDIT_ACTION_BY_OP_ID[opId] }).spec.depth;
+    } else if (opId === 'read.offline') {
+      const editSpec = preflightValidateEditEnvelope(args);
+      if (editSpec) depth = editSpec.depth + 1;
+    }
+    const input = snapshot(args, 0, 'operation arguments', depth);
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Expected operation arguments object');
     if (OPERATIONS[opId].requiresSession && (typeof input.session !== 'string' || !input.session.trim())) {
       throw new TypeError(`${opId} requires a non-empty session`);
@@ -494,29 +491,5 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
     return CORE_HANDLERS[opId](domain, input, { opId, signal });
   }
 
-  /** Preserve legacy input validation, aliases and tool names at the host interface. */
-  async function execute(toolName, args, { signal } = {}) {
-    if (toolName === 'ue427_read') return read(args, { signal });
-    if (toolName === 'ue427_bridge') return bridge(args, { signal });
-    if (toolName === 'ue427_build') return build(args, { signal });
-    if (toolName === 'ue427_runtime_preflight') return runPreflight(args, { signal });
-    if (toolName === 'ue427_bridge_manage') return maintain(args, { signal });
-    if (toolName === 'ue427_asset_inventory') return inventory(args, { signal });
-    if (toolName === 'ue427_search' && args && Object.getOwnPropertyDescriptor(args, 'action')?.value === 'inventory') {
-      const { action, ...input } = snapshot(args, 0, 'inventory request', 16);
-      return inventory(input, { signal });
-    }
-    return executeLegacyRequest(toolName, publicRequest(toolName, args), signal);
-  }
-
-  function executeLegacyRequest(toolName, request, signal) {
-    if (request.operation === 'status') return runStatus(request, { signal });
-    const opId = request.operation === 'inspect_runtime' ? `inspect.${request.runtime.action}`
-      : request.operation === 'play_control' ? `play.${request.play.action}`
-      : CORE_OPERATION_IDS.find(id => OPERATIONS[id].wireOperation === request.operation);
-    if (!opId) throw new TypeError('Unsupported operation');
-    return CORE_HANDLERS[opId](domain, undefined, { opId, signal, toolName, request });
-  }
-
-  return { execute, run };
+  return { run };
 }

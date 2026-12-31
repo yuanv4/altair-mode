@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { joinWorldDirectDependencies } from '../../src/reading/recipes/offline/world-dependencies.mjs';
-import { BUNDLED_BUILD_ID } from '../../src/bridge-compatibility.js';
+import { BUILD_ID } from '../../src/contract/wire.mjs';
 
-const base = { schema: 'ue427-editor-receipt-v1', request_id: 'r', status: 'ok', project: 'P', session: 'S', build_id: BUNDLED_BUILD_ID, complete_for_scope: true, limitations: ['snapshot'] };
+const base = { schema: 'ue427-editor-receipt-v1', request_id: 'r', status: 'ok', project: 'P', session: 'S', build_id: BUILD_ID, complete_for_scope: true, limitations: ['snapshot'] };
 const edge = (package_name, flags) => ({ package_name, flags, hard: !!(flags & 1), game: !!(flags & 2), build: !!(flags & 4) });
 const registry = (asset = '/Game/Mesh', detailed = true) => ({ ...base, asset, view: 'registry', scope: 'on-disk-registry-single-package-assets-and-direct-package-dependencies-referencers', report_version: 'ue427-registry-report-v1', capabilities: ['asset_registry_v1', ...(detailed ? ['asset_registry_package_edges_v1'] : [])], registry: { is_loading_assets: false, dependencies_available: true, dependencies: ['/Game/Material'], ...(detailed ? { dependency_edges: [edge('/Game/Material', 1), edge('/Game/Material', 2)], referencer_edges: [] } : {}), referencers_available: true, referencers: [], assets: [{ package_name: asset, package_path: '/Game', asset_name: 'Mesh', asset_class: 'StaticMesh', object_path: `${asset}.Mesh` }] } });
 const world = (...paths) => ({ ...base, asset: '/Game/Map', view: 'world', scope: 'current-editor-world-attached-levels-streaming-levels-valid-actors-owned-components-and-cached-world-transforms', report_version: 'ue427-world-report-v1', capabilities: ['editor_world_v1', 'editor_world_components_v1', 'editor_world_static_mesh_v1'], world: { object_path: '/Game/Map.Map', package_name: '/Game/Map', levels: [{ object_path: 'level', package_name: '/Game/Map', actors: [{ object_path: 'actor', class_path: '/Script/Engine.Actor', root_component_path: '', translation: [0,0,0], rotation: [0,0,0,1], scale: [1,1,1], components: paths.map((asset_path, i) => ({ object_path: `component${i}`, class_path: '/Script/Engine.StaticMeshComponent', registered: true, scene: { attach_parent_path: '', attach_socket_name: '', cached_world_transform: { translation: [0,0,0], rotation: [0,0,0,1], scale: [1,1,1] } }, static_mesh: { asset_path } })) }] }] } });
-const run = (w = world('/Game/Mesh.Mesh'), rs = [registry()], extra = {}) => joinWorldDirectDependencies({ project: 'P', session: 'S', build: BUNDLED_BUILD_ID, worldReceipt: w == null ? null : JSON.stringify(w), registryReceipts: rs.map(JSON.stringify), maxInputBytes: 100000, maxReceipts: 10, maxComponents: 20, maxEdges: 20, ...extra });
+const run = (w = world('/Game/Mesh.Mesh'), rs = [registry()], extra = {}) => joinWorldDirectDependencies({ project: 'P', session: 'S', build: BUILD_ID, worldReceipt: w == null ? null : JSON.stringify(w), registryReceipts: rs.map(JSON.stringify), maxInputBytes: 100000, maxReceipts: 10, maxComponents: 20, maxEdges: 20, ...extra });
 
 test('joins exact mesh object and emits directional property combinations per component', () => {
   const result = run(world('/Game/Mesh.Mesh', '/Game/Mesh.Mesh'));

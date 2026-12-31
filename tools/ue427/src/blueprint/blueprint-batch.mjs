@@ -2,8 +2,6 @@ import { componentScalar } from '../contract/batch-primitives.mjs';
 import { snapshot } from '../snapshot.mjs';
 import { BLUEPRINT_DELETE_NODES_CAPABILITY, MAX_DELETE_NODES, BLUEPRINT_UNLUA_BIND_CAPABILITY, WIDGET_SET_VARIABLE_CAPABILITY, WIDGET_ANIMATION_PLAYBACK_RANGE_CAPABILITY, OPERATION_CAPABILITIES, UNLUA_MODULE_MAX_LENGTH, UNLUA_MODULE_PATTERN } from '../contract/wire.mjs';
 
-export { componentScalar };
-
 const identifier = value => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(value);
 const name = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && value.trim() === value && !/[\x00-\x1f\x7f-\x9f]/.test(value);
 const guid = value => typeof value === 'string' && /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value) && /[1-9a-f]/i.test(value);
@@ -88,8 +86,8 @@ export function preflightBatchInput(input) {
   const operations = input && typeof input === 'object' ? Object.getOwnPropertyDescriptor(input, 'operations')?.value : undefined;
   if (Array.isArray(operations) && operations.length > 64) fail('invalid edit batch');
   const seen = new WeakSet(); let remaining = 4096;
-  function visit(value, arrayLimit = 0) {
-    if (--remaining < 0) fail('invalid edit batch size');
+  function visit(value, arrayLimit = 0, depth = 0) {
+    if (--remaining < 0 || depth > 12) fail('invalid edit batch size');
     if (typeof value === 'string' && value.length > 2048) fail('invalid edit batch size');
     if (!value || typeof value !== 'object') return;
     if (seen.has(value)) fail('invalid edit batch data'); seen.add(value);
@@ -101,7 +99,7 @@ export function preflightBatchInput(input) {
       const descriptor = descriptors[key];
       if (!Object.hasOwn(descriptor, 'value')) fail('invalid edit batch data');
       const nodeList = key === 'nodeGuids' && descriptors.op?.value === 'delete_nodes';
-      visit(descriptor.value, value === input && key === 'operations' ? 64 : nodeList ? MAX_DELETE_NODES : 0);
+      visit(descriptor.value, value === input && key === 'operations' ? 64 : nodeList ? MAX_DELETE_NODES : 0, depth + 1);
     }
     seen.delete(value);
   }
@@ -110,8 +108,6 @@ export function preflightBatchInput(input) {
 
 export function parseEditBatch(input) {
   preflightBatchInput(input);
-  const operations = input && typeof input === 'object' ? Object.getOwnPropertyDescriptor(input, 'operations')?.value : undefined;
-  if (Array.isArray(operations) && operations.length > 64) fail('invalid edit batch');
   const batch = snapshot(input, 0, 'batch', 12);
   if (!exact(batch, ['expectedDirty', 'operations'], ['compileAfter']) || typeof batch.expectedDirty !== 'boolean' || (batch.compileAfter !== undefined && typeof batch.compileAfter !== 'boolean') || !Array.isArray(batch.operations) || batch.operations.length < 1 || batch.operations.length > 64) fail('invalid edit batch');
   const previous = new Map();

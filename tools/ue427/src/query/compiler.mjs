@@ -8,8 +8,19 @@ export class QueryError extends Error {
     super(message); this.name = 'QueryError'; this.diagnostic = { stage, code, message, ...(offset === undefined ? {} : { offset }) };
   }
 }
+function canonicalValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalValue);
+  if (value && typeof value === 'object') {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) {
+      if (value[key] !== undefined) sorted[key] = canonicalValue(value[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
 export function digest(value) { return createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex'); }
-export function queryIdentity(spec) { return digest({ version: spec.version, target: spec.target, parameters: spec.parameters, source: spec.source, limits: spec.limits, expectedRuntime: spec.expectedRuntime }); }
+export function queryIdentity(spec) { return digest(canonicalValue({ version: spec.version, target: spec.target, parameters: spec.parameters, source: spec.source, limits: spec.limits, expectedRuntime: spec.expectedRuntime })); }
 function fail(code, message, offset) { throw new QueryError('policy', code, message, offset); }
 const scalarTypes = new Set(['number', 'boolean', 'string']);
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -24,13 +35,19 @@ export function validatePolicy(policy) {
   }
   return policy;
 }
+const TOKEN_ID = /[A-Za-z_][A-Za-z0-9_]*/y;
+const TOKEN_NUM = /\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+const TOKEN_OP = /&&|\|\||==|!=|<=|>=|[().,;!+*/%<>-]/y;
 function tokenize(source) {
   const tokens = []; let i = 0;
   while (i < source.length) {
     if (/\s/.test(source[i])) { i++; continue; }
-    const offset = i; const rest = source.slice(i); let m;
-    if ((m = /^(?:[A-Za-z_][A-Za-z0-9_]*)/.exec(rest))) tokens.push({ kind: 'id', value: m[0], offset });
-    else if ((m = /^(?:\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(rest))) {
+    const offset = i; let m;
+    TOKEN_ID.lastIndex = i;
+    TOKEN_NUM.lastIndex = i;
+    TOKEN_OP.lastIndex = i;
+    if ((m = TOKEN_ID.exec(source))) tokens.push({ kind: 'id', value: m[0], offset });
+    else if ((m = TOKEN_NUM.exec(source))) {
       const value = Number(m[0]); if (!Number.isFinite(value)) throw new QueryError('parse', 'number_range', 'Number must be finite', i);
       tokens.push({ kind: 'number', value, offset });
     } else if (source[i] === '"') {
@@ -40,7 +57,7 @@ function tokenize(source) {
       const raw = source.slice(i, end + 1); let value;
       try { value = JSON.parse(raw); } catch { throw new QueryError('parse', 'string', 'Strings use JSON escaping', i); }
       tokens.push({ kind: 'string', value, offset }); i = end + 1; continue;
-    } else if ((m = /^(?:&&|\|\||==|!=|<=|>=|[().,;!+*/%<>-])/.exec(rest))) tokens.push({ kind: m[0], value: m[0], offset });
+    } else if ((m = TOKEN_OP.exec(source))) tokens.push({ kind: m[0], value: m[0], offset });
     else throw new QueryError('parse', 'token', `Unexpected token ${JSON.stringify(source[i])}`, i);
     i += m[0].length;
   }

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createRequire } from 'node:module';
-import { BASE_CAPABILITIES, BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
+import { BASE_CAPABILITIES, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
+import { ready as readyStatus } from '../fixtures/support.mjs';
 import { toolDefinitions, callTool } from '../../mcp/ue427/run.mjs';
 
 const sdk = createRequire(new URL('../../package.json', import.meta.url));
@@ -51,14 +52,12 @@ test('non-elicitation client is gated by IPC and executes side-effect tools end-
   writeFileSync(project, '{}');
   const pluginRoot = 'C:/Test/Plugins/UE427EditorBridge';
   const dll = pluginRoot + '/Binaries/Win64/UE4Editor-UE427EditorBridge.dll';
-  const ready = {
-    status: 'ready',
-    build_id: BUILD_ID,
+  const ready = readyStatus({
     project,
     session: 's',
     capabilities: [...BASE_CAPABILITIES, 'runtime_identity_v1', ...Object.values(OPERATION_CAPABILITIES)],
     runtime_identity: { unavailable: [], module_path: dll, module_manager_path: dll, plugin_root: pluginRoot },
-  };
+  });
   let ipc = false;
   const operations = [];
   const client = new Client({ name: 'no-elicitation-host', version: '1' }, { capabilities: {} });

@@ -179,7 +179,7 @@ test('status contract does not advertise disabled registry capabilities', () => 
   ]);
   const host = files['OpsHost.cpp'];
   assert.match(host, /void WriteOpsStatus[^]*if \(HasActiveOps\(Domain\.Name\)\)\s+for \(const auto& Name : Domain\.Capabilities\) Names\.AddUnique\(Name\)/);
-  assert.match(host, /SetArrayField\(TEXT\("builtinDomains"\), FJsonValues\{\}\)/);
+  assert.doesNotMatch(host, /builtinDomains/);
   assert.doesNotMatch(host, /IsBuiltinOpsOperation/);
   for (const capability of ['asset_registry_v1', 'asset_registry_tags_v1', 'asset_registry_package_flags_v1', 'asset_registry_package_edges_v1', 'asset_registry_disk_size_v1', 'asset_registry_discovery_v1', 'asset_registry_discovery_tags_v1', 'asset_registry_discovery_class_filter_v1', 'asset_registry_cached_subpaths_v1']) {
     assert.ok(!literals.includes(capability), capability);

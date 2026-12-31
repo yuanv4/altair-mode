@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequest, publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { BUILD_ID, makeReceipt, parseWith, project } from '../fixtures/support.mjs';
 
 const request = () => createRequest({ operation: 'inspect', project, asset: '/Game/Map', view: 'world' });

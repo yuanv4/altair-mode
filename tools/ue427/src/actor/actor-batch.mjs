@@ -1,5 +1,5 @@
 import { snapshot } from '../snapshot.mjs';
-import { componentScalar } from '../contract/batch-primitives.mjs';
+import { componentScalar, preflightBatchDescriptor } from '../contract/batch-primitives.mjs';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(value);
 const text = (value, max, allowEmpty = false) => typeof value === 'string' && (allowEmpty || value.length > 0) && value.length <= max && value.trim() === value && !/[\x00-\x1f\x7f-\x9f]/.test(value);
@@ -29,6 +29,7 @@ function actorScalar(value) {
 }
 
 export function parseActorBatch(input) {
+  preflightBatchDescriptor(input, { label: 'actor batch' });
   const value = snapshot(input, 0, 'actor batch', 32);
   if (!exact(value, ['expectedDirty', 'operations']) || typeof value.expectedDirty !== 'boolean' || !Array.isArray(value.operations) || value.operations.length < 1 || value.operations.length > 64) fail('invalid actor batch');
   const seen = new Set();

@@ -30,10 +30,10 @@ for (const build of oldBuilds) test('old bridge permits diagnostics only over tr
   assert.equal(preflight.result.report.runtimePreflight.compatible, false);
   assert.equal(preflight.result.report.runtimePreflight.expectedBuildId, BUILD_ID);
   await invoke('ue427_bridge', { action: 'status' }, 'unavailable', options);
-  await invoke('ue427_search', { action: 'assets', session: 's', packagePath: '/Game' }, 'failed', options);
-  await invoke('ue427_inspect_runtime', { action: 'state', session: 's' }, 'failed', options);
-  await invoke('ue427_screenshot', { session: 's', output_path: join(dir, 'test.png') }, 'failed', options);
-  await invoke('ue427_save', { session: 's', packages: ['/Game/Test'] }, 'failed', options);
+  assert.equal((await invoke('ue427_search', { action: 'assets', session: 's', packagePath: '/Game' }, 'unavailable', options)).error.code, 'runtime_mismatch');
+  assert.equal((await invoke('ue427_inspect_runtime', { action: 'state', session: 's' }, 'unavailable', options)).error.code, 'runtime_mismatch');
+  assert.equal((await invoke('ue427_screenshot', { session: 's', output_path: join(dir, 'test.png') }, 'unavailable', options)).error.code, 'runtime_mismatch');
+  assert.equal((await invoke('ue427_save', { session: 's', packages: ['/Game/Test'] }, 'unavailable', options)).error.code, 'runtime_mismatch');
   assert.deepEqual(published, Array(7).fill('status'));
   disk.installed = 'outdated_or_incompatible';
   const status = await invoke('ue427_bridge', { action: 'status' }, 'unavailable', options);
@@ -130,11 +130,11 @@ test('Read-only operations require a fresh matching session and the expected cap
     await invoke(name, { ...args, session: 's' }, 'ok', { ipc: true });
     assert.equal(calls.shift(), 'status');
     assert.equal(calls.splice(0).length, 1);
-    await invoke(name, { ...args, session: 'old' }, 'failed', { ipc: true });
+    assert.equal((await invoke(name, { ...args, session: 'old' }, 'unavailable', { ipc: true })).error.code, 'runtime_mismatch');
     assert.deepEqual(calls.splice(0), ['status']);
   }
   ready.capabilities = [];
-  await invoke('ue427_inspect_runtime', { action: 'state', session: 's' }, 'failed', { ipc: true });
+  assert.equal((await invoke('ue427_inspect_runtime', { action: 'state', session: 's' }, 'unavailable', { ipc: true })).error.code, 'runtime_mismatch');
   assert.deepEqual(calls, ['status']);
 });
 

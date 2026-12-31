@@ -1,11 +1,10 @@
-import { componentScalar } from '../blueprint/blueprint-batch.mjs';
+import { dataScalarValue as scalar } from './data-scalar-container.mjs';
 import { dataStructValue, sameDataStructShape } from './data-struct.mjs';
 import { dataContainerValue, sameDataContainerValue } from './data-container.mjs';
 import { dataReferenceValue, sameDataReferenceValue } from './data-reference.mjs';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && value.trim() === value && !/[\x00-\x1f\x7f-\x9f]/.test(value);
 const guid = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) && value !== '0'.repeat(32);
-const scalar = value => componentScalar(value) && !(value.type !== 'float' && typeof value.value === 'number' && Object.is(value.value, -0)) && (value.type !== 'float' || value.value === Math.fround(value.value));
 export function dataRowValue(value) {
   if (!object(value) || Object.keys(value).some(key => !['type', 'structPath', 'structGuid', 'fields'].includes(key)) || value.type !== 'row' || !text(value.structPath, 1024) || !value.structPath.startsWith('/') || (Object.hasOwn(value, 'structGuid') && !guid(value.structGuid)) || !object(value.fields)) return false;
   const entries = Object.entries(value.fields); if (entries.length < 1 || entries.length > 16) return false;

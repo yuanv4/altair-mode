@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
 import { BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 
@@ -20,7 +20,7 @@ for (const op of [
   { opId: 'delete', op: 'delete_actor', actor: { objectPath: actorPath } },
 ]) {
   test(`${op.op} accepts native lifecycle receipts and detects changed existence`, () => {
-    const req = publicRequest('ue427_actor_batch', { project, session, asset, batch: { expectedDirty: false, operations: [op] } });
+    const req = createRequest({ operation: 'actor_batch', project, session, asset, batch: { expectedDirty: false, operations: [op] } });
     const observation = { kind: op.op === 'spawn_actor' ? 'spawn' : 'delete', actor_path: actorPath, exists: op.op === 'spawn_actor' };
     const receipt = {
       ...base,
@@ -51,8 +51,9 @@ for (const op of [
   });
 }
 
-test('ue427_actor_batch validates transform, property, and attachment requests', () => {
-  const req = publicRequest('ue427_actor_batch', {
+test('actor_batch validates transform, property, and attachment requests', () => {
+  const req = createRequest({
+    operation: 'actor_batch',
     project, session, asset,
     batch: {
       expectedDirty: false,
@@ -65,13 +66,14 @@ test('ue427_actor_batch validates transform, property, and attachment requests',
   });
   assert.equal(req.operation, 'actor_batch');
   assert.equal(req.batch.operations.length, 3);
-  assert.throws(() => publicRequest('ue427_actor_batch', { project, session, asset: '/Engine/Maps/Entry', batch: req.batch }));
-  assert.throws(() => publicRequest('ue427_actor_batch', { project, session, asset, batch: { expectedDirty: false, operations: [{ opId: 'bad', op: 'set_transform', actor: { label: 'A' }, space: 'relative', expected: { location: [0.1, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }, value: { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } }] } }));
-  assert.throws(() => publicRequest('ue427_actor_batch', { project, session, asset, batch: { expectedDirty: false, operations: [{ opId: 'badSock', op: 'set_attachment', actor: { label: 'A' }, parent: null, socket: 'Hand' }] } }));
+  assert.throws(() => createRequest({ operation: 'actor_batch', project, session, asset: '/Engine/Maps/Entry', batch: req.batch }));
+  assert.throws(() => createRequest({ operation: 'actor_batch', project, session, asset, batch: { expectedDirty: false, operations: [{ opId: 'bad', op: 'set_transform', actor: { label: 'A' }, space: 'relative', expected: { location: [0.1, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }, value: { location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } }] } }));
+  assert.throws(() => createRequest({ operation: 'actor_batch', project, session, asset, batch: { expectedDirty: false, operations: [{ opId: 'badSock', op: 'set_attachment', actor: { label: 'A' }, parent: null, socket: 'Hand' }] } }));
 });
 
 test('actor_batch_v1 receipt validates end_boundary, projection, and failure semantics', () => {
-  const req = publicRequest('ue427_actor_batch', {
+  const req = createRequest({
+    operation: 'actor_batch',
     project, session, asset,
     batch: {
       expectedDirty: false,

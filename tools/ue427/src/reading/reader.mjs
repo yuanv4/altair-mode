@@ -1,4 +1,4 @@
-import { createRequest, publicRequest } from '../request.mjs';
+import { createRequest, validateEditRequest } from '../request.mjs';
 import { requestBody } from '../request-body.mjs';
 import { discoverEdit } from '../edit-catalog.mjs';
 import { queryIdentity } from '../query/compiler.mjs';
@@ -9,7 +9,7 @@ import { runReadAnalysis } from '../read-analyses.mjs';
 import { projectFacts, projectionHints } from '../read-projection.mjs';
 import { queryWidgetReceipt } from '../widget-query.mjs';
 import { queryGraphReceipt } from '../graph-receipt-query.mjs';
-import { contents, recipes, readArguments, readCatalog, isOfflineRead, receiptKey, queryGapGuidance } from './registry.mjs';
+import { contents, recipes, readArguments, readCatalog, isOfflineRead, isStructureContent, receiptKey, queryGapGuidance } from './registry.mjs';
 
 export { readArguments, isOfflineRead } from './registry.mjs';
 const bytes = value => Buffer.byteLength(JSON.stringify(value), 'utf8');
@@ -25,7 +25,7 @@ export function planRead(input) {
     if (asset !== `${target}.${target.split('/').at(-1)}`) throw new TypeError('Invalid Blueprint source object path');
     return { args, offline: true, request: createRequest({ operation, project, asset: target, session }) };
   }
-  if (args.structureTool) return { args, offline: false, structureTool: args.structureTool, params: args.params };
+  if (isStructureContent(args.content)) return { args, offline: false, params: args.params };
   const offline = isOfflineRead(args);
   if (offline && args.action !== 'validate_query') return { args, offline };
   const spec = contents[args.content];
@@ -286,12 +286,22 @@ function requireOutputBudget(result, args) {
   if (bytes(result) > args.maxOutputBytes) throw new RangeError('Read identity and source metadata exceed maxOutputBytes; narrow the original acquisition or increase maxOutputBytes');
   return result;
 }
+function isAnalysisTruncated(payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  if (payload.status === 'truncated' || payload.truncated === true || payload.components_truncated === true) return true;
+  if (payload.owners?.truncated === true || payload.attachments?.truncated === true) return true;
+  if (Array.isArray(payload.reasons) && payload.reasons.some(reason => {
+    const code = typeof reason === 'string' ? reason : reason?.code;
+    return typeof code === 'string' && (code.startsWith('budget_') || code.endsWith('_budget') || /^max[A-Z]/.test(code));
+  })) return true;
+  return false;
+}
 function pageResult(result, args, original) {
   const payload = result.facts[args.content];
   if (contents[args.content].analysis) {
     if (args.cursor) throw new TypeError('This content has no pageable collection');
     const omitted = payload?.state === 'omitted' && payload.reason === 'output_budget';
-    const truncated = payload?.status === 'truncated' || payload?.truncated === true;
+    const truncated = isAnalysisTruncated(payload);
     if (truncated) Object.assign(result, analysisLimit(args));
     if (!omitted && bytes(result) <= args.maxOutputBytes) return result;
     result.facts[args.content] = { state: 'omitted', reason: 'output_budget', sourceAvailable: true };
@@ -541,7 +551,7 @@ export async function executeRead(plan, { acquire, readReceipt, prepareQuery }, 
   const { args } = plan;
   signal?.throwIfAborted();
   if (args.action === 'validate_edit') {
-    const request = publicRequest('ue427_edit', args.edit);
+    const request = validateEditRequest(args.edit);
     requestBody(request);
     return { action: 'validate_edit', status: 'valid', scope: 'request_syntax_only', editAction: args.edit.action,
       published: false, liveStateChecked: false, ...(request.batch && { operations: request.batch.operations.length,
@@ -600,7 +610,7 @@ export async function executeRead(plan, { acquire, readReceipt, prepareQuery }, 
       const source = reference(report, acquired.receiptPath, { ...plan.request, view: 'structure' });
       return blueprintStructure(args, report, source, false);
     }
-    if (typeof prepareQuery !== 'function') throw Object.assign(new Error('An approved query artifact resolver is required. No legacy acquisition was attempted.'), { code: 'query_artifact_unavailable' });
+    if (typeof prepareQuery !== 'function') throw Object.assign(new Error('An approved query artifact resolver is required. Query was not published.'), { code: 'query_artifact_unavailable' });
     const artifact = await prepareQuery(plan.queryPlan, { signal });
     signal?.throwIfAborted();
     for (const [key, value] of Object.entries(args.query?.expectedRuntime ?? {})) {

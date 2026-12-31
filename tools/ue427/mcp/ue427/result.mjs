@@ -1,7 +1,7 @@
 import { lstat, open } from 'node:fs/promises';
 import { dirname, relative } from 'node:path';
 import { CODES } from '../../src/errors.mjs';
-import { localPath } from './files.mjs';
+import { localPath, sameFileIdentity as sameIdentity } from './files.mjs';
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MIN_PNG_BYTES = 57; // 8B signature + 25B IHDR + >=12B IDAT + 12B IEND
@@ -21,10 +21,7 @@ function crc32(buf) {
 }
 
 export function sameFileIdentity(a, b) {
-  return typeof a?.ino === 'bigint' && a.ino > 0n && a.ino === b?.ino &&
-    typeof a.dev === 'bigint' && a.dev > 0n && a.dev === b.dev &&
-    typeof a.size === 'bigint' && a.size === b.size &&
-    typeof a.mtimeNs === 'bigint' && a.mtimeNs > 0n && a.mtimeNs === b.mtimeNs;
+  return sameIdentity(a, b, { checkSize: true, checkMtime: true });
 }
 
 function isValidPngBuffer(bytes, report) {

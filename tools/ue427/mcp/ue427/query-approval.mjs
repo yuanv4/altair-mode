@@ -46,7 +46,7 @@ export function sessionQueries(args, options) {
       // Resolve the current image and hash the raw manifest bytes, not reserialized JSON.
       let pin;
       await queryResolver(options, session, project, value => { pin = value.manifestSha256; })({ recipeId, queryHash }, { signal });
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       return pin;
     }
     const key = root + '/' + queryHash;
@@ -56,7 +56,7 @@ export function sessionQueries(args, options) {
       // The first read can fail after the Editor pins the DLL. Only the
       // fresh handshake below can authorize this caller's own read.
       await waitForDecision(signal, () => pending.catch(() => {}));
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       if (verify(await status()).previousPin !== manifestSha256 || await stagedPin() !== manifestSha256) {
         deny('Concurrent query staging did not authorize this exact candidate.');
       }
@@ -69,7 +69,7 @@ export function sessionQueries(args, options) {
     }
 
     async function stageAndRead() {
-      signal.throwIfAborted();
+      signal?.throwIfAborted();
       if (pinned) {
         // Another caller may have staged this candidate and left active during preflight.
         let current;

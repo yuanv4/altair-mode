@@ -1,25 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publicRequest } from '../../src/request.mjs';
+import { createRequest } from '../../src/request.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
-import { BUILD_ID, CAPABILITIES, mountFixture as mount, tool } from '../fixtures/support.mjs';
+import { BUILD_ID, CAPABILITIES, mountFixture as mount } from '../fixtures/support.mjs';
 
 const project = 'C:/Temp/Sample/Sample.uproject';
 const session = '11111111-1111-4111-8111-111111111111';
 const requestId = '44444444-4444-4444-8444-444444444444';
 
-test('ue427_python builds valid requests and rejects invalid inputs', () => {
-  const req = publicRequest('ue427_python', {
-    project, session, code: '1 + 2', execution_mode: 'evaluate_statement', undo_group: true,
+test('exec_python builds valid requests and rejects invalid inputs', () => {
+  const req = createRequest({
+    operation: 'exec_python', project, session, python: { code: '1 + 2', execution_mode: 'evaluate_statement', undo_group: true },
   });
   assert.equal(req.operation, 'exec_python');
   assert.equal(req.python.code, '1 + 2');
-  assert.throws(() => publicRequest('ue427_python', { project, session, code: '' }), /python code/);
-  assert.throws(() => publicRequest('ue427_python', { project, session, code: 'x=1', execution_mode: 'bad' }), /execution_mode/);
+  assert.throws(() => createRequest({ operation: 'exec_python', project, session, python: { code: '' } }), /python code/);
+  assert.throws(() => createRequest({ operation: 'exec_python', project, session, python: { code: 'x=1', execution_mode: 'bad' } }), /execution_mode/);
 });
 
 test('parseReceipt enforces safety disclosures on exec_python receipts', () => {
-  const req = publicRequest('ue427_python', { project, session, code: 'print("hi")' });
+  const req = createRequest({ operation: 'exec_python', project, session, python: { code: 'print("hi")' } });
   const ok = {
     schema: 'ue427-editor-receipt-v1', request_id: requestId, project, session, source: 'editor_memory',
     status: 'ok', build_id: BUILD_ID, capabilities: ['python_exec_v1'],
@@ -35,7 +35,7 @@ test('parseReceipt enforces safety disclosures on exec_python receipts', () => {
 
 test('ue427_python blocks read-only preset and discloses arbitrary code execution in approval', async () => {
   const ro = mount('allowed-once', { editorRequest: async () => { throw new Error('must not run'); } }, 'read-only');
-  await assert.rejects(() => tool(ro, 'ue427_python').execute({ project, session, code: '1+1' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c1' }));
+  await assert.rejects(() => ro.run('python.exec', { project, session, code: '1+1' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c1' }));
 
   const rw = mount('allowed-once', {
     async editorRequest(req) {
@@ -53,7 +53,7 @@ test('ue427_python blocks read-only preset and discloses arbitrary code executio
       };
     },
   });
-  const res = await tool(rw, 'ue427_python').execute({ project, session, code: '1+2', execution_mode: 'evaluate_statement' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c2' });
+  const res = await rw.run('python.exec', { project, session, code: '1+2', execution_mode: 'evaluate_statement' }, { agent: { id: 'a1', session: { id: 's1' } }, callId: 'c2' });
   assert.equal(res.report.command_result, '3');
   assert.equal(rw.requests[0].effects.arbitraryCodeExecution, true);
   assert.equal(rw.requests[0].effects.sandboxed, false);

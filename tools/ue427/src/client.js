@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { operationEffect } from './contract/wire.mjs';
 import { encodeWire, requestBody, wireProject } from './request-body.mjs';
 import { CODES, fail, withRecovery } from './errors.mjs';
+import { isStrictAbsolute } from './fs-safety.mjs';
 import { isRequest } from './request.mjs';
 import { discoverEndpoint, submitHttp, submitMailbox, lookup, validateSnapshot } from './transport-v2.mjs';
 import { rejectLive } from './live-policy.mjs';
@@ -98,7 +99,7 @@ export async function editorRequest(request, { signal, now = Date.now, beforeQue
         if (snapshot.state === 'completed') {
           const receipt = parseReceipt(encodeWire(snapshot.receipt), { request: sessionRequest, requestId: id, project });
           if (request.operation !== 'status' && receipt.asset !== undefined &&
-              (typeof receipt.asset !== 'string' || ![request.asset, request.asset + '.' + request.asset.slice(request.asset.lastIndexOf('/') + 1)].some(path => path.toLowerCase() === receipt.asset.toLowerCase()))) fail(CODES.receiptMismatch, 'receipt asset mismatch');
+              (typeof request.asset !== 'string' || typeof receipt.asset !== 'string' || ![request.asset, request.asset + '.' + request.asset.slice(request.asset.lastIndexOf('/') + 1)].some(path => path.toLowerCase() === receipt.asset.toLowerCase()))) fail(CODES.receiptMismatch, 'receipt asset mismatch');
           receiptReceived = true;
           if ((request.operation === 'status' && receipt.status !== 'ready') || (request.operation !== 'status' && receipt.status !== 'ok')) {
             const reason = String(receipt.error ?? receipt.status).replaceAll(endpoint.token, '[redacted]');
@@ -138,7 +139,11 @@ export async function editorRequest(request, { signal, now = Date.now, beforeQue
 }
 
 export async function lookupEditorRequest({ project, session, requestId }, { signal } = {}) {
-  if (typeof project !== 'string' || typeof session !== 'string' || !session || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) throw new TypeError('lookup requires project, session and requestId');
+  if (!isStrictAbsolute(project, { rejectC1: true }) || !project.toLowerCase().endsWith('.uproject') ||
+      typeof session !== 'string' || !session || session.trim() !== session || /[\x00-\x1f\x7f-\x9f]/.test(session) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+    throw new TypeError('lookup requires project, session and requestId');
+  }
   const normalized = wireProject(project), dir = resolve(dirname(normalized), 'Saved', 'UE427EditorBridge');
   const endpoint = await discoverEndpoint(dir, normalized);
   const result = await lookup(endpoint, dir, { schema: 'ue427.lookup.v2', project: normalized, session, request_id: requestId }, signal);

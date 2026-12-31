@@ -66,7 +66,7 @@ test('all enabled acquisitions resolve an executable C++ recipe and never plan a
 
 test('service executes one generic query and re-expands its validated source without acquisition', async () => {
   const fixture = serviceFixture();
-  const result = await fixture.service.execute('ue427_read', { project, target, fields: ['SRGB'] });
+  const result = await fixture.service.run('native.query', { project, target, session: 's', fields: ['SRGB'] });
   assert.ok(result.facts, JSON.stringify(result));
   assert.equal(result.facts.properties.fields[0].value, false);
   assert.equal(result.source.operation, 'query');
@@ -74,7 +74,7 @@ test('service executes one generic query and re-expands its validated source wit
   assert.equal(result.source.selection.parameters.operation, 'read');
   assert.equal(result.source.selection.query.artifact.sha256, artifact.sha256);
   const count = fixture.calls.filter(c => c[0] === 'request').length;
-  const historical = await fixture.service.execute('ue427_read', { source: result.source });
+  const historical = await fixture.service.run('read.offline', { source: result.source });
   assert.equal(historical.facts.properties.fields[0].value, false);
   assert.equal(historical.freshness, 'historical');
   assert.equal(fixture.calls.filter(c => c[0] === 'request').length, count);
@@ -83,14 +83,14 @@ test('service executes one generic query and re-expands its validated source wit
 
 for (const version of ['0.12.0', '0.12.1', '0.12.2']) test(version + ' receipts remain readable offline but cannot authorize a live query', async () => {
   const fixture = serviceFixture();
-  const result = await fixture.service.execute('ue427_read', { project, target, fields: ['SRGB'] });
+  const result = await fixture.service.run('native.query', { project, target, session: 's', fields: ['SRGB'] });
   const build = 'UE427EditorBridge-' + version + '-cpp-query-v1';
   const source = structuredClone(result.source);
   source.build = source.selection.query.artifact.bridge = build;
   const historical = JSON.parse(fixture.text);
   historical.build_id = historical.result.build_id = build;
   const offline = createUE427Service({ policy, readReceipt: async () => JSON.stringify(historical) });
-  const replay = await offline.execute('ue427_read', { source });
+  const replay = await offline.run('read.offline', { source });
   assert.equal(replay.facts.properties.fields[0].value, false);
   assert.equal(replay.freshness, 'historical');
   assert.throws(() => createRequest({ operation: 'query', view: 'query', project, asset: target, ...source.selection }), /runtime identity/);
@@ -101,13 +101,13 @@ for (const version of ['0.12.0', '0.12.1', '0.12.2']) test(version + ' receipts 
 test('a new approved C++ expression uses the same service and returns copied facts', async () => {
   const fixture = serviceFixture();
   const query = { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D' }, source: 'emit("width", target.GetSizeX());' };
-  const result = await fixture.service.execute('ue427_read', { project, target, query });
+  const result = await fixture.service.run('native.query', { project, target, session: 's', query });
   assert.equal(result.content, 'cpp.query');
   assert.ok(result.facts, JSON.stringify(result));
   assert.deepEqual(result.facts['cpp.query'], { width: 512 });
   assert.equal(result.source.selection.query.recipeId, 'cpp.query');
   assert.deepEqual(JSON.parse(JSON.stringify(result.source.selection.parameters.querySpec)), query);
-  const historical = await fixture.service.execute('ue427_read', { source: result.source });
+  const historical = await fixture.service.run('read.offline', { source: result.source });
   assert.deepEqual(historical.facts['cpp.query'], { width: 512 });
   const alteredSource = JSON.parse(JSON.stringify(result.source));
   alteredSource.selection.parameters.querySpec.source = 'emit("width", target.GetSizeY());';
@@ -118,9 +118,9 @@ test('offline cpp query projection excludes the unselected result from observati
   const output = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}`, 'z'.repeat(200)]));
   const fixture = serviceFixture(output);
   const query = { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D' }, source: Object.entries(output).map(([key, value]) => `emit("${key}", "${value}");`).join('\n') };
-  const live = await fixture.service.execute('ue427_read', { project, target, query, maxOutputBytes: 65536 });
+  const live = await fixture.service.run('native.query', { project, target, session: 's', query, maxOutputBytes: 65536 });
   assert.ok(live.source, JSON.stringify(live));
-  const result = await fixture.service.execute('ue427_read', { source: live.source, projection: { pointer: '/f0' }, maxOutputBytes: 16384 });
+  const result = await fixture.service.run('read.offline', { source: live.source, projection: { pointer: '/f0' }, maxOutputBytes: 16384 });
   assert.notEqual(result.status, 'failed', JSON.stringify(result));
   assert.equal(result.facts['cpp.query'].value, 'z'.repeat(200));
   assert.equal(Object.hasOwn(result.observation, 'result'), false);
@@ -129,7 +129,7 @@ test('offline cpp query projection excludes the unselected result from observati
 
 test('receipt query identity, original selection and nested caller expectations cannot be replaced', async () => {
   const fixture = serviceFixture();
-  const result = await fixture.service.execute('ue427_read', { project, target, fields: ['SRGB'] });
+  const result = await fixture.service.run('native.query', { project, target, session: 's', fields: ['SRGB'] });
   const source = result.source;
   const request = createRequest({ operation: 'query', view: 'query', project, asset: target, session: 's', ...source.selection });
   for (const mutate of [v => { v.query.queryHash = 'b'.repeat(64); }, v => { v.query.policy = 'forged'; }, v => { v.result.read.requested_fields = ['Different']; }, v => { v.result.session = 'different'; }, v => { v.result.build_id = 'old'; }]) {
@@ -144,7 +144,7 @@ test('missing artifact is an infrastructure diagnostic with no communication or 
   let calls = 0;
   const unexpected = () => { calls++; throw new Error('unexpected acquisition'); };
   const service = createUE427Service({ policy, editorRequest: unexpected, manageBridge: unexpected });
-  const result = await service.execute('ue427_read', { project, target, fields: ['SRGB'] });
+  const result = await service.run('native.query', { project, target, session: 's', fields: ['SRGB'] });
   assert.equal(result.error.code, 'query_artifact_unavailable');
   assert.equal(result.error.diagnostic.phase, 'load');
   assert.equal(result.recovery.automaticRetry, false);
@@ -154,7 +154,7 @@ test('missing artifact is an infrastructure diagnostic with no communication or 
 test('registered widget read returns a lossless missing-manifest diagnostic', async () => {
   const unexpected = () => { throw new Error('unexpected acquisition or approval'); };
   const mounted = mount(unexpected, { editorRequest: unexpected, manageBridge: unexpected }, 'danger-full-access');
-  const result = await tool(mounted, 'ue427_read').execute({ project, target: '/Game/GameSeaplane/UI/WBP_SP_HUD', content: 'widget.tree', maxOutputBytes: 12000 }, { agent: { session: {} } });
+  const result = await mounted.run('native.query', { project, session: 's', target: '/Game/GameSeaplane/UI/WBP_SP_HUD', content: 'widget.tree', maxOutputBytes: 12000 }, { agent: { session: {} } });
   assert.equal(result.error.code, 'query_artifact_unavailable');
   assert.equal(result.error.diagnostic.phase, 'load');
   assert.equal(result.error.diagnostic.recipeId, 'widget.tree');
@@ -179,7 +179,7 @@ test('artifact resolver requires one exact manifest entry and never trusts query
 
 test('filesystem inventory attaches query evidence with the original full source expectations', async () => {
   const fixture = serviceFixture();
-  const result = await fixture.service.execute('ue427_read', { project, target, fields: ['SRGB'] });
+  const result = await fixture.service.run('native.query', { project, target, session: 's', fields: ['SRGB'] });
   const source = result.source;
   const descriptor = { receiptPath, asset: source.asset, session: source.session, build: source.build, requestId: source.requestId, view: 'properties', source };
   const args = { project, roots: [{ directory: path.resolve('fixtureContent'), mountPath: '/Game/Textures' }], receipts: [descriptor] };
@@ -197,7 +197,7 @@ test('custom runtime expectations are checked before any mailbox publication', a
   let communicated = 0;
   const service = createUE427Service({ policy, prepareQuery: async () => artifact, editorRequest: async () => { communicated++; throw new Error('unexpected'); }, manageBridge: async () => { communicated++; throw new Error('unexpected'); } });
   const query = { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D' }, source: 'emit("width", target.GetSizeX());', expectedRuntime: { engine: 'different-engine' } };
-  const result = await service.execute('ue427_read', { project, target, query });
+  const result = await service.run('native.query', { project, target, session: 's', query });
   assert.equal(result.error.code, 'query_runtime_mismatch');
   assert.equal(communicated, 0);
   assert.throws(() => readArguments({ project, target, query: { ...query, expectedRuntime: { unknown: 'ignored' } } }));
@@ -301,12 +301,20 @@ test('oversized UTF-8 and escaped complete query requests fail before mailbox cr
 test('registered query validation returns a structured source diagnostic without requiring communication', async () => {
   const unexpected = () => { throw new Error('unexpected I/O'); };
   const mounted = mount(unexpected, { editorRequest: unexpected, manageBridge: unexpected });
-  const readTool = tool(mounted, 'ue427_read');
-  const args = { project, target, query: { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D' }, source: 'emit("bad", target.UpdateResource());' } };
-  const result = await readTool.execute(args, {});
+  const badQuery = { version: 'ue427-cpp-query-v1', target: { type: 'UTexture2D' }, source: 'emit("bad", target.UpdateResource());' };
+  const args = { project, session: 's', target, query: badQuery };
+  const result = await mounted.run('read.offline', { ...args, action: 'validate_query' }, {});
   assert.equal(result.status, 'failed');
   assert.equal(result.diagnostic.stage, 'policy');
   assert.equal(result.diagnostic.code, 'unapproved_member');
   assert.equal(typeof result.diagnostic.offset, 'number');
   assert.equal(result.recovery.automaticRetry, false);
+  // Same invalid live query without validate_query and a valid live query must both be refused by read.offline.
+  await assert.rejects(mounted.run('read.offline', args, {}), /read\.offline only accepts/);
+  await assert.rejects(mounted.run('read.offline', { project, session: 's', target, content: 'blueprint' }, {}), /read\.offline only accepts/);
+  // Without an agent, invalid native.query still returns structured QueryError while valid native.query is blocked for missing agent.
+  const noAgentDiag = await mounted.run('native.query', args, {});
+  assert.equal(noAgentDiag.status, 'failed');
+  assert.equal(noAgentDiag.diagnostic.code, 'unapproved_member');
+  await assert.rejects(mounted.run('native.query', { project, session: 's', target, content: 'blueprint' }, {}), /initiating agent/);
 });
