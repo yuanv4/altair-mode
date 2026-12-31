@@ -5,8 +5,11 @@ import { checkModuleBoundaries } from './module-boundaries.mjs';
 import { checkUe427CppDirectory, checkUe427ModuleBoundaries } from '../src/build/ue427-static-check.mjs';
 import { BUILD_ID } from '../src/contract/wire.mjs';
 import { MCP_TOOL_ANNOTATIONS, OPERATIONS } from '../src/contract/operations.mjs';
-import { CORE_OPERATION_IDS, toolDefinitions } from '../src/core/index.js';
-import { contents, readCatalog, recipes } from '../src/reading/registry.mjs';
+import * as coreModule from '../src/core/index.js';
+import * as coreToolsModule from '../src/core/tools.js';
+const { CORE_OPERATION_IDS } = coreModule;
+import * as registryModule from '../src/reading/registry.mjs';
+const { contents, readCatalog, recipes } = registryModule;
 import { toolDefinitions as mcpToolDefinitions } from '../mcp/ue427/run.mjs';
 
 const ueRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -47,69 +50,57 @@ export function checkUe427Invariants() {
     offline: [...modules('src/reading'), 'src/performance-evidence.mjs', 'src/asset-inventory.mjs', 'mcp/ue427/offline.mjs'],
   }, file => readFileSync(join(ueRoot, file), 'utf8')));
 
-  // 4. Tool schema & fail-closed boundaries (single source of truth in src/core/tools.js & registry.mjs)
-  const expectedTools = [
-    ['ue427_search', 'read'],
-    ['ue427_read', 'read'],
-    ['ue427_inspect_runtime', 'read'],
-    ['ue427_edit', 'write'],
-    ['ue427_play', 'write'],
-    ['ue427_python', 'write'],
-    ['ue427_bridge', 'write'],
-    ['ue427_build', 'write'],
-  ];
-  check(toolDefinitions.length === expectedTools.length, `expected ${expectedTools.length} tools, got ${toolDefinitions.length}`);
-  for (const [name, effect] of expectedTools) {
-    const def = toolDefinitions.find(t => t.name === name);
-    check(Boolean(def), `missing tool definition: ${name}`);
-    if (def) {
-      check(def.effect === effect, `${name}: expected effect=${effect}, got ${def.effect}`);
-      check(def.parameters?.additionalProperties === false, `${name}: parameters.additionalProperties must be false`);
-    }
-  }
-  const bridgeDef = toolDefinitions.find(t => t.name === 'ue427_bridge');
-  const expectedBridgeActions = ['status', 'preflight', 'check', 'verify', 'prepare', 'deploy'];
-  const actualBridgeActions = bridgeDef?.parameters?.properties?.action?.enum ?? [];
-  const buildDef = toolDefinitions.find(t => t.name === 'ue427_build');
-  const expectedBuildActions = ['plan', 'check', 'compile', 'diagnose_log'];
-  const actualBuildActions = buildDef?.parameters?.properties?.action?.enum ?? [];
-  check(
-    expectedBuildActions.length === actualBuildActions.length && expectedBuildActions.every(a => actualBuildActions.includes(a)),
-    `ue427_build action enum mismatch: ${JSON.stringify(actualBuildActions)}`
-  );
-  check(
-    expectedBridgeActions.length === actualBridgeActions.length && expectedBridgeActions.every(a => actualBridgeActions.includes(a)),
-    `ue427_bridge action enum mismatch: ${JSON.stringify(actualBridgeActions)}`
-  );
+  // 4. Legacy 8-tool list must stay retired; single public schema surface is the 16 MCP definitions.
+  check(!Object.hasOwn(coreModule, 'toolDefinitions') && !Object.hasOwn(coreModule, 'rawToolDefinitions'), 'src/core/index.js must not export legacy toolDefinitions');
+  check(!Object.hasOwn(coreToolsModule, 'rawToolDefinitions') && !Object.hasOwn(coreToolsModule, 'toolDefinitions'), 'src/core/tools.js must not export legacy rawToolDefinitions');
+  check(!Object.hasOwn(coreToolsModule.coreParameterSchemas?.bridge ?? {}, 'closeEditor'), 'coreParameterSchemas.bridge must exclude closeEditor');
+  check(!Object.hasOwn(registryModule, 'readToolDefinition'), 'src/reading/registry.mjs must not export legacy readToolDefinition');
   for (const disabledId of ['registry', 'registry.discovery', 'registry.subpaths', 'static_mesh']) {
     check(typeof contents[disabledId]?.disabled === 'string' && contents[disabledId].disabled.length > 0, `${disabledId} must remain fail-closed disabled`);
   }
-  const editDef = toolDefinitions.find(t => t.name === 'ue427_edit');
-  check(/binary32/i.test(editDef?.description ?? '') && /compil/i.test(editDef?.description ?? ''), 'ue427_edit description must document compile-before-CDO and exact raw binary32 float CAS rule');
   const catalog = readCatalog();
   check(Object.keys(catalog.recipes ?? recipes).length >= Object.keys(recipes).length, 'readCatalog must expose all recipes');
 
-  // 4b. MCP 16-tool risk split, exact R/D/I/O annotations snapshot, and no server-side elicitation gate
+  // 4b. MCP 16-tool risk split, exact R/D/I/O annotations snapshot, action/field boundaries, and no server-side elicitation gate
   const expectedMcpTools = Object.keys(EXPECTED_MCP_TOOL_ANNOTATIONS);
   check(mcpToolDefinitions.length === expectedMcpTools.length, `expected ${expectedMcpTools.length} MCP tools, got ${mcpToolDefinitions.length}`);
   const mcpByName = new Map(mcpToolDefinitions.map(t => [t.name, t]));
+  const legacyReplacedTools = ['ue427_editor_inspect', 'ue427_niagara_inspect', 'ue427_widget_query', 'ue427_receipt_query', 'ue427_registry_discover', 'ue427_registry_cached_subpaths', 'ue427_editor_status', 'ue427_editor_edit', 'ue427_bridge_manage', 'ue427_asset_inventory'];
+  for (const oldName of legacyReplacedTools) {
+    check(!mcpByName.has(oldName), `MCP definitions must not expose legacy tool: ${oldName}`);
+  }
   for (const [name, expectedAnn] of Object.entries(EXPECTED_MCP_TOOL_ANNOTATIONS)) {
     const def = mcpByName.get(name);
     check(Boolean(def), `missing MCP tool definition: ${name}`);
     if (!def) continue;
+    check(def.parameters?.additionalProperties === false, `${name}: parameters.additionalProperties must be false`);
     const annActual = def.annotations;
     for (const field of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
       check(annActual?.[field] === expectedAnn[field], `${name}: annotations.${field} expected ${expectedAnn[field]}, got ${JSON.stringify(annActual?.[field])}`);
     }
   }
+  const exactEnum = (actual, expected, label) => check(
+    Array.isArray(actual) && actual.length === expected.length && expected.every(v => actual.includes(v)),
+    `${label} enum mismatch: ${JSON.stringify(actual)}`
+  );
   const mcpEdit = mcpByName.get('ue427_edit');
-  check(!mcpEdit?.parameters?.properties?.action?.enum?.includes('save') && !mcpEdit?.parameters?.properties?.action?.enum?.includes('native'), 'MCP ue427_edit must exclude save and native');
+  exactEnum(mcpEdit?.parameters?.properties?.action?.enum, ['create_blueprint', 'batch', 'data_batch', 'material_batch', 'actor_batch'], 'MCP ue427_edit action');
+  check(/binary32/i.test(mcpEdit?.description ?? '') && /compil/i.test(mcpEdit?.description ?? ''), 'MCP ue427_edit description must document compile-before-CDO and exact raw binary32 float CAS rule');
   check(!Object.hasOwn(mcpEdit?.parameters?.properties ?? {}, 'packages') && !Object.hasOwn(mcpEdit?.parameters?.properties ?? {}, 'actionCandidate'), 'MCP ue427_edit must exclude packages and actionCandidate');
+  const mcpSave = mcpByName.get('ue427_save');
+  check(['project', 'session', 'packages'].every(k => mcpSave?.parameters?.required?.includes(k)), 'MCP ue427_save must require project, session, packages');
+  check(!Object.hasOwn(mcpSave?.parameters?.properties ?? {}, 'action'), 'MCP ue427_save must exclude action');
+  check(!/action=save/i.test(mcpSave?.parameters?.properties?.packages?.description ?? ''), 'MCP ue427_save packages description must not reference action=save');
   const mcpBridge = mcpByName.get('ue427_bridge');
-  check(!mcpBridge?.parameters?.properties?.action?.enum?.includes('prepare') && !mcpBridge?.parameters?.properties?.action?.enum?.includes('deploy'), 'MCP ue427_bridge must exclude prepare and deploy');
+  exactEnum(mcpBridge?.parameters?.properties?.action?.enum, ['status', 'preflight', 'check', 'verify'], 'MCP ue427_bridge action');
   check(!Object.hasOwn(mcpBridge?.parameters?.properties ?? {}, 'closeEditor') && !Object.hasOwn(mcpBridge?.parameters?.properties ?? {}, 'reopenEditor'), 'MCP ue427_bridge must exclude closeEditor and reopenEditor');
-  check(!Object.hasOwn(mcpByName.get('ue427_bridge_maintain')?.parameters?.properties ?? {}, 'closeEditor'), 'MCP ue427_bridge_maintain must exclude closeEditor');
-  check(!mcpByName.get('ue427_build')?.parameters?.properties?.action?.enum?.includes('compile'), 'MCP ue427_build must exclude compile');
+  const mcpBridgeMaintain = mcpByName.get('ue427_bridge_maintain');
+  exactEnum(mcpBridgeMaintain?.parameters?.properties?.action?.enum, ['prepare', 'deploy'], 'MCP ue427_bridge_maintain action');
+  check(!Object.hasOwn(mcpBridgeMaintain?.parameters?.properties ?? {}, 'closeEditor'), 'MCP ue427_bridge_maintain must exclude closeEditor');
+  const mcpBuild = mcpByName.get('ue427_build');
+  exactEnum(mcpBuild?.parameters?.properties?.action?.enum, ['plan', 'check', 'diagnose_log'], 'MCP ue427_build action');
+  const mcpCompile = mcpByName.get('ue427_compile');
+  check(!Object.hasOwn(mcpCompile?.parameters?.properties ?? {}, 'action') && !Object.hasOwn(mcpCompile?.parameters?.properties ?? {}, 'logPath'), 'MCP ue427_compile must exclude action and logPath');
   check(!mcpByName.get('ue427_search')?.parameters?.properties?.action?.enum?.includes('graph'), 'MCP ue427_search must exclude graph');
   check(!mcpByName.get('ue427_inspect_runtime')?.parameters?.properties?.action?.enum?.includes('screenshot'), 'MCP ue427_inspect_runtime must exclude screenshot');
   const mcpPlayActions = mcpByName.get('ue427_play')?.parameters?.properties?.action?.enum ?? [];
@@ -224,7 +215,7 @@ export function checkUe427Invariants() {
   return {
     errors,
     checkedFiles: cppCheck.checkedFiles,
-    coreTools: toolDefinitions.length,
+    coreOperations: CORE_OPERATION_IDS.length,
     mcpTools: mcpToolDefinitions.length,
   };
 }
@@ -236,5 +227,5 @@ if (process.argv[1] && samePath(resolve(process.argv[1]), fileURLToPath(import.m
     console.error('UE4.27 invariant check failed:\n' + result.errors.map(e => '  - ' + e).join('\n'));
     process.exit(1);
   }
-  console.log(`PASS: ue427-invariants (${result.checkedFiles} C++ files, ${result.coreTools} core tools, ${result.mcpTools} MCP tools checked)`);
+  console.log(`PASS: ue427-invariants (${result.checkedFiles} C++ files, ${result.coreOperations} core operations, ${result.mcpTools} MCP tools checked)`);
 }

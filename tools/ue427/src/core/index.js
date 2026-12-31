@@ -23,7 +23,6 @@ import { isOfflineRead, planRead, executeRead } from '../reading/reader.mjs';
 export { readArguments, isOfflineRead, planRead } from '../reading/reader.mjs';
 
 import { OPERATIONS, MCP_TOOL_ANNOTATIONS, getOperation } from '../contract/operations.mjs';
-export { rawToolDefinitions as toolDefinitions } from './tools.js';
 export { OPERATIONS, MCP_TOOL_ANNOTATIONS, getOperation };
 
 function pythonExecution() {
@@ -301,18 +300,26 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
   async function maintain(args, { signal, toolName }) {
     args = snapshot(args);
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new TypeError('invalid maintenance arguments');
-    for (const key of Object.keys(args)) {
-      if (!['project', 'action', 'engineRoot', 'cacheRoot', 'closeEditor', 'reopenEditor', 'enableProject', ...opsArgs].includes(key)) throw new TypeError(`Unsupported argument: ${key}`);
-    }
-    validateOpsArgs(args);
+    const ALLOWED_BRIDGE_KEYS = Object.freeze({
+      verify: new Set(['project', 'action']),
+      check: new Set(['project', 'action', 'engineRoot', 'cacheRoot']),
+      prepare: new Set(['project', 'action', 'engineRoot', 'cacheRoot']),
+      deploy: new Set(['project', 'action', 'engineRoot', 'cacheRoot', 'reopenEditor', 'enableProject', ...opsArgs]),
+    });
     const action = args.action ?? 'check';
     let error;
     if (!['check', 'prepare', 'deploy', 'verify'].includes(action)) error = 'action must be check, prepare, deploy, or verify';
-    else if (!isStrictAbsolute(args.project, { rejectC1: true }) || path.extname(args.project).toLowerCase() !== '.uproject') error = 'project must be an absolute .uproject path';
-    else for (const key of ['engineRoot', 'cacheRoot']) {
+    else {
+      validateOpsArgs(args);
+      for (const key of Object.keys(args)) {
+        if (!ALLOWED_BRIDGE_KEYS[action].has(key)) throw new TypeError(`Unsupported argument: ${key}`);
+      }
+    }
+    if (!error && (!isStrictAbsolute(args.project, { rejectC1: true }) || path.extname(args.project).toLowerCase() !== '.uproject')) error = 'project must be an absolute .uproject path';
+    if (!error) for (const key of ['engineRoot', 'cacheRoot']) {
       if (args[key] !== undefined && !isStrictAbsolute(args[key], { rejectC1: true })) { error = key + ' must be absolute'; break; }
     }
-    if (!error) for (const key of ['closeEditor', 'reopenEditor', 'enableProject']) {
+    if (!error) for (const key of ['reopenEditor', 'enableProject']) {
       if (args[key] !== undefined && typeof args[key] !== 'boolean') { error = key + ' must be boolean'; break; }
     }
     if (error) return { action, liveVerified: false, outcome: 'failed', errorCode: CODES.invalidArgs, error, nextAction: 'Resolve the error and run check again; retained build logs/backups are diagnostic evidence.' };
@@ -327,6 +334,10 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
       if (step === 'ops_reload' && (!args.reloadOps || request?.project !== args.project || request?.session !== args.session ||
           request?.manifestSha256 !== args.candidateManifestSha256 || viewOnly))
         throw Object.assign(new Error('Ops reload identity mismatch'), { code: CODES.approvalDenied });
+      if (step === 'enable_project' && args.enableProject !== true)
+        throw Object.assign(new Error('enableProject=true is required to modify the project descriptor'), { code: CODES.approvalDenied });
+      if (step === 'reopen' && args.reopenEditor !== true)
+        throw Object.assign(new Error('reopenEditor=true is required to reopen the Editor'), { code: CODES.approvalDenied });
       if (typeof step !== 'string' || !ALLOWED_BRIDGE_STEPS[action]?.has(step)) {
         throw Object.assign(new Error(`Invalid bridge approval step ${JSON.stringify(step)} for action ${action}`), { code: CODES.approvalDenied });
       }
@@ -349,8 +360,7 @@ export function createUE427Service({ editorRequest = defaultEditorRequest, manag
       return { status: compatible ? 'live_verified' : 'live_version_mismatch', project: args.project, buildId: report.build_id, expectedBuildId: BUILD_ID, session: report.session,
         opsPack: report.ops_pack, opsReadiness: assessOpsPack(report), capabilities: report.capabilities, receiptPath: result.receiptPath, installationCheck: 'not_performed', nextAction: compatible ? 'inspect' : 'check' };
     }
-    const { enableProject: _enableProject, ...bridgeArgs } = args;
-    return manageBridge(bridgeArgs, { signal, approve, editorRequest, approvalBase, writeOpsGrant });
+    return manageBridge(args, { signal, approve, editorRequest, approvalBase, writeOpsGrant });
   }
 
   async function runStatus(args, { signal }) {

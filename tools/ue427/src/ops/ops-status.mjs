@@ -32,9 +32,9 @@ function checkLiveContext(live, expectedSession) {
   return { ok: true };
 }
 
-function validatePack(pack) {
+export function validateOpsPack(pack, expectedBuild = BUILD_ID) {
   if (!isPlainObject(pack)) return { ok: false, reason: 'ops_pack_missing' };
-  if (pack.abiVersion !== OPS_ABI || pack.bridgeBuildId !== BUILD_ID) return { ok: false, reason: 'ops_pack_invalid' };
+  if (pack.abiVersion !== OPS_ABI || pack.bridgeBuildId !== expectedBuild) return { ok: false, reason: 'ops_pack_invalid' };
   if (!isEpoch(pack.epoch)) return { ok: false, reason: 'ops_pack_invalid' };
   const manifestValid = pack.activeManifestSha256 === '' || isSha(pack.activeManifestSha256);
   if (!manifestValid || !isPlainObject(pack.modules)) return { ok: false, reason: 'ops_pack_invalid' };
@@ -91,7 +91,7 @@ export function assessOpsPack(live) {
   const context = checkLiveContext(live);
   if (!context.ok) return summary('unknown', diagnosticKeys, { reason: context.reason });
 
-  const checked = validatePack(live.ops_pack);
+  const checked = validateOpsPack(live.ops_pack);
   if (!checked.ok) return summary('unavailable', diagnosticKeys, { reason: checked.reason });
 
   const liveCapabilities = Array.isArray(live.capabilities) ? live.capabilities : [];
@@ -130,7 +130,7 @@ export function assertOpsDomainActive(live, request) {
   if (!domain) return;
   if (!checkLiveContext(live, request.session).ok) return;
 
-  const checked = validatePack(live.ops_pack);
+  const checked = validateOpsPack(live.ops_pack);
   const liveCapabilities = Array.isArray(live.capabilities) ? live.capabilities : [];
   const domainState = checked.ok ? inspectDomain(domain, checked.pack, liveCapabilities) : null;
   const requiredCap = OPERATION_CAPABILITIES[operation];

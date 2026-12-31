@@ -12,6 +12,7 @@ import { BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 import { runNode } from '../fixtures/subprocess.mjs';
 
 const worker = fileURLToPath(new URL('../fixtures/build-worker.mjs', import.meta.url));
+const approve = { assertWritable: () => true, authorize: () => true };
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'ue427 build lock-'));
@@ -60,12 +61,13 @@ test('two Node processes cannot build the same project through different paths',
   assert.equal(readFileSync(join(dir, 'started'), 'utf8').trim(), String(child.pid));
   const other = join(dirname(project), 'Other.uproject');
   writeFileSync(other, '{}');
-  assert.equal((await runBuildTool({ ...args, project: other }, deps)).ok, true);
-  assert.equal((await runBuildTool({ ...args, action: 'plan' }, deps)).route, 'ubt');
+  assert.equal((await runBuildTool({ ...args, project: other }, deps, approve)).ok, true);
+  const { skipStaticCheck: _skipStaticCheck, ...planArgs } = args;
+  assert.equal((await runBuildTool({ ...planArgs, action: 'plan' }, deps)).route, 'ubt');
   const done = once(child, 'close');
   writeFileSync(join(dir, 'release'), '');
   assert.equal((await done)[0], 0);
-  assert.equal((await runBuildTool(args, deps)).ok, true);
+  assert.equal((await runBuildTool(args, deps, approve)).ok, true);
 });
 
 test('an abruptly terminated owner leaves a diagnostic lock that is never reclaimed', async t => {
@@ -76,7 +78,7 @@ test('an abruptly terminated owner leaves a diagnostic lock that is never reclai
   for (let i = 0; i < 2; i++) {
     const blocked = await runBuildTool({ ...args, closeEditor: true, mode: 'ubt' }, {
       ...deps, findEditorPids: async () => [42], closeEditor: () => assert.fail('closed Editor'),
-    });
+    }, approve);
     assert.equal(blocked.errorCode, 'build_in_progress');
     assert.ok(existsSync(blocked.lockPath));
   }
@@ -85,15 +87,15 @@ test('an abruptly terminated owner leaves a diagnostic lock that is never reclai
 test('a replacement lock survives the original owner releasing its lock', async t => {
   const { args, deps, dir } = fixture(t);
   const result = await runBuildTool(args, { ...deps, async runProcess() {
-    const { lockPath } = await runBuildTool(args, deps);
+    const { lockPath } = await runBuildTool(args, deps, approve);
     renameSync(lockPath, join(dir, 'old'));
     mkdirSync(lockPath);
     writeFileSync(join(lockPath, 'owner'), 'foreign');
     return { exitCode: 0, output: '' };
-  } });
+  } }, approve);
   assert.ok(result.lockWarning);
   assert.equal(readFileSync(join(result.lockPath, 'owner'), 'utf8'), 'foreign');
-  assert.equal((await runBuildTool(args, deps)).errorCode, 'build_in_progress');
+  assert.equal((await runBuildTool(args, deps, approve)).errorCode, 'build_in_progress');
 });
 
 test('cancellation before launch and a completed failure both release the lock', async t => {
@@ -101,10 +103,10 @@ test('cancellation before launch and a completed failure both release the lock',
   const controller = new AbortController();
   await assert.rejects(runBuildTool(args, { ...deps, findEditorPids: () => { controller.abort(); return []; },
     runProcess: () => assert.fail('started after abort'),
-  }, { signal: controller.signal }), { name: 'AbortError' });
-  const failed = await runBuildTool(args, { ...deps, runProcess: async () => ({ exitCode: 6, output: 'ERROR: failed' }) });
+  }, { ...approve, signal: controller.signal }), { name: 'AbortError' });
+  const failed = await runBuildTool(args, { ...deps, runProcess: async () => ({ exitCode: 6, output: 'ERROR: failed' }) }, approve);
   assert.equal(failed.exitCode, 6);
-  assert.equal((await runBuildTool(args, deps)).ok, true);
+  assert.equal((await runBuildTool(args, deps, approve)).ok, true);
 });
 
 test('the Windows runner holds the lock until a batch descendant exits', { skip: process.platform !== 'win32' }, async t => {
@@ -116,10 +118,10 @@ test('the Windows runner holds the lock until a batch descendant exits', { skip:
     `start "" /b "${process.execPath}" -e "setTimeout(() => require('node:fs').writeFileSync('finished',''), 400)"`,
     'exit /b 0',
   ].join('\r\n'));
-  const result = await runBuildTool(args, { logDir: dir, findEditorPids: deps.findEditorPids });
+  const result = await runBuildTool(args, { logDir: dir, findEditorPids: deps.findEditorPids }, approve);
   assert.equal(result.ok, true);
   assert.ok(existsSync(join(dirname(args.project), 'finished')), 'the runner returned while a descendant was active');
-  assert.equal((await runBuildTool(args, deps)).ok, true);
+  assert.equal((await runBuildTool(args, deps, approve)).ok, true);
 });
 
 test('an unconfirmed wrapper exit cannot prove success or reopen the Editor', async t => {
@@ -129,7 +131,7 @@ test('an unconfirmed wrapper exit cannot prove success or reopen the Editor', as
     ...deps, findEditorPids: () => closed ? [] : [42], closeEditor: () => { closed = true; },
     runProcess: () => ({ exitCode: 0, confirmed: false, output: 'Build succeeded' }),
     reopenEditor: () => assert.fail('reopened Editor'),
-  });
+  }, approve);
   assert.equal(result.ok, false);
   assert.equal(result.errorCode, 'build_result_unknown');
   assert.equal(result.lockRetained, true);
@@ -145,7 +147,7 @@ for (const reason of ['timeout', 'cancel']) {
       await once(child, 'spawn');
       if (reason === 'cancel') { controller.abort(); controller.signal.throwIfAborted(); }
       return { exitCode: 124, timedOut: true, output: 'ERROR: interrupted' };
-    } }, { signal: controller.signal });
+    } }, { ...approve, signal: controller.signal });
     if (reason === 'cancel') await assert.rejects(pending, { name: 'AbortError', lockRetained: true });
     else {
       const result = await pending;
@@ -154,7 +156,7 @@ for (const reason of ['timeout', 'cancel']) {
       assert.equal(result.lockRetained, true);
     }
     assert.equal(child.exitCode, null);
-    assert.equal((await runBuildTool(args, deps)).errorCode, 'build_in_progress');
+    assert.equal((await runBuildTool(args, deps, approve)).errorCode, 'build_in_progress');
   });
 }
 
@@ -166,7 +168,7 @@ function runLive({ args, deps }, compile, compiling = false) {
       const report = { status: 'ok', action: req.liveCoding.action, available: true, enabled_for_session: true, has_started: true, compile_supported: true, compiling };
       return report.action === 'status' ? { report } : compile(report);
     },
-  });
+  }, approve);
 }
 
 test('Live Coding blocks an active compiler and releases after a definite rejection or completion', async t => {
@@ -180,7 +182,7 @@ test('Live Coding blocks an active compiler and releases after a definite reject
     throw Object.assign(new Error('unsupported'), { report: { invoked: false } });
   }), /unsupported/);
   assert.equal((await runLive(f, report => ({ report: { ...report, invoked: true, compile_result: 'success' } }))).ok, true);
-  assert.equal((await runBuildTool(f.args, f.deps)).ok, true);
+  assert.equal((await runBuildTool(f.args, f.deps, approve)).ok, true);
 });
 
 test('a published Live Coding timeout retains the request identity and never replays', async t => {
@@ -190,7 +192,7 @@ test('a published Live Coding timeout retains the request identity and never rep
     calls++;
     throw Object.assign(new Error('timeout'), { requestId: 'original', recovery: { publication: 'published', outcome: 'unknown' } });
   }), { requestId: 'original', lockRetained: true });
-  assert.equal((await runBuildTool(f.args, f.deps)).errorCode, 'build_in_progress');
+  assert.equal((await runBuildTool(f.args, f.deps, approve)).errorCode, 'build_in_progress');
   assert.equal(calls, 1);
 });
 
@@ -200,7 +202,7 @@ test('a successful transport with an unknown compile result leaves a diagnostic 
   assert.equal(result.ok, false);
   assert.equal(result.receiptPath, 'original');
   assert.equal(result.lockRetained, true);
-  assert.equal((await runBuildTool(f.args, f.deps)).errorCode, 'build_in_progress');
+  assert.equal((await runBuildTool(f.args, f.deps, approve)).errorCode, 'build_in_progress');
 });
 
 test('a missing final Live Coding result leaves the build pending even after a successful transport', async t => {

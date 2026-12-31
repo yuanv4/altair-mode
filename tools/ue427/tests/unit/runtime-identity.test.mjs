@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { assessRuntimeIdentity } from '../../src/runtime-identity.mjs';
 import { createAutoMaintenance } from '../../src/auto-maintenance.js';
-import { createUE427Service, toolDefinitions } from '../../src/core/index.js';
+import { createUE427Service, OPERATIONS } from '../../src/core/index.js';
+import { toolDefinitions as mcpToolDefinitions } from '../../mcp/ue427/run.mjs';
 import { BUILD_ID, BASE_CAPABILITIES, RUNTIME_IDENTITY_CAPABILITY } from '../../src/contract/wire.mjs';
 
 const pluginPath = 'C:/UE/Engine/Plugins/UE427EditorBridge';
@@ -125,7 +126,9 @@ test('explicit runtime preflight authorizes exactly one handshake without disk d
   assert.equal(result.report.runtimePreflight.compatible, true);
   assert.equal(result.report.runtimePreflight.identity.state, 'matched');
   assert.equal(result.report.runtimePreflight.installationCheck, 'not_performed');
-  assert.equal(toolDefinitions.find(def => def.name === 'ue427_bridge').effect, 'write');
+  assert.equal(OPERATIONS['bridge.deploy'].mcpTool, 'ue427_bridge_maintain');
+  assert.equal(mcpToolDefinitions.find(def => def.name === 'ue427_bridge').annotations.readOnlyHint, true);
+  assert.equal(mcpToolDefinitions.find(def => def.name === 'ue427_bridge_maintain').annotations.readOnlyHint, false);
 });
 
 test('runtime-only entry validates, honors denial/cancellation and never retries failures', async () => {

@@ -37,8 +37,8 @@ extern "C" __declspec(dllexport) int UE427QueryRun(const char* InputUtf8, unsign
         if (!Envelope->TryGetStringField(Key, Value)) return 1;
         Body->SetStringField(Key, Value);
     }
-    if (Body->HasField(TEXT("load_if_needed"))) { bool Load = true; if (!Body->TryGetBoolField(TEXT("load_if_needed"), Load) || Load) return 1; }
-    Body->SetBoolField(TEXT("load_if_needed"), false);
+    bool Load = true;
+    if (!Body->HasTypedField<EJson::Boolean>(TEXT("load_if_needed")) || !Body->TryGetBoolField(TEXT("load_if_needed"), Load) || Load) return 1;
     FString Asset;
     if (!Body->TryGetStringField(TEXT("asset"), Asset) || !FPackageName::IsValidLongPackageName(Asset, View == TEXT("world"))) return 1;
     FGateContext Context;

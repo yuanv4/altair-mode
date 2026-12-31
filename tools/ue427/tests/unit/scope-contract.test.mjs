@@ -83,11 +83,11 @@ test('material receipt rejects the data scope and keeps its own', () => {
 // -------------------------------------------------- legacy and offline shapes
 test('legacy full and functions still accept an omitted or historical scope', () => {
   const fullRequest = makeRequest({ operation: 'inspect', asset: '/Game/BP_Test', view: 'full', loadIfNeeded: false });
-  const full = makeReceipt({ asset: '/Game/BP_Test', status: 'ok', build_id: BUILD_ID, view: 'full', complete_for_scope: true });
+  const full = makeReceipt({ asset: '/Game/BP_Test', status: 'ok', build_id: BUILD_ID, view: 'full', complete_for_scope: true, load_if_needed: false, was_loaded: true, loaded_by_request: false });
   assert.equal(parseWith(full, fullRequest).view, 'full');
   assert.equal(parseWith({ ...full, scope: 'loaded-blueprint-generated-functions-and-selected-inherited-contracts' }, fullRequest).scope.length > 0, true);
   const functionsRequest = makeRequest({ operation: 'inspect', asset: '/Game/BP_Test', view: 'functions', loadIfNeeded: false });
-  const functions = { ...makeReceipt({ asset: '/Game/BP_Test', status: 'ok', build_id: BUILD_ID, view: 'functions' }), complete_for_scope: true, generated_functions: [] };
+  const functions = { ...makeReceipt({ asset: '/Game/BP_Test', status: 'ok', build_id: BUILD_ID, view: 'functions', load_if_needed: false, was_loaded: true, loaded_by_request: false }), complete_for_scope: true, generated_functions: [] };
   assert.equal(parseWith(functions, functionsRequest).view, 'functions');
 });
 

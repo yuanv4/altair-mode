@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { queryWidgetReceipt, WIDGET_QUERY_LIMITS } from '../../src/widget-query.mjs';
-import { createUE427Service, toolDefinitions } from '../../src/core/index.js';
+import { createUE427Service, OPERATIONS } from '../../src/core/index.js';
+import { toolDefinitions as mcpToolDefinitions } from '../../mcp/ue427/run.mjs';
 import { HISTORICAL_BUILD_ID } from '../../src/contract/wire.mjs';
 import { full } from '../fixtures/receipts.mjs';
 
@@ -100,7 +101,8 @@ test('core exposes the offline query and model rendering without Editor or maint
   assert.equal(read.file, args.receiptPath);
   assert.equal(read.options.maxInputBytes, WIDGET_QUERY_LIMITS.maxInputBytes);
   assert.equal(result.facts['widget.tree'].selection.selectedFacts.stored_is_enabled.value, false);
-  assert.equal(toolDefinitions.find(definition => definition.name === 'ue427_read').effect, 'read');
+  assert.equal(OPERATIONS['read.offline'].effect, 'offline');
+  assert.equal(mcpToolDefinitions.find(definition => definition.name === 'ue427_read').annotations.readOnlyHint, true);
 });
 
 test('offline widget read uses readReceipt and does not publish live requests', async () => {

@@ -7,15 +7,16 @@ import { spawnSync } from 'node:child_process';
 import Ajv from 'ajv/dist/2019.js';
 import { READ_ANALYSES } from '../src/read-analyses.mjs';
 import { contents, recipes, readCatalog, readArguments } from '../src/reading/registry.mjs';
-import { toolDefinitions } from '../src/core/index.js';
+import * as coreModule from '../src/core/index.js';
 import { callTool as callMcpTool, toolDefinitions as mcpToolDefinitions } from '../mcp/ue427/run.mjs';
 import { prepareQuery, queryEnvelope } from '../tests/fixtures/query-envelope.mjs';
 import { planRead } from '../src/reading/reader.mjs';
 
 const ueRoot = fileURLToPath(new URL('../', import.meta.url));
 const replaced = ['ue427_editor_inspect', 'ue427_niagara_inspect', 'ue427_receipt_query', 'ue427_widget_query', 'ue427_registry_discover', 'ue427_registry_cached_subpaths'];
-assert.equal(toolDefinitions.filter(tool => tool.name === 'ue427_read').length, 1);
-assert.ok(!toolDefinitions.some(tool => replaced.includes(tool.name)));
+assert.equal(Object.hasOwn(coreModule, 'toolDefinitions'), false);
+assert.equal(mcpToolDefinitions.filter(tool => tool.name === 'ue427_read').length, 1);
+assert.ok(!mcpToolDefinitions.some(tool => replaced.includes(tool.name)));
 for (const [id, spec] of Object.entries(READ_ANALYSES)) {
   assert.equal(contents[id], spec);
   assert.equal(typeof spec.execute, 'function', id);

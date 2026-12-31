@@ -354,6 +354,81 @@ test('maintenance rejects missing or disallowed bridge sub-steps without invokin
   }
 });
 
+test('bridge.deploy sub-actions require explicit snapshotted enableProject/reopenEditor true and still authorize', async () => {
+  for (const [step, flag] of [['enable_project', 'enableProject'], ['reopen', 'reopenEditor']]) {
+    for (const value of [undefined, false]) {
+      const seen = [];
+      const { service } = fixture(
+        { assertWritable: () => true, authorize(ctx) { seen.push(ctx.opId); return true; } },
+        { async manageBridge(_input, { approve }) { await approve('sub-step', step); return { outcome: 'deployed' }; } }
+      );
+      const args = { project, action: 'deploy', ...(value === undefined ? {} : { [flag]: value }) };
+      await assert.rejects(service.run('bridge.deploy', args), { code: 'approval_denied' });
+      assert.deepEqual(seen, [], `${flag}=${String(value)} must not forward ${step} to authorize`);
+    }
+
+    // Explicit true still passes through policy.authorize (both allow and deny honored).
+    const allowedSeen = [];
+    const allowed = fixture(
+      { assertWritable: () => true, authorize(ctx) { allowedSeen.push(ctx.opId); return true; } },
+      { async manageBridge(_input, { approve }) { await approve('sub-step', step); return { outcome: 'deployed' }; } }
+    );
+    assert.equal((await allowed.service.run('bridge.deploy', { project, action: 'deploy', [flag]: true })).outcome, 'deployed');
+    assert.deepEqual(allowedSeen, [`bridge.${step}`]);
+
+    const deniedSeen = [];
+    const denied = fixture(
+      { assertWritable: () => true, authorize(ctx) { deniedSeen.push(ctx.opId); return false; } },
+      { async manageBridge(_input, { approve }) { await approve('sub-step', step); return { outcome: 'deployed' }; } }
+    );
+    await assert.rejects(denied.service.run('bridge.deploy', { project, action: 'deploy', [flag]: true }), { code: 'approval_denied' });
+    assert.deepEqual(deniedSeen, [`bridge.${step}`]);
+
+    // Mutating caller args to true after assertWritable awaits cannot bypass snapshot.
+    const args = { project, action: 'deploy', [flag]: false };
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const mutSeen = [];
+    const mut = fixture(
+      { assertWritable: () => gate, authorize(ctx) { mutSeen.push(ctx.opId); return true; } },
+      { async manageBridge(_input, { approve }) { await approve('sub-step', step); return { outcome: 'deployed' }; } }
+    );
+    const pending = mut.service.run('bridge.deploy', args);
+    args[flag] = true;
+    release(true);
+    await assert.rejects(pending, { code: 'approval_denied' });
+    assert.deepEqual(mutSeen, []);
+  }
+});
+
+test('bridge maintenance enforces per-action argument scoping and rejects closeEditor', async () => {
+  let callbacks = 0;
+  const { service, calls } = fixture({ authorize() { callbacks++; return true; }, assertWritable() { callbacks++; return true; } });
+  const badCases = [
+    ['bridge.deploy', { project, action: 'deploy', closeEditor: true }],
+    ['bridge.deploy', { project, action: 'deploy', closeEditor: false }],
+    ['bridge.prepare', { project, action: 'prepare', closeEditor: true }],
+    ['bridge.check', { project, action: 'check', closeEditor: false }],
+    ['bridge.verify', { project, action: 'verify', closeEditor: true }],
+    ['bridge.prepare', { project, action: 'prepare', enableProject: true }],
+    ['bridge.prepare', { project, action: 'prepare', reopenEditor: true }],
+    ['bridge.check', { project, action: 'check', enableProject: false }],
+    ['bridge.check', { project, action: 'check', reopenEditor: false }],
+    ['bridge.verify', { project, action: 'verify', enableProject: true }],
+    ['bridge.verify', { project, action: 'verify', reopenEditor: true }],
+    ['bridge.verify', { project, action: 'verify', engineRoot: 'C:/UE427' }],
+    ['bridge.verify', { project, action: 'verify', cacheRoot: 'C:/Cache' }],
+    ['bridge.prepare', { project, action: 'prepare', reloadOps: true, session: 's', candidateManifestSha256: 'a'.repeat(64) }],
+    ['bridge.check', { project, action: 'check', reloadOps: true, session: 's', candidateManifestSha256: 'a'.repeat(64) }],
+    ['bridge.verify', { project, action: 'verify', recoverTransactionId: '11111111-1111-4111-8111-111111111111' }],
+  ];
+  for (const [opId, args] of badCases) {
+    await assert.rejects(service.run(opId, args), TypeError, `${opId} ${JSON.stringify(args)}`);
+  }
+  assert.equal(callbacks, 0);
+  assert.deepEqual(calls, []);
+});
+
 test('maintenance snapshots action and project before writable permission awaits', async () => {
   const args = { project, action: 'prepare' };
   let release;

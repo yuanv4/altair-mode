@@ -254,15 +254,11 @@ export function createRequest(input) {
   const operationDescriptor = input && typeof input === 'object' ? Object.getOwnPropertyDescriptor(input, 'operation') : undefined;
   const requestedOperation = operationDescriptor && Object.hasOwn(operationDescriptor, 'value') ? operationDescriptor.value : undefined;
   rejectLive('requestOperation', { operation: requestedOperation });
-  const discovery = ['discover_registry', 'cached_registry_subpaths'].includes(requestedOperation);
   const keys = requestedOperation === 'read'
     ? ['operation', 'project', 'asset', 'session', 'view', 'loadIfNeeded', 'propertyNames', 'target', 'discover', 'readBudget']
-    : discovery
-      ? ['operation', 'project', 'packagePath', 'recursive', 'session', 'loadIfNeeded', ...(requestedOperation === 'discover_registry' ? ['assetClass', 'tagNames'] : [])]
-      : ['operation', 'project', 'asset', 'session', 'view', 'loadIfNeeded', 'memberNames', 'propertyNames', 'rowNames', 'sections', 'objectPaths', 'fieldSets'];
-  preflightSelectors(input, discovery ? (requestedOperation === 'discover_registry' ? ['tagNames'] : []) : ['memberNames', 'propertyNames', 'rowNames', 'sections']);
+    : ['operation', 'project', 'asset', 'session', 'view', 'loadIfNeeded', 'memberNames', 'propertyNames', 'rowNames', 'sections', 'objectPaths', 'fieldSets'];
+  preflightSelectors(input, ['memberNames', 'propertyNames', 'rowNames', 'sections']);
   if (isPlainObject(input) && [Object.prototype, null].includes(Object.getPrototypeOf(input))) {
-    if (discovery && Object.keys(input).some(key => !keys.includes(key))) throw new TypeError('discovery does not accept asset, view, filters or loading');
     if (requestedOperation === 'read' && Object.keys(input).some(key => !keys.includes(key))) throw new TypeError('unsupported property read argument');
     const selected = Object.create(null);
     for (const key of keys) {
@@ -274,6 +270,7 @@ export function createRequest(input) {
   input = snapshot(input);
   if (!isPlainObject(input)) throw new TypeError('request must be an object');
   const operation = input.operation;
+  rejectLive('requestOperation', { operation });
   if (!OPERATIONS.includes(operation)) throw new TypeError('unsupported bridge operation');
   if (operation === 'read') {
     const { project, asset, session } = input;
@@ -281,18 +278,6 @@ export function createRequest(input) {
     if (typeof asset !== 'string' || !ASSET_PATH.test(asset)) throw new TypeError('asset must be a long package path');
     if (session !== undefined && (typeof session !== 'string' || !session || session.trim() !== session || CONTROL_C0.test(session))) throw new TypeError('invalid session');
     return brandRequest({ project, operation, asset, session, ...propertyReadSelection(input) });
-  }
-  if (['discover_registry', 'cached_registry_subpaths'].includes(operation)) {
-    const allowed = ['operation', 'project', 'packagePath', 'recursive', 'session', 'loadIfNeeded', ...(operation === 'discover_registry' ? ['assetClass', 'tagNames'] : [])];
-    if (Object.keys(input).some(key => !allowed.includes(key)) || (input.loadIfNeeded !== undefined && input.loadIfNeeded !== false)) throw new TypeError('discovery does not accept asset, view, filters or loading');
-    if (!isStrictAbsolute(input.project, { rejectC1: true }) || !input.project.toLowerCase().endsWith('.uproject')) throw new TypeError('project must be an absolute .uproject path');
-    if (typeof input.packagePath !== 'string' || !/^\/(?:[^\s./\\*?\x00-\x1f\x7f-\x9f]+\/)*[^\s./\\*?\x00-\x1f\x7f-\x9f]+$/.test(input.packagePath) || /[:"<>|,;'\[\]{}()&!~@#%^=+]/.test(input.packagePath)) throw new TypeError('packagePath must be a canonical package directory');
-    if (input.recursive !== undefined && typeof input.recursive !== 'boolean') throw new TypeError('recursive must be a boolean');
-    if (input.session !== undefined && (typeof input.session !== 'string' || !input.session || input.session.trim() !== input.session || CONTROL_C0.test(input.session))) throw new TypeError('invalid session');
-    if (input.assetClass !== undefined && (typeof input.assetClass !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(input.assetClass))) throw new TypeError('assetClass must be an exact short class name');
-    if (input.tagNames !== undefined && (nameListError(input.tagNames, CONTROL_C0_C1) || input.tagNames.some(name => !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || name.toLowerCase() === 'none'))) throw new TypeError('invalid tagNames');
-    const request = { operation, ...(operation === 'discover_registry' ? { tagNames: input.tagNames === undefined ? undefined : Object.freeze([...input.tagNames]), assetClass: input.assetClass } : {}), project: input.project, packagePath: input.packagePath, recursive: input.recursive ?? false, session: input.session, loadIfNeeded: false };
-    return brandRequest(request);
   }
   const view = input.view === undefined ? 'full' : input.view;
   rejectLive('requestView', { operation, view });

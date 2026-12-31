@@ -36,7 +36,13 @@ bool FPropertyRequestTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("cross package object rejected"), GateRecipeParameters(Body, TEXT("id"), Context).bAccepted);
     Target->RemoveField(TEXT("object_path"));
     Body->SetBoolField(TEXT("load_if_needed"), true);
-    TestFalse(TEXT("loading rejected"), GateRecipeParameters(Body, TEXT("id"), Context).bAccepted);
+    TestEqual(TEXT("loading rejected"), GateRecipeParameters(Body, TEXT("id"), Context).ErrorCode, FString(TEXT("invalid_load_if_needed")));
+    Body->RemoveField(TEXT("load_if_needed"));
+    TestEqual(TEXT("omitted load_if_needed rejected"), GateRecipeParameters(Body, TEXT("id"), Context).ErrorCode, FString(TEXT("invalid_load_if_needed")));
+    Body->SetStringField(TEXT("load_if_needed"), TEXT("false"));
+    TestEqual(TEXT("string load_if_needed rejected"), GateRecipeParameters(Body, TEXT("id"), Context).ErrorCode, FString(TEXT("invalid_load_if_needed")));
+    Body->SetNumberField(TEXT("load_if_needed"), 0);
+    TestEqual(TEXT("numeric load_if_needed rejected"), GateRecipeParameters(Body, TEXT("id"), Context).ErrorCode, FString(TEXT("invalid_load_if_needed")));
     Body->SetBoolField(TEXT("load_if_needed"), false); Body->RemoveField(TEXT("property_names"));
     TestFalse(TEXT("empty read rejected"), GateRecipeParameters(Body, TEXT("id"), Context).bAccepted);
     Body->SetBoolField(TEXT("discover"), true);

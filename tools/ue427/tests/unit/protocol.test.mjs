@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseReceipt, requestPaths } from "../../src/protocol.mjs";
+import { parseReceipt, parseOfflineReceipt, requestPaths } from "../../src/protocol.mjs";
 import { makeRequest, makeReceipt, parseWith } from "../fixtures/support.mjs";
-import { BUILD_ID } from '../../src/contract/wire.mjs';
+import { queryArtifact, queryEnvelope } from "../fixtures/query-envelope.mjs";
+import { queryIdentity } from "../../src/query/compiler.mjs";
+import { BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
+import { OPS_ABI, OPS_DOMAINS } from '../../src/ops/ops-contract.mjs';
+import { createRequest } from '../../src/request.mjs';
 
 test('request construction rejects invalid original arguments', () => {
   for (const bad of [{ project: 'relative.uproject' }, { asset: 'bad' }, { view: null }, { loadIfNeeded: null }, { session: '' }, { memberNames: ['A', 'a'] }]) {
@@ -12,6 +16,7 @@ test('request construction rejects invalid original arguments', () => {
 
 const requestId = "3b12f1df-5232-4804-897e-917bf397618a";
 const response = makeReceipt({ request_id: requestId, session: "session-A", status: "ready" });
+const loaded = { load_if_needed: false, was_loaded: true, loaded_by_request: false };
 
 test('World object path belongs to its package and has a nonempty object name', () => {
   const request = makeRequest({ operation: 'inspect', asset: '/Game/Map', view: 'world', loadIfNeeded: false });
@@ -56,9 +61,9 @@ test("accepts status receipts without an expected session and matches it when pr
 test("member name filters require a supported report and retain unmatched names", () => {
   const expected = ["_CloseWBP", "OnClose"];
   const request = makeRequest({ operation: "inspect", loadIfNeeded: false, memberNames: expected });
-  const filtered = { ...response, status: "ok", build_id: BUILD_ID, requested_member_names: expected, unmatched_member_names: ["OnClose"] };
+  const filtered = { ...response, status: "ok", build_id: BUILD_ID, ...loaded, requested_member_names: expected, unmatched_member_names: ["OnClose"] };
   assert.deepEqual(parseWith(filtered, request, requestId).unmatched_member_names, ["OnClose"]);
-  assert.throws(() => parseWith({ ...response, status: "ok", build_id: BUILD_ID }, request, requestId), /不支持memberNames/);
+  assert.throws(() => parseWith({ ...response, status: "ok", build_id: BUILD_ID, ...loaded }, request, requestId), /不支持memberNames/);
   assert.throws(() => parseWith({ ...filtered, requested_member_names: ["other"] }, request, requestId), /不支持memberNames/);
 });
 
@@ -77,7 +82,7 @@ test("functions requests preserve valid native error receipts", () => {
 });
 
 test("functions view requires a matching complete scoped response without graph or UMG data", () => {
-  const functions = { ...response, status: "ok", build_id: BUILD_ID, view: "functions", complete_for_scope: true, generated_functions: [{ name: "Get_WorldMatch_Robot", flags: "0x1CC22000", parameters: [] }] };
+  const functions = { ...response, status: "ok", build_id: BUILD_ID, ...loaded, view: "functions", complete_for_scope: true, generated_functions: [{ name: "Get_WorldMatch_Robot", flags: "0x1CC22000", parameters: [] }] };
   const request = makeRequest({ operation: "inspect", view: "functions", loadIfNeeded: false });
   assert.equal(parseWith(functions, request, requestId).generated_functions.length, 1);
   const missingBuild = { ...functions }; delete missingBuild.build_id;
@@ -91,11 +96,11 @@ test("functions view requires a matching complete scoped response without graph 
 
 test("live successful inspect full requires current build_id while status handshake diagnostics and errors stay allowed", () => {
   const fullReq = makeRequest({ operation: "inspect", view: "full", loadIfNeeded: false });
-  const okFull = { ...response, status: "ok", build_id: BUILD_ID };
+  const okFull = { ...response, status: "ok", build_id: BUILD_ID, ...loaded };
   assert.equal(parseWith(okFull, fullReq, requestId).status, "ok");
   const missingBuild = { ...response, status: "ok" };
   assert.throws(() => parseWith(missingBuild, fullReq, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got missing\\)`));
-  assert.throws(() => parseWith({ ...okFull, build_id: "old" }, fullReq, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got old\\)`));
+  assert.throws(() => parseWith({ ...response, status: "ok", build_id: "old" }, fullReq, requestId), new RegExp(`receipt build mismatch \\(expected ${BUILD_ID}, got old\\)`));
   // Mismatched ready handshake stays readable for diagnostics.
   const staleHandshake = parseWith({ ...response, status: "ready", build_id: "UE427EditorBridge-0.12.4-cpp-query-v1" }, makeRequest({ operation: "status" }), requestId);
   assert.equal(staleHandshake.build_id, "UE427EditorBridge-0.12.4-cpp-query-v1");
@@ -112,6 +117,7 @@ test("preserves additive graph-node identities while accepting legacy receipts",
     ...response,
     status: "ok",
     build_id: BUILD_ID,
+    ...loaded,
     capabilities: ["graph_node_identity_v1"],
     graphs: [{ nodes: [
       { function_identity: { reference: { member_name: "F" }, resolution: { state: "resolved", method: "loaded_class_name_lookup" }, declaration: { name: "F" } } },
@@ -124,7 +130,7 @@ test("preserves additive graph-node identities while accepting legacy receipts",
 test('Blueprint graph node slots require matching counts, capability and current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const node = { path: '/Graph/Repeated' };
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_graph_node_slots_v1'], graphs: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_graph_node_slots_v1'], graphs: [
     { node_slot_count: 4, null_node_count: 2, nodes: [node, node] },
     { node_slot_count: 0, null_node_count: 0, nodes: [] },
     { node_slot_count: 2, null_node_count: 2, nodes: [] },
@@ -157,7 +163,7 @@ test('Blueprint graph node slots require matching counts, capability and current
 test('Blueprint raw pin facts validate structure, counts, types and capability', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const pin = { is_trashed: false, owner_is_node: true, default_text_is_empty: true, default_object_is_null: false, raw_link_count: 1, links: ['peer'], link_identities: [{}] };
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_pin_raw_facts_v1'], graph_count: 1, node_count: 1, pin_count: 1, graphs: [{ nodes: [{ pin_slot_count: 2, null_pin_count: 1, pins: [pin] }] }] };
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_pin_raw_facts_v1'], graph_count: 1, node_count: 1, pin_count: 1, graphs: [{ nodes: [{ pin_slot_count: 2, null_pin_count: 1, pins: [pin] }] }] };
   assert.deepEqual(parseWith(base, request, requestId).graphs, base.graphs);
   for (const mutate of [
     r => { r.build_id = 'old'; }, r => { delete r.graphs; }, r => { r.graphs = [null]; },
@@ -186,7 +192,7 @@ test('Blueprint raw pin facts validate structure, counts, types and capability',
 
 test('Blueprint user enabled state requires capability, boolean on every node, and current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_node_user_enabled_v1'], graphs: [{ nodes: [{ user_set_enabled_state: false }, { user_set_enabled_state: true }] }] };
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_node_user_enabled_v1'], graphs: [{ nodes: [{ user_set_enabled_state: false }, { user_set_enabled_state: true }] }] };
   assert.deepEqual(parseWith(base, request, requestId).graphs, base.graphs);
   for (const mutate of [
     r => { r.build_id = 'old'; }, r => { delete r.build_id; }, r => { delete r.graphs; },
@@ -211,7 +217,7 @@ test('Blueprint user enabled state requires capability, boolean on every node, a
 test('Blueprint node comments require capability, complete strings, and current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const raw = '  中文\n"quoted" ' + 'x'.repeat(20000);
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_node_comment_v1'], graphs: [{ nodes: [{ node_comment: '' }, { node_comment: raw }] }] };
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_node_comment_v1'], graphs: [{ nodes: [{ node_comment: '' }, { node_comment: raw }] }] };
   assert.deepEqual(parseWith(base, request, requestId).graphs, base.graphs);
   for (const mutate of [
     r => { r.build_id = 'old'; }, r => { delete r.build_id; }, r => { delete r.graphs; },
@@ -236,7 +242,7 @@ test('Blueprint node comments require capability, complete strings, and current 
 test('Blueprint pin text snapshots are strict, optional, and tied to the current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const pin = { autogenerated_default_value: '', default_text: { display: '', export_text: '' } };
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_pin_text_snapshot_v1'], graphs: [{ nodes: [{ pins: [pin, { autogenerated_default_value: 'baseline', default_text: { display: 'Hello', export_text: 'NSLOCTEXT(...)' } }] }] }] };
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_pin_text_snapshot_v1'], graphs: [{ nodes: [{ pins: [pin, { autogenerated_default_value: 'baseline', default_text: { display: 'Hello', export_text: 'NSLOCTEXT(...)' } }] }] }] };
   assert.deepEqual(parseWith(base, request, requestId).graphs, base.graphs);
   for (const mutate of [
     r => { r.build_id = 'old'; }, r => { delete r.build_id; }, r => { delete r.graphs; },
@@ -261,7 +267,7 @@ test('Blueprint pin text snapshots are strict, optional, and tied to the current
 test('Blueprint pin member reference snapshots require capability and current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const ref = { parent_path: '/Script/Example', name: 'Unresolved', guid: '00000001000000020000000300000004' };
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_pin_member_reference_v1'], graphs: [{ nodes: [{ pins: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_pin_member_reference_v1'], graphs: [{ nodes: [{ pins: [
     { subcategory_member_reference: ref }, { subcategory_member_reference: { parent_path: null, name: null, guid: null } },
   ] }] }] };
   assert.deepEqual(parseWith(base, request, requestId).graphs, base.graphs);
@@ -285,7 +291,7 @@ test('Blueprint pin member reference snapshots require capability and current bu
 
 test('Blueprint graph state follows receipt capability and requires current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_graph_state_v1'], graphs: [{ nodes: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_graph_state_v1'], graphs: [{ nodes: [
     { desired_enabled_state: 'enabled', pins: [{ is_orphaned: false }, { is_orphaned: true }] },
     { desired_enabled_state: 'disabled', pins: [] }, { desired_enabled_state: 'development_only', pins: [] },
   ] }] };
@@ -307,7 +313,7 @@ test('Blueprint graph state follows receipt capability and requires current buil
 test('Blueprint pin default flags are independent, strictly typed, and bound to the current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const keys = ['default_value_is_read_only', 'default_value_is_ignored'];
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_pin_default_flags_v1'], graphs: [{ nodes: [{ pins: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_pin_default_flags_v1'], graphs: [{ nodes: [{ pins: [
     { default_value_is_read_only: false, default_value_is_ignored: false },
     { default_value_is_read_only: true, default_value_is_ignored: false },
     { default_value_is_read_only: false, default_value_is_ignored: true },
@@ -338,7 +344,7 @@ test('Blueprint top-level pin type flags are independent of map terminal and req
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const keys = ['is_weak_pointer', 'is_uobject_wrapper'];
   const terminal = { category: 'object', subcategory: '', subcategory_object: { state: 'null', path: null }, is_const: false, is_weak_pointer: true, is_uobject_wrapper: false };
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_pin_type_flags_v1', 'blueprint_map_value_type_v1'], graphs: [{ nodes: [{ pins: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_pin_type_flags_v1', 'blueprint_map_value_type_v1'], graphs: [{ nodes: [{ pins: [
     { container: 0, map_value_type: null, is_weak_pointer: false, is_uobject_wrapper: false },
     { container: 1, map_value_type: null, is_weak_pointer: true, is_uobject_wrapper: false },
     { container: 2, map_value_type: null, is_weak_pointer: false, is_uobject_wrapper: true },
@@ -366,7 +372,7 @@ test('Blueprint top-level pin type flags are independent of map terminal and req
 test('Blueprint map value type requires capability, exact state and path types, and current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
   const terminal = { category: 'object', subcategory: '', subcategory_object: { state: 'valid', path: '/Script/CoreUObject.Object' }, is_const: true, is_weak_pointer: false, is_uobject_wrapper: true };
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_map_value_type_v1'], graphs: [{ nodes: [{ pins: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_map_value_type_v1'], graphs: [{ nodes: [{ pins: [
     { container: 0, map_value_type: null }, { container: 1, map_value_type: null }, { container: 2, map_value_type: null },
     { container: 3, map_value_type: terminal },
     { container: 3, map_value_type: { ...terminal, subcategory_object: { state: 'null', path: null } } },
@@ -394,7 +400,7 @@ test('Blueprint map value type requires capability, exact state and path types, 
 
 test('Blueprint pin flags are independent, strictly typed, and bound to the current build', () => {
   const request = makeRequest({ operation: 'inspect', loadIfNeeded: false });
-  const base = { ...response, status: 'ok', build_id: BUILD_ID, capabilities: ['blueprint_pin_flags_v1'], graphs: [{ nodes: [{ pins: [
+  const base = { ...response, status: 'ok', build_id: BUILD_ID, ...loaded, capabilities: ['blueprint_pin_flags_v1'], graphs: [{ nodes: [{ pins: [
     { hidden: false, not_connectable: false }, { hidden: true, not_connectable: false },
     { hidden: false, not_connectable: true }, { hidden: true, not_connectable: true },
   ] }] }] };
@@ -440,14 +446,159 @@ test("loading requires a capable native with matching echo and accepts loaded or
   assert.throws(() => parse({ load_if_needed: false, was_loaded: false, loaded_by_request: true }, makeRequest({ operation: "inspect", loadIfNeeded: false })), /inconsistent/);
 });
 
-test("loaded-only accepts legacy but validates partial or advertised loading metadata", () => {
+test("live loaded-only requires all three loading booleans even without capability while preserving error receipts", () => {
   const expected = makeRequest({ operation: "inspect", loadIfNeeded: false });
-  const legacy = { ...response, status: "ok", build_id: BUILD_ID };
-  assert.equal(parseWith(legacy, expected, requestId).status, "ok");
-  assert.throws(() => parseWith({ ...legacy, was_loaded: true }, expected, requestId), /^Error: (?!undefined\b).*loading flags/);
-  assert.throws(() => parseWith({ ...legacy, capabilities: ["load_if_needed_v1"] }, expected, requestId), /loading flags/);
+  const omitted = { ...response, status: "ok", build_id: BUILD_ID };
+  assert.throws(() => parseWith(omitted, expected, requestId), /loading flags/);
+  assert.throws(() => parseWith({ ...omitted, was_loaded: true }, expected, requestId), /^Error: (?!undefined\b).*loading flags/);
+  assert.throws(() => parseWith({ ...omitted, capabilities: ["load_if_needed_v1"] }, expected, requestId), /loading flags/);
+  assert.equal(parseWith({ ...omitted, ...loaded }, expected, requestId).was_loaded, true);
   const nativeError = { ...response, status: "unsupported", error: "asset_not_loaded" };
   assert.equal(parseWith(nativeError, makeRequest({ operation: "inspect", loadIfNeeded: true }), requestId).error, "asset_not_loaded");
+});
+
+test("nested query receipts require loading booleans live across full, functions, and properties while preserving offline legacy reads", () => {
+  const queryReq = (parameters, asset = "/Game/Test") => createRequest({
+    project: response.project,
+    session: response.session,
+    operation: "query",
+    view: "query",
+    asset,
+    loadIfNeeded: false,
+    query: { version: "ue427-cpp-query-v1", recipeId: "recipe.test", queryHash: "1".repeat(64), artifact: queryArtifact },
+    parameters,
+  });
+  const baseInner = (parameters, extra = {}) => ({
+    ...response,
+    status: "ok",
+    build_id: BUILD_ID,
+    asset: "/Game/Test",
+    capabilities: [],
+    ...parameters,
+    ...extra,
+  });
+  const cases = [
+    ["full", { operation: "inspect", view: "full" }, {}],
+    ["functions", { operation: "inspect", view: "functions" }, { complete_for_scope: true, generated_functions: [] }],
+    ["properties", { operation: "read", view: "properties", target: { kind: "object" }, discover: true, readBudget: { max_depth: 8, max_elements: 2048, max_bytes: 262144 } }, {
+      source: "editor_memory",
+      asset: "/Game/Test.Test",
+      capabilities: ["property_read_v1"],
+      report_version: "ue427-property-report-v1",
+      scope: "selected-resident-reflected-storage-properties",
+      limitations: ["Resident stored reflection only."],
+      complete_for_scope: true,
+      asset_class: "/Script/Engine.Texture2D",
+      read: {
+        target: { kind: "object", object_path: "/Game/Test.Test", class_path: "/Script/Engine.Texture2D" },
+        requested_target: { kind: "object" },
+        discover: true,
+        requested_fields: [],
+        budget: { max_depth: 8, max_elements: 2048, max_bytes: 262144 },
+        schema_complete: true,
+        budget_exhausted: false,
+        fields: [],
+      },
+    }],
+  ];
+  for (const [label, params, extra] of cases) {
+    const req = queryReq(params);
+    const legacyInner = baseInner(params, extra);
+    const legacyOuter = queryEnvelope(req, legacyInner);
+    // Same legacy format (no load_if_needed_v1, all 3 flags omitted): allowed offline, rejected live.
+    const offlineReq = {
+      project: req.project, session: req.session, operation: req.operation, view: req.view,
+      asset: req.asset, loadIfNeeded: req.loadIfNeeded, query: structuredClone(req.query), parameters: structuredClone(req.parameters),
+    };
+    assert.equal(parseOfflineReceipt(JSON.stringify(legacyOuter), { request: offlineReq, requestId, build: BUILD_ID }).status, "ok", `${label} offline`);
+    assert.throws(() => parseReceipt(JSON.stringify(legacyOuter), { request: req, requestId }), /loading flags/, `${label} live omitted`);
+    // Live accepts complete 3 booleans even when load_if_needed_v1 is absent (notably read/properties).
+    const completeOuter = queryEnvelope(req, { ...legacyInner, ...loaded });
+    assert.equal(parseReceipt(JSON.stringify(completeOuter), { request: req, requestId }).status, "ok", `${label} live complete`);
+    // Declared capability with partial missing flags is rejected.
+    const partialOuter = queryEnvelope(req, { ...legacyInner, capabilities: [...legacyInner.capabilities, "load_if_needed_v1"], load_if_needed: false });
+    assert.throws(() => parseReceipt(JSON.stringify(partialOuter), { request: req, requestId }), /loading flags/, `${label} partial`);
+    // Wrong inner/outer request_id is rejected.
+    assert.throws(() => parseReceipt(JSON.stringify({ ...completeOuter, request_id: "d7ab7c49-b028-4e33-ae0a-cc78f4328974" }), { request: req, requestId }), /identity mismatch/, `${label} outer id`);
+    assert.throws(() => parseReceipt(JSON.stringify({ ...completeOuter, result: { ...completeOuter.result, request_id: "d7ab7c49-b028-4e33-ae0a-cc78f4328974" } }), { request: req, requestId }), /request mismatch/, `${label} inner id`);
+  }
+  // World still forbids the 3 loading booleans.
+  const worldReq = queryReq({ operation: "inspect", view: "world" }, "/Game/Map");
+  const worldInner = makeReceipt({
+    request_id: requestId, session: response.session, asset: "/Game/Map", view: "world", build_id: BUILD_ID,
+    operation: "inspect", report_version: "ue427-world-report-v1", capabilities: ["editor_world_v1"],
+    complete_for_scope: true, scope: "current-editor-world-attached-levels-streaming-levels-valid-actors-owned-components-and-cached-world-transforms",
+    limitations: ["Snapshot only."], world: { object_path: "/Game/Map.Map", package_name: "/Game/Map", levels: [] }, ...loaded,
+  });
+  assert.throws(() => parseReceipt(JSON.stringify(queryEnvelope(worldReq, worldInner)), { request: worldReq, requestId }), /World receipt/);
+  // cpp.query result contract stays unaffected.
+  const querySpec = { source: "fixture" };
+  const cppReq = createRequest({
+    project: response.project,
+    session: response.session,
+    operation: "query",
+    view: "query",
+    asset: "/Game/Test",
+    loadIfNeeded: false,
+    query: { version: "ue427-cpp-query-v1", recipeId: "cpp.query", queryHash: queryIdentity(querySpec), artifact: queryArtifact },
+    parameters: { operation: "cpp", querySpec },
+  });
+  const cppOuter = queryEnvelope(cppReq, { ...response, build_id: BUILD_ID, asset: "/Game/Test", ok: true, count: 3 });
+  assert.equal(parseReceipt(JSON.stringify(cppOuter), { request: cppReq, requestId }).result.count, 3);
+});
+
+test("ops_reload success receipts reuse validateOpsPack while ignoring empty builtinDomains", () => {
+  const txId = "22345678-1234-4234-9234-123456789012";
+  const manifest = "a".repeat(64);
+  const req = createRequest({
+    operation: "ops_reload",
+    project: response.project,
+    session: response.session,
+    transactionId: txId,
+    manifestSha256: manifest,
+    expectedRuntimeManifestSha256: "",
+  });
+  const actor = {
+    generation: 1,
+    dllSha256: "b".repeat(64),
+    operations: [...OPS_DOMAINS.ActorOps.operations],
+    capabilities: [...OPS_DOMAINS.ActorOps.capabilities],
+  };
+  const validPack = {
+    epoch: "c".repeat(32),
+    activeManifestSha256: manifest,
+    abiVersion: OPS_ABI,
+    bridgeBuildId: BUILD_ID,
+    modules: { ActorOps: actor },
+  };
+  const okReceipt = pack => ({
+    ...response,
+    status: "ok",
+    build_id: BUILD_ID,
+    transaction_id: txId,
+    capabilities: [OPERATION_CAPABILITIES.ops_reload],
+    ops_pack: pack,
+  });
+  assert.equal(parseWith(okReceipt(validPack), req, requestId).status, "ok");
+  assert.equal(parseWith(okReceipt({ ...validPack, builtinDomains: [] }), req, requestId).status, "ok");
+  for (const [label, bad] of [
+    ["empty_modules_with_builtinDomains", { ...validPack, activeManifestSha256: "", modules: {}, builtinDomains: ["ActorOps"] }],
+    ["unknown_domain", { ...validPack, modules: { FakeOps: actor } }],
+    ["missing_operations", { ...validPack, modules: { ActorOps: { generation: 1, dllSha256: actor.dllSha256, capabilities: actor.capabilities } } }],
+    ["missing_capabilities", { ...validPack, modules: { ActorOps: { generation: 1, dllSha256: actor.dllSha256, operations: actor.operations } } }],
+    ["forged_operations", { ...validPack, modules: { ActorOps: { ...actor, operations: ["save_packages"] } } }],
+    ["forged_capabilities", { ...validPack, modules: { ActorOps: { ...actor, capabilities: ["native_action_v1"] } } }],
+    ["wrong_abi", { ...validPack, abiVersion: "ue427-ops-abi-v0" }],
+    ["wrong_bridge_build", { ...validPack, bridgeBuildId: "old" }],
+    ["bad_epoch", { ...validPack, epoch: "bad" }],
+    ["bad_sha", { ...validPack, modules: { ActorOps: { ...actor, dllSha256: "BAD" } } }],
+    ["zero_generation", { ...validPack, modules: { ActorOps: { ...actor, generation: 0 } } }],
+    ["wrong_manifest", { ...validPack, activeManifestSha256: "d".repeat(64) }],
+  ]) {
+    assert.throws(() => parseWith(okReceipt(bad), req, requestId), /Ops activation receipt mismatch/, label);
+  }
+  assert.throws(() => parseWith({ ...okReceipt(validPack), transaction_id: "32345678-1234-4234-9234-123456789012" }, req, requestId), /Ops activation receipt mismatch/);
+  assert.throws(() => parseWith({ ...okReceipt(validPack), capabilities: [] }, req, requestId), /Ops activation receipt mismatch/);
 });
 
 test("rejects non-UUID ids and malformed JSON", () => {

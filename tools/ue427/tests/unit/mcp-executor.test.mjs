@@ -275,3 +275,65 @@ test('MCP load preserves unknown category and lookup identity when published req
   assert.equal(body.result.error.recovery.replayAllowed, false);
   assert.match(body.result.recovery.nextAction, /ue427_lookup/);
 });
+
+test('ue427_build schema and routing scope arguments per action, bridge_maintain rejects closeEditor=false, and ue427_read keeps recipe catalog without copy', async t => {
+  const { parent, root, invoke } = fixture(t);
+  const project = join(root, 'ScopeDemo.uproject');
+  const engineDir = join(parent, 'UE_4.27');
+  const logFile = join(root, 'ubt.log');
+  mkdirSync(engineDir);
+  writeFileSync(project, '{}');
+  writeFileSync(logFile, 'Build succeeded\n');
+
+  const buildSchema = toolDefinitions.find(d => d.name === 'ue427_build').parameters;
+  for (const removed of ['skipStaticCheck', 'reopenEditor', 'timeoutMs', 'session']) {
+    assert.equal(Object.hasOwn(buildSchema.properties, removed), false, `ue427_build schema must not expose ${removed}`);
+  }
+  assert.deepEqual(buildSchema.then.required, ['logPath']);
+  assert.deepEqual(buildSchema.else.required, ['project']);
+  assert.ok(Array.isArray(buildSchema.allOf) && buildSchema.allOf.length === 1);
+  assert.equal(buildSchema.allOf[0].if.properties.action.const, 'check');
+
+  const unexpected = t.mock.fn(() => assert.fail('Unexpected build side effect'));
+  const buildDeps = { registryEngine: unexpected, findEditorPids: unexpected, closeEditor: unexpected, reopenEditor: unexpected, runProcess: unexpected };
+  const okDeps = { findEditorPids: async () => [4242], registryEngine: async () => engineDir };
+
+  // check: only project allowed.
+  assert.equal((await invoke('ue427_build', { action: 'check', project }, 'ok', { buildDependencies: buildDeps })).result.action, 'check');
+  for (const extra of [{ closeEditor: true }, { closeEditor: false }, { mode: 'ubt' }, { timeoutMs: 10000 }, { logPath: logFile }, { skipStaticCheck: true }, { reopenEditor: true }, { session: 's' }, { engineRoot: engineDir }]) {
+    const res = await invoke('ue427_build', { action: 'check', project, ...extra }, 'invalid', { buildDependencies: buildDeps });
+    assert.equal(res.error.code, 'invalid_args');
+  }
+
+  // diagnose_log: only logPath allowed.
+  assert.equal((await invoke('ue427_build', { action: 'diagnose_log', logPath: logFile }, 'ok', { buildDependencies: buildDeps })).result.succeeded, true);
+  for (const extra of [{ project }, { mode: 'ubt' }, { closeEditor: true }, { timeoutMs: 10000 }, { session: 's' }, { engineRoot: engineDir }]) {
+    const res = await invoke('ue427_build', { action: 'diagnose_log', logPath: logFile, ...extra }, 'invalid', { buildDependencies: buildDeps });
+    assert.equal(res.error.code, 'invalid_args');
+  }
+
+  // plan: retains real planning params (mode, headerChanged, closeEditor, engineRoot) and rejects compile/diagnose-only & session.
+  const plan = await invoke('ue427_build', { action: 'plan', project, mode: 'ubt', headerChanged: true, closeEditor: true, engineRoot: engineDir }, 'ok', { buildDependencies: okDeps });
+  assert.equal(plan.result.route, 'ubt_after_close_editor');
+  for (const extra of [{ logPath: logFile }, { skipStaticCheck: true }, { reopenEditor: true }, { timeoutMs: 10000 }, { session: 's' }]) {
+    const res = await invoke('ue427_build', { action: 'plan', project, ...extra }, 'invalid', { buildDependencies: buildDeps });
+    assert.equal(res.error.code, 'invalid_args');
+  }
+  assert.equal(unexpected.mock.callCount(), 0);
+
+  // compile rejects diagnose-only logPath.
+  assert.equal((await invoke('ue427_compile', { project, logPath: logFile }, 'invalid', { ipc: true, buildDependencies: buildDeps })).error.code, 'invalid_args');
+
+  // bridge_maintain rejects closeEditor regardless of boolean value.
+  for (const value of [true, false]) {
+    assert.equal((await invoke('ue427_bridge_maintain', { action: 'deploy', project, closeEditor: value }, 'invalid', { ipc: true })).error.code, 'invalid_args');
+    assert.equal((await invoke('ue427_bridge_maintain', { action: 'prepare', project, closeEditor: value }, 'invalid', { ipc: true })).error.code, 'invalid_args');
+  }
+
+  // ue427_read still resolves blueprint.structure recipe through offline catalog without redundant copy,
+  // and rejects live read calls without source/discover.
+  const discover = await invoke('ue427_read', { action: 'discover', recipe: 'blueprint.structure' });
+  assert.deepEqual(discover.result.contents.map(c => c.id), ['blueprint.structure']);
+  assert.equal(discover.result.contents[0].tool, 'ue427_load');
+  assert.equal((await invoke('ue427_read', { recipe: 'blueprint.structure', project, target: '/Game/BP_Test' }, 'invalid')).error.code, 'invalid_args');
+});

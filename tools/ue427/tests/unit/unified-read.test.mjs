@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mount } from '../fixtures/support.mjs';
-import { createUE427Service, toolDefinitions, planRead } from '../../src/core/index.js';
+import * as coreModule from '../../src/core/index.js';
+import { createUE427Service, MCP_TOOL_ANNOTATIONS, planRead } from '../../src/core/index.js';
+import { toolDefinitions as mcpToolDefinitions } from '../../mcp/ue427/run.mjs';
 import { readArguments, readCatalog, recipes } from '../../src/reading/registry.mjs';
 import { BUILD_ID, HISTORICAL_BUILD_ID, BASE_CAPABILITIES, contractFor } from '../../src/contract/wire.mjs';
 import { full, defaults, dataAsset, dataTable, material, niagaraSystem } from '../fixtures/receipts.mjs';
@@ -47,11 +49,13 @@ function mounted(dependencies, reportText) {
   return { run: m.run, definitions: m.definitions, approvals: m.requests };
 }
 
-test('registers converged 8 logical tools and omits legacy tool names', () => {
-  const names = toolDefinitions.map(d => d.name);
+test('registers real 16 MCP tools, omits legacy names, and removes core toolDefinitions export', () => {
+  assert.equal(Object.hasOwn(coreModule, 'toolDefinitions'), false);
+  const names = mcpToolDefinitions.map(d => d.name);
   for (const old of ['ue427_editor_inspect', 'ue427_niagara_inspect', 'ue427_widget_query', 'ue427_receipt_query', 'ue427_registry_cached_subpaths', 'ue427_registry_discover', 'ue427_editor_status', 'ue427_editor_edit', 'ue427_bridge_manage', 'ue427_asset_inventory']) assert.ok(!names.includes(old));
-  assert.deepEqual(names, ['ue427_search', 'ue427_read', 'ue427_inspect_runtime', 'ue427_edit', 'ue427_play', 'ue427_python', 'ue427_bridge', 'ue427_build']);
-  const readDef = toolDefinitions.find(d => d.name === 'ue427_read');
+  assert.deepEqual(names, Object.keys(MCP_TOOL_ANNOTATIONS));
+  assert.equal(names.length, 16);
+  const readDef = mcpToolDefinitions.find(d => d.name === 'ue427_read');
   assert.ok(!('view' in readDef.parameters.properties));
   assert.ok(!('propertyNames' in readDef.parameters.properties));
 });

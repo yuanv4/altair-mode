@@ -249,7 +249,9 @@ export function createBridgeManager(overrides = {}) {
       if (!['check', 'prepare', 'deploy'].includes(action)) fail(CODES.invalidArgs, 'action must be check, prepare, or deploy');
       if (typeof args.project !== 'string' || !isStrictAbsolute(args.project, { rejectC1: true }) || path.extname(args.project).toLowerCase() !== '.uproject') fail(CODES.invalidArgs, 'project must be an absolute .uproject path');
       for (const key of ['engineRoot', 'cacheRoot']) if (args[key] !== undefined && (typeof args[key] !== 'string' || !isStrictAbsolute(args[key], { rejectC1: true }))) fail(CODES.invalidArgs, key + ' must be absolute');
-      for (const key of ['closeEditor', 'reopenEditor']) if (args[key] !== undefined && typeof args[key] !== 'boolean') fail(CODES.invalidArgs, key + ' must be boolean');
+      if (Object.hasOwn(args, 'closeEditor')) fail(CODES.invalidArgs, 'Bridge deployment cannot close Editors (closeEditor is forbidden)');
+      for (const key of ['reopenEditor', 'enableProject']) if (args[key] !== undefined && typeof args[key] !== 'boolean') fail(CODES.invalidArgs, key + ' must be boolean');
+      if (action !== 'deploy' && (args.enableProject !== undefined || args.reopenEditor !== undefined)) fail(CODES.invalidArgs, 'enableProject and reopenEditor require action=deploy');
       abort(signal);
       await safePath(args.project);
       const project = await fs.realpath(args.project);
@@ -508,7 +510,10 @@ export function createBridgeManager(overrides = {}) {
       const backupRoot = path.join(engineRoot, 'DSHBridgeBackups');
       const enableProjectOverride = !state.pluginEnabled;
       await permission(`Deploy shared engine-level ${NAME} to ${plugin}, affecting ALL projects using this engine; preserve any prior engine plugin and project file outside Plugins in ${backupRoot}.`, 'deploy');
-      if (enableProjectOverride) await permission(`Enable ${NAME} for ${project} by writing an explicit project override, preserving all other project keys and backing up the original project file. This separately approved override is required because engine plugins are disabled by default or explicitly disabled here.`, 'enable_project');
+      if (enableProjectOverride) {
+        if (args.enableProject !== true) fail(CODES.approvalDenied, 'Explicit enableProject=true is required to modify the project descriptor');
+        await permission(`Enable ${NAME} for ${project} by writing an explicit project override, preserving all other project keys and backing up the original project file. This separately approved override is required because engine plugins are disabled by default or explicitly disabled here.`, 'enable_project');
+      }
       await safePath(project);
       await safePath(plugin);
       await safePath(projectPlugin);

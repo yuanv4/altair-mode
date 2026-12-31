@@ -23,7 +23,7 @@ test('offline accepts explicit current and supported historical builds without r
     const receipt = full(build);
     assert.deepEqual(parse(receipt, expected({}, build)), receipt);
     if (build !== current) assert.throws(() => parseReceipt(JSON.stringify(receipt), expected({}, build)));
-    else assert.deepEqual(parseReceipt(JSON.stringify(receipt), expected({}, old)), receipt);
+    else assert.throws(() => parseReceipt(JSON.stringify(receipt), expected({}, old)), /loading flags/);
     assert.throws(() => parse(receipt, expected({}, build === old ? current : old)));
     assert.throws(() => parse(receipt, expected({}, 'unknown')));
   }
@@ -47,7 +47,9 @@ test('live legacy full and functions require current build_id and reject missing
     delete receipt.graphs;
     if (view === 'functions') Object.assign(receipt, { complete_for_scope: true, generated_functions: [] });
     assert.throws(() => parseReceipt(JSON.stringify(receipt), { request: req, requestId: 'id' }), new RegExp(`receipt build mismatch \\(expected ${current}, got missing\\)`));
-    assert.deepEqual(parseReceipt(JSON.stringify({ ...receipt, build_id: current }), { request: req, requestId: 'id' }), { ...receipt, build_id: current });
+    assert.throws(() => parseReceipt(JSON.stringify({ ...receipt, build_id: current }), { request: req, requestId: 'id' }), /loading flags/);
+    const liveReceipt = { ...receipt, build_id: current, load_if_needed: false, was_loaded: true, loaded_by_request: false };
+    assert.deepEqual(parseReceipt(JSON.stringify(liveReceipt), { request: req, requestId: 'id' }), liveReceipt);
     for (const build_id of [old, 'unknown', null]) {
       assert.throws(() => parseReceipt(JSON.stringify({ ...receipt, build_id }), { request: req, requestId: 'id' }), /receipt build mismatch/);
     }

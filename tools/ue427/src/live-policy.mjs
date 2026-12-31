@@ -1,3 +1,7 @@
+import { OPERATIONS } from './contract/operations.mjs';
+
+const ACTIVE_WIRE_OPERATIONS = new Set(Object.values(OPERATIONS).map(spec => spec.wireOperation).filter(Boolean));
+
 // Live admission only: wire contracts and native gates remain independent.
 // Callers supply already-safe facts at the original guard location.
 function liveRefusal(stage, facts) {
@@ -22,6 +26,9 @@ function liveRefusal(stage, facts) {
   }
   if (stage === 'publish' && loadIfNeeded && (operation === 'read' || operation === 'inspect_niagara' || (operation === 'inspect' && ['full', 'defaults', 'functions', 'data', 'material'].includes(view)))) {
     return { reason: 'loading', message: 'asset_loading_disabled_pending_registry_synchronization; request not published' };
+  }
+  if (stage === 'publish' && !ACTIVE_WIRE_OPERATIONS.has(operation)) {
+    return { reason: 'legacy_read_disabled', message: 'legacy_read_operation_disabled; request not published' };
   }
   return null;
 }

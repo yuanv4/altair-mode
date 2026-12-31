@@ -108,7 +108,7 @@ Windows 上的本机文件和目录使用带盘符的绝对路径，如 `C:/UE_4
 - **项目范围**由 `project` 指向的 `.uproject` 确定。离线回执、资产盘点与截图限于该项目目录。仅凭 `source` 续读时，`source.project` 也须指向有效的本机 `.uproject`。`ue427_lookup` 必须传原项目。
 - **续读**时原样传回 `source`，保留内容和选择条件。若有 `nextCursor`，将它传给 `cursor`。[固定蓝图结构](#分段读取大型蓝图)用 `projection`。编辑前重新读取当前值。
 - **盘点资产**用 `ue427_search` 的 `inventory`。`roots` 指定项目内绝对目录，例如 `[{"directory":"C:/Projects/Demo/Content","mountPath":"/Game"}]`。跳过链接子目录，拒绝越界、链接根及重叠目录。查 `coverage.reasons`、`coverage.truncated` 和 `counts.omittedEntries`。
-- **诊断构建**用 `ue427_build`，传 `{"action":"diagnose_log","logPath":"C:/Projects/Demo/Saved/Logs/build.log"}`。诊断成功后仍须查 `succeeded` 和 `firstCausalError`。`plan` 可检查本机进程，不接收 `session`。
+- **诊断构建**用 `ue427_build`，传 `{"action":"diagnose_log","logPath":"C:/Projects/Demo/Saved/Logs/build.log"}`。诊断成功后仍须查 `succeeded` 和 `firstCausalError`。`diagnose_log` 只接收 `logPath`，`check` 只接收 `project`。`plan` 离线查找构建目标、引擎与本机 Editor 进程，不接收 `session`，也不查询 Live Coding 实时状态。
 - **核验性能**用 `ue427_performance`，传绝对路径 `csv`、`log`、`metadata` 及可选 `observationLog`。已有调用可省略 `action`，默认 `verify`。只有 CSV 时传 `{"action":"summarize","csv":"C:/Projects/Demo/Saved/Profiling/sample.csv","trimEdgeMs":1000}`，获取帧耗分位数、帧预算和长帧分布。CSV 摘要只描述本文件的观测，环境身份和收益需配套证据。
 
 ## 保持编辑器会话
@@ -331,6 +331,6 @@ node tools/ue427/dev/prepare-action.mjs --slot write.note --file tools/ue427/nat
 1. 编辑前重读目标，使用实际观测值、精确浮点值与脏状态。批次在首错处停止，检查已生效的部分。撤销组不保证完整回滚。保存用 `ue427_save` 并明列 `packages`，例如 `["/Game/BP_Demo"]`，随后读回。
 2. 截图用 `ue427_screenshot`，在 `output_path` 提供项目内的绝对 PNG 路径。替换文件需 `overwrite: true`。默认仅返回 JSON 路径；需要客户端直接看图时传 `inlineImage: true`，服务仅对同一校验路径下 `<= 4 MiB` 的常规 PNG 文件附带 `image/png` 内容块，读取/校验不通过时软降级保留 `ok: true` 并在 `inlineImageOmitted.reason` 说明原因（不重拍）。启动 PIE 或 Automation 用 `ue427_play` 并保留 `run_id`，状态查询用 `ue427_inspect_runtime`。`ue427_python` 在 Editor 中无沙箱。
 3. `ue427_compile` 在项目文件旁创建 `.ue427-build.lock` 后缀的锁目录，多会话间共享互斥。`mode: "live_coding"` 与 `headerChanged: true` 冲突。构建结果不明时检查 `lockPath`、所有者、构建进程树与回执，在确认结束前保留锁。
-4. `ue427_bridge_maintain` 的 `prepare` 构建缓存并记录 Ops 证明。普通 `deploy` 要求缓存已通过 `prepare` 就绪、影响使用同一引擎的所有项目、拒绝 `closeEditor: true`，且在需要改写 `.uproject` 启用插件时须显式传 `enableProject: true`。按[编辑器归属](#保持编辑器会话)判断阻塞。
+4. `ue427_bridge_maintain` 的 `prepare` 构建缓存并记录 Ops 证明。普通 `deploy` 要求缓存已通过 `prepare` 就绪、影响使用同一引擎的所有项目、拒绝 `closeEditor`（包括 `false`），且在需要改写 `.uproject` 启用插件时须显式传 `enableProject: true` 并单独审批。按[编辑器归属](#保持编辑器会话)判断阻塞。
 
 请求已发出但结果不明时，保留 `project`、`session`、`requestId`、`receiptPath` 和 `recovery`。调用 `ue427_lookup` 时沿用原项目、原会话和请求 ID，即使 Editor 已重启。禁止自动重放编辑、保存、脚本、构建或部署。

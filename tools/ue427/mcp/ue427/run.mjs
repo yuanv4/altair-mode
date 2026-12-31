@@ -1,8 +1,10 @@
 import { validateOpsArgs } from '../../src/ops/ops-contract.mjs';
+import { BUILD_ACTION_ARGS } from '../../src/build/build-runner.mjs';
 import { EDIT_ACTION_SPECS, preflightEditInput, preflightValidateEditEnvelope } from '../../src/request.mjs';
 import { dirname, relative } from 'node:path';
 import { stat } from 'node:fs/promises';
-import { createUE427Service, isOfflineRead, MCP_TOOL_ANNOTATIONS, toolDefinitions as coreDefinitions } from '../../src/core/index.js';
+import { createUE427Service, isOfflineRead, MCP_TOOL_ANNOTATIONS } from '../../src/core/index.js';
+import { coreParameterSchemas } from '../../src/core/tools.js';
 import { contents, recipes, readParameters } from '../../src/reading/registry.mjs';
 import { snapshot } from '../../src/snapshot.mjs';
 import { isStrictAbsolute, localPath, projectPath } from './files.mjs';
@@ -11,7 +13,6 @@ import { queryResolver } from './query.mjs';
 import { offlineIO, performance } from './offline.mjs';
 import { failure, formatResult, outcome, readInlineScreenshot } from './result.mjs';
 
-const core = new Map(coreDefinitions.map(def => [def.name, def]));
 const string = { type: 'string' };
 const integer = { type: 'integer' };
 const projectProp = description => ({ type: 'string', description });
@@ -22,20 +23,21 @@ const loadContents = [...structureContents, 'graph'];
 const nativeQueryContents = Object.keys(contents).filter(id => !contents[id].disabled && !contents[id].native && !contents[id].analysis);
 const nativeQueryRecipes = Object.keys(recipes).filter(id => recipes[id].executor === 'cpp_module');
 
-const searchProps = core.get('ue427_search').parameters.properties;
-const readProps = core.get('ue427_read').parameters.properties;
-const inspectProps = core.get('ue427_inspect_runtime').parameters.properties;
-const editProps = core.get('ue427_edit').parameters.properties;
-const playProps = core.get('ue427_play').parameters.properties;
-const pythonProps = core.get('ue427_python').parameters.properties;
-const bridgeProps = core.get('ue427_bridge').parameters.properties;
-const buildProps = core.get('ue427_build').parameters.properties;
+const searchProps = coreParameterSchemas.search;
+const readProps = coreParameterSchemas.read;
+const inspectProps = coreParameterSchemas.inspect_runtime;
+const editProps = coreParameterSchemas.edit;
+const playProps = coreParameterSchemas.play;
+const pythonProps = coreParameterSchemas.python;
+const bridgeProps = coreParameterSchemas.bridge;
+const buildProps = coreParameterSchemas.build;
+const buildPlanKeys = BUILD_ACTION_ARGS.plan.filter(key => !['action', 'project'].includes(key));
 
 const rawMcpToolDefinitions = [
   // 7 read-only / offline observation tools
   {
     name: 'ue427_read',
-    description: 'Pure offline UE4.27 read catalog discovery (action=discover without target), edit schema lookup (editAction/op), offline edit/query preflight (validate_edit/validate_query), and historical receipt expansion/analysis/projection (source). Does not access the Editor or execute native DLLs. Use ue427_load for fixed structure reads and ue427_native mode=query for live resident queries.',
+    description: 'Pure offline UE4.27 read catalog discovery (action=discover without target), edit schema lookup (editAction/op), offline edit/query preflight (validate_edit/validate_query), and historical receipt expansion/analysis/projection (source). Does not access the Editor or execute native DLLs. Use ue427_load for fixed structure reads and ue427_native mode=query for live resident queries. Registry and StaticMesh live reads remain disabled.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -96,20 +98,32 @@ const rawMcpToolDefinitions = [
   },
   {
     name: 'ue427_build',
-    description: 'Read-only UE4.27 build helpers: action=plan (offline target/engine/Live Coding discovery), action=check (fast static C++ and Runtime module boundary preflight on project source), or action=diagnose_log (offline structured first-causal-error extraction for UHT/UBT/MSVC/Clang/Linker/Cook/UAT/Gradle logs). Use ue427_compile to run a build.',
+    description: 'Read-only UE4.27 build helpers. Use action=plan for offline target, engine and local Editor process discovery. It rejects session and does not query Live Coding status. Use action=check with project only for static C++ and Runtime module checks. Use action=diagnose_log with logPath only to extract the first causal error from UHT/UBT/MSVC/Clang/Linker/Cook/UAT/Gradle logs. Run builds with ue427_compile.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       required: ['action'],
       properties: {
-        ...pick(buildProps, ['project', 'target', 'platform', 'configuration', 'mode', 'headerChanged', 'skipStaticCheck', 'closeEditor', 'reopenEditor', 'engineRoot', 'logPath', 'timeoutMs']),
+        ...pick(buildProps, ['project', ...buildPlanKeys, 'logPath']),
         action: { type: 'string', enum: ['plan', 'check', 'diagnose_log'], default: 'plan' },
         project: projectProp('Absolute local .uproject path (required for plan and check).'),
         engineRoot: { ...structuredClone(buildProps.engineRoot), description: 'Optional absolute UE4.27 engine root override. Applies to plan. Defaults to UE427_ROOT when configured, else EngineAssociation registry lookup.' },
       },
       if: { required: ['action'], properties: { action: { const: 'diagnose_log' } } },
-      then: { required: ['logPath'] },
-      else: { required: ['project'] },
+      then: {
+        required: ['logPath'],
+        not: { anyOf: ['project', ...buildPlanKeys].map(key => ({ required: [key] })) },
+      },
+      else: {
+        required: ['project'],
+        not: { required: ['logPath'] },
+      },
+      allOf: [
+        {
+          if: { required: ['action'], properties: { action: { const: 'check' } } },
+          then: { not: { anyOf: buildPlanKeys.map(key => ({ required: [key] })) } },
+        },
+      ],
     },
   },
   {
@@ -152,7 +166,7 @@ const rawMcpToolDefinitions = [
   // 9 side-effect / loading / execution tools (truthful annotations; configure personal allowlists in host)
   {
     name: 'ue427_load',
-    description: 'Load-capable fixed native UE4.27 inspections: blueprint.structure, data.structure, material.structure, and Blueprint graph discovery (content=graph). May load targets/dependencies and trigger PostLoad, compilation, or plugin callbacks. Does not save assets or execute dynamic native query DLLs.',
+    description: 'Load-capable fixed native UE4.27 inspections: blueprint.structure, data.structure, material.structure, and Blueprint graph discovery (content=graph). May load targets/dependencies and trigger PostLoad, compilation, or plugin callbacks. Requires load authorization even for resident assets. Does not save assets or execute dynamic native query DLLs.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -284,7 +298,7 @@ const rawMcpToolDefinitions = [
   },
   {
     name: 'ue427_python',
-    description: core.get('ue427_python').description,
+    description: coreParameterSchemas.pythonDescription,
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -346,7 +360,6 @@ function routeRequest(name, rawArgs, options) {
   switch (name) {
     case 'ue427_read': {
       rejectKeys(args, ['queryCandidate', 'asset', 'row', 'name', 'kind', 'association', 'index'], 'ue427_read');
-      if (args.recipe === 'blueprint.structure' && args.content === undefined) args.content = args.recipe;
       if (!isOfflineRead(args)) {
         throw new TypeError('ue427_read only supports offline discovery, receipt expansion, validate_edit and validate_query. Use ue427_load for structure reads or ue427_native mode=query for live resident queries.');
       }
@@ -384,6 +397,10 @@ function routeRequest(name, rawArgs, options) {
       args.action ??= 'plan';
       if (!['plan', 'check', 'diagnose_log'].includes(args.action)) {
         throw new TypeError('ue427_build only accepts plan, check or diagnose_log. Use ue427_compile to compile.');
+      }
+      const allowed = BUILD_ACTION_ARGS[args.action];
+      for (const key of Object.keys(args)) {
+        if (!allowed.includes(key)) throw new TypeError(`ue427_build action=${args.action} does not accept ${key}`);
       }
       return { kind: 'local_build', group: 'build', opId: `build.${args.action}`, args, options: nextOptions };
     }
@@ -454,7 +471,7 @@ function routeRequest(name, rawArgs, options) {
       validateOpsArgs(args);
       if ((args.reloadOps || args.recoverTransactionId) && options.ipc !== true)
         throw Object.assign(new Error('Ops activation and recovery require IPC'), { code: 'approval_denied' });
-      if (args.closeEditor) throw new TypeError('Bridge deployment cannot close Editors');
+      if (args.closeEditor !== undefined) throw new TypeError('Bridge deployment cannot close Editors');
       if (args.action === 'prepare') {
         rejectKeys(args, ['reopenEditor', 'enableProject'], 'ue427_bridge_maintain action=prepare');
       }
@@ -576,11 +593,9 @@ async function execute(route, signal) {
   const root = options.receiptRoot ?? (args.project ? dirname(args.project) : options.root);
   if (kind === 'performance') return performance(args, options.root, signal);
   if (route.opId === 'build.diagnose_log') {
-    if (Object.keys(args).some(key => !['logPath', 'action'].includes(key))) throw new TypeError('diagnose_log only accepts logPath');
     args.logPath = await localPath(args.logPath, options.root);
     if (!(await stat(args.logPath)).isFile()) throw new TypeError('Expected a regular build log file');
   }
-  if (route.opId === 'build.plan' && args.session !== undefined) throw new TypeError('Offline plan does not accept a session');
   if (kind === 'offline' || kind === 'local_build') {
     const io = kind === 'offline' && (args.source || group === 'search') ? offlineIO(root) : {};
     const policy = { authorize: req => kind === 'local_build' && req.opId === route.opId && req.viewOnly === true, assertWritable: () => false };

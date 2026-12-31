@@ -4,7 +4,8 @@ import { MAX_REQUEST_BYTES, REQUEST_SCHEMA } from '../../src/contract/wire.mjs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { batchSchemas } from '../../src/edit-catalog.mjs';
-import { createUE427Service, toolDefinitions } from '../../src/core/index.js';
+import { createUE427Service } from '../../src/core/index.js';
+import { readCatalogParameters } from '../../src/reading/registry.mjs';
 import { validateEditRequest } from '../../src/request.mjs';
 import { callTool, toolDefinitions as mcp } from '../../mcp/ue427/run.mjs';
 
@@ -18,7 +19,7 @@ const variable = { opId: 'health', op: 'add_variable', name: 'Health', type: { c
 const edit = { ...common, action: 'batch', batch: { expectedDirty: false, operations: [variable] } };
 
 test('discovery lists all public read contents at both budget limits', async () => {
-  const { content } = toolDefinitions.find(d => d.name === 'ue427_read').parameters.properties;
+  const { content } = readCatalogParameters;
   for (const maxOutputBytes of [4096, 16384, 65536]) {
     const catalog = await read({ action: 'discover', maxOutputBytes });
     assert.deepEqual(catalog.contents.map(c => c.id), content.enum);
@@ -108,8 +109,7 @@ test('discovered struct depth counts the leaf just as the edit parser does', asy
 });
 
 test('every read content returns a focused, usable offline schema in the default budget', async () => {
-  const { parameters } = toolDefinitions.find(d => d.name === 'ue427_read');
-  for (const content of parameters.properties.content.enum) {
+  for (const content of readCatalogParameters.content.enum) {
     const result = await read({ action: 'discover', content });
     assert.equal(result.freshness, 'offline_catalog');
     assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 16384, content);

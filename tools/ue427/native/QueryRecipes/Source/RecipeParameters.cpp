@@ -137,11 +137,11 @@ FGateResult GateRecipeParameters(const TSharedRef<FJsonObject>& Body, const FStr
     const bool bProjectOk = bFields && Schema == TEXT("ue427-editor-request-v1") &&
         NormalizePath(Project).Equals(NormalizePath(Context.ProjectFile), ESearchCase::IgnoreCase);
 
-    // Omitted policy stays memory-only for legacy Pi clients. Never coerce JSON values.
+    // Recipe queries require an explicit boolean load_if_needed=false. Never coerce JSON values.
     bool bLoadIfNeeded = false;
     const TSharedPtr<FJsonValue>* LoadIfNeededValue = Body->Values.Find(TEXT("load_if_needed"));
-    const bool bLoadIfNeededValid = !LoadIfNeededValue ||
-        ((*LoadIfNeededValue).IsValid() && (*LoadIfNeededValue)->Type == EJson::Boolean && (*LoadIfNeededValue)->TryGetBool(bLoadIfNeeded));
+    const bool bLoadIfNeededValid = LoadIfNeededValue != nullptr && (*LoadIfNeededValue).IsValid() &&
+        (*LoadIfNeededValue)->Type == EJson::Boolean && (*LoadIfNeededValue)->TryGetBool(bLoadIfNeeded) && !bLoadIfNeeded;
     Request.bLoadIfNeeded = bLoadIfNeeded;
 
     const TSharedPtr<FJsonValue>* ViewValue = Body->Values.Find(TEXT("view"));

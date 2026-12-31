@@ -17,5 +17,5 @@ const result = await runBuildTool({ action: 'compile', project, engineRoot: proc
     }
     return { exitCode: 0, output: '' };
   },
-});
+}, { assertWritable: () => true, authorize: () => true });
 process.stdout.write(JSON.stringify(result));
