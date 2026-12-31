@@ -32401,7 +32401,7 @@ async function callTool(name6, input, options = {}) {
 }
 
 // mcp/server.mjs
-var SERVER_VERSION = "2.4.1" ? "2.4.1" : "0.0.0-dev";
+var SERVER_VERSION = "2.5.0" ? "2.5.0" : "0.0.0-dev";
 var { UE427_ROOT, UE427_IPC, UE427_MANIFEST, UE427_ARTIFACT_ROOT } = process.env;
 var engineRoot;
 if (UE427_ROOT !== void 0 && UE427_ROOT !== "") {

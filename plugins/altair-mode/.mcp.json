@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ue427": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/tools/ue427/bin/server.mjs"
+      ]
+    }
+  }
+}

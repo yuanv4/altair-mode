@@ -1,0 +1,19 @@
+{
+  "name": "altair-mode",
+  "version": "2.5.0",
+  "description": "Cross-host engineering workflows with one manual /altair-mode entry point, on-demand UE4.27 playbooks, reusable skills and principles, and an offline-first UE4.27 stdio MCP server.",
+  "author": {
+    "name": "yuanv4"
+  },
+  "homepage": "https://github.com/yuanv4/altair-mode",
+  "repository": "https://github.com/yuanv4/altair-mode",
+  "license": "MIT",
+  "keywords": [
+    "altair-mode",
+    "ue427",
+    "unreal-engine",
+    "mcp",
+    "skills",
+    "playbooks"
+  ]
+}
