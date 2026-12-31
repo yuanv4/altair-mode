@@ -5040,7 +5040,7 @@ var require_core2 = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     var id_1 = require_id();
     var ref_1 = require_ref();
-    var core2 = [
+    var core = [
       "$schema",
       "$id",
       "$defs",
@@ -5050,7 +5050,7 @@ var require_core2 = __commonJS({
       id_1.default,
       ref_1.default
     ];
-    exports.default = core2;
+    exports.default = core;
   }
 });
 
@@ -7918,7 +7918,7 @@ var require_json_schema_2019_09 = __commonJS({
     var metaSchema = require_schema();
     var applicator = require_applicator2();
     var content = require_content();
-    var core2 = require_core3();
+    var core = require_core3();
     var format = require_format3();
     var metadata = require_meta_data();
     var validation = require_validation2();
@@ -7929,7 +7929,7 @@ var require_json_schema_2019_09 = __commonJS({
         metaSchema,
         applicator,
         content,
-        core2,
+        core,
         with$data(this, format),
         metadata,
         with$data(this, validation)
@@ -18131,260 +18131,45 @@ function validateOpsArgs(args) {
   }
 }
 
-// src/contract/operations.mjs
-var ann = (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) => Object.freeze({ readOnlyHint, destructiveHint, idempotentHint, openWorldHint });
-var MCP_TOOL_ANNOTATIONS = Object.freeze({
-  // 7 read-only / offline observation tools
-  ue427_read: ann(true, false, true, false),
-  ue427_search: ann(true, false, true, false),
-  ue427_inspect_runtime: ann(true, false, true, false),
-  ue427_bridge: ann(true, false, true, false),
-  ue427_build: ann(true, false, true, false),
-  ue427_lookup: ann(true, false, true, false),
-  ue427_performance: ann(true, false, true, false),
-  // 1 load tool (memory-only asset loading / PostLoad side effects)
-  ue427_load: ann(false, false, false, false),
-  // 3 local side-effect / destructive tools (screenshot disk write / in-memory edit / persist)
-  ue427_screenshot: ann(false, true, false, false),
-  ue427_edit: ann(false, true, false, false),
-  ue427_save: ann(false, true, false, false),
-  // 5 execution / open-world / maintenance tools (play / compile / bridge maintain / native / python)
-  ue427_play: ann(false, true, false, true),
-  ue427_compile: ann(false, true, false, true),
-  ue427_bridge_maintain: ann(false, true, false, true),
-  ue427_native: ann(false, true, false, true),
-  ue427_python: ann(false, true, false, true)
-});
-var op = (opId3, mcpTool, effect, { layer = "core", wireOperation = null, viewOnly = false, requiresProject = false, requiresSession = false } = {}) => Object.freeze({ opId: opId3, mcpTool, effect, layer, wireOperation, viewOnly, requiresProject, requiresSession });
-var OPERATIONS = Object.freeze({
-  "read.offline": op("read.offline", "ue427_read", "offline", { viewOnly: true }),
-  "search.assets": op("search.assets", "ue427_search", "read", { wireOperation: "search_assets", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "search.inventory": op("search.inventory", "ue427_search", "offline", { viewOnly: true, requiresProject: true }),
-  "inspect.logs": op("inspect.logs", "ue427_inspect_runtime", "read", { wireOperation: "inspect_runtime", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "inspect.state": op("inspect.state", "ue427_inspect_runtime", "read", { wireOperation: "inspect_runtime", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "play.pie_status": op("play.pie_status", "ue427_inspect_runtime", "read", { wireOperation: "play_control", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "play.automation_list": op("play.automation_list", "ue427_inspect_runtime", "read", { wireOperation: "play_control", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "play.automation_status": op("play.automation_status", "ue427_inspect_runtime", "read", { wireOperation: "play_control", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "bridge.status": op("bridge.status", "ue427_bridge", "read", { wireOperation: "status", viewOnly: true, requiresProject: true }),
-  "bridge.preflight": op("bridge.preflight", "ue427_bridge", "read", { wireOperation: "status", viewOnly: true, requiresProject: true }),
-  "bridge.check": op("bridge.check", "ue427_bridge", "disk", { viewOnly: true, requiresProject: true }),
-  "bridge.verify": op("bridge.verify", "ue427_bridge", "read", { wireOperation: "status", viewOnly: true, requiresProject: true }),
-  "build.plan": op("build.plan", "ue427_build", "local_read", { viewOnly: true, requiresProject: true }),
-  "build.check": op("build.check", "ue427_build", "local_read", { viewOnly: true, requiresProject: true }),
-  "build.diagnose_log": op("build.diagnose_log", "ue427_build", "offline", { viewOnly: true }),
-  "lookup.request": op("lookup.request", "ue427_lookup", "read", { layer: "adapter", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "performance.verify": op("performance.verify", "ue427_performance", "offline", { layer: "adapter", viewOnly: true }),
-  "performance.summarize": op("performance.summarize", "ue427_performance", "offline", { layer: "adapter", viewOnly: true }),
-  "load.blueprint_structure": op("load.blueprint_structure", "ue427_load", "load", { wireOperation: "read_blueprint_structure", requiresProject: true, requiresSession: true }),
-  "load.data_structure": op("load.data_structure", "ue427_load", "load", { wireOperation: "read_data_structure", requiresProject: true, requiresSession: true }),
-  "load.material_structure": op("load.material_structure", "ue427_load", "load", { wireOperation: "read_material_structure", requiresProject: true, requiresSession: true }),
-  "load.graph": op("load.graph", "ue427_load", "load", { wireOperation: "discover_blueprint_graph", requiresProject: true, requiresSession: true }),
-  "inspect.screenshot": op("inspect.screenshot", "ue427_screenshot", "write_disk", { wireOperation: "inspect_runtime", requiresProject: true, requiresSession: true }),
-  "edit.create_blueprint": op("edit.create_blueprint", "ue427_edit", "write_memory", { wireOperation: "create_blueprint", requiresProject: true, requiresSession: true }),
-  "edit.blueprint_batch": op("edit.blueprint_batch", "ue427_edit", "write_memory", { wireOperation: "blueprint_batch", requiresProject: true, requiresSession: true }),
-  "edit.data_batch": op("edit.data_batch", "ue427_edit", "write_memory", { wireOperation: "data_batch", requiresProject: true, requiresSession: true }),
-  "edit.material_batch": op("edit.material_batch", "ue427_edit", "write_memory", { wireOperation: "material_batch", requiresProject: true, requiresSession: true }),
-  "edit.actor_batch": op("edit.actor_batch", "ue427_edit", "write_memory", { wireOperation: "actor_batch", requiresProject: true, requiresSession: true }),
-  "edit.save_packages": op("edit.save_packages", "ue427_save", "write_disk", { wireOperation: "save_packages", requiresProject: true, requiresSession: true }),
-  "play.pie_start": op("play.pie_start", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
-  "play.pie_stop": op("play.pie_stop", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
-  "play.automation_run": op("play.automation_run", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
-  "play.automation_stop": op("play.automation_stop", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
-  "build.compile": op("build.compile", "ue427_compile", "exec", { wireOperation: "live_coding", requiresProject: true }),
-  "bridge.prepare": op("bridge.prepare", "ue427_bridge_maintain", "exec", { requiresProject: true }),
-  "bridge.deploy": op("bridge.deploy", "ue427_bridge_maintain", "write_disk", { requiresProject: true }),
-  "bridge.ops_reload": op("bridge.ops_reload", "ue427_bridge_maintain", "exec", { layer: "bridge_substep", wireOperation: "ops_reload", requiresProject: true, requiresSession: true }),
-  "bridge.enable_project": op("bridge.enable_project", "ue427_bridge_maintain", "write_disk", { layer: "bridge_substep", requiresProject: true }),
-  "bridge.reopen": op("bridge.reopen", "ue427_bridge_maintain", "control", { layer: "bridge_substep", requiresProject: true }),
-  "native.query": op("native.query", "ue427_native", "exec", { wireOperation: "query", viewOnly: true, requiresProject: true, requiresSession: true }),
-  "native.action": op("native.action", "ue427_native", "exec", { layer: "adapter", wireOperation: "native_action", requiresProject: true, requiresSession: true }),
-  "python.exec": op("python.exec", "ue427_python", "exec", { wireOperation: "exec_python", requiresProject: true, requiresSession: true })
-});
+// src/build/build-runner.mjs
+import fs from "node:fs/promises";
+import path6 from "node:path";
+import os from "node:os";
+import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
 
-// src/reading/query-contract.mjs
+// src/editor-process.mjs
 import path from "node:path";
-
-// src/query/compiler.mjs
-import { createHash } from "node:crypto";
-var QUERY_VERSION = "ue427-cpp-query-v1";
-var QUERY_STATUS = Object.freeze({ success: 0, invalid_input: 1, budget: 2, cancelled: 3, execute: 4, serialization: 5 });
-var QueryError = class extends Error {
-  constructor(stage, code, message, offset) {
-    super(message);
-    this.name = "QueryError";
-    this.diagnostic = { stage, code, message, ...offset === void 0 ? {} : { offset } };
-  }
-};
-function canonicalValue(value2) {
-  if (Array.isArray(value2)) return value2.map(canonicalValue);
-  if (value2 && typeof value2 === "object") {
-    const sorted = {};
-    for (const key5 of Object.keys(value2).sort()) {
-      if (value2[key5] !== void 0) sorted[key5] = canonicalValue(value2[key5]);
-    }
-    return sorted;
-  }
+import { execFile, spawn } from "node:child_process";
+import { promisify as promisify2 } from "node:util";
+var exec = promisify2(execFile);
+var psQuote = (value2) => "'" + String(value2).replaceAll("'", "''") + "'";
+var encoded = (script) => ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")];
+async function probe(script) {
+  const { stdout } = await exec("powershell.exe", encoded(`$ErrorActionPreference='Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`), { windowsHide: true, maxBuffer: 2 * 1024 * 1024, timeout: 15e3 });
+  return stdout.trim() ? JSON.parse(stdout.replace(/^\uFEFF/, "")) : null;
+}
+async function registryEngine(association) {
+  return probe(`$a=${psQuote(association)}; $p=Get-ItemProperty -LiteralPath 'HKCU:\\SOFTWARE\\Epic Games\\Unreal Engine\\Builds' -ErrorAction SilentlyContinue; $v=$null; if($p){$v=$p.PSObject.Properties[$a].Value}; if(!$v){$p=Get-ItemProperty -LiteralPath ('HKLM:\\SOFTWARE\\EpicGames\\Unreal Engine\\'+$a) -ErrorAction SilentlyContinue; $v=$p.InstalledDirectory}; if($v){ConvertTo-Json -InputObject ([string]$v) -Compress}`);
+}
+async function editors() {
+  const value2 = await probe(`$p=@(Get-CimInstance Win32_Process -Filter "Name = 'UE4Editor.exe'" | Select-Object ProcessId,CommandLine,ExecutablePath); ConvertTo-Json -InputObject $p -Compress`);
+  if (!Array.isArray(value2)) throw new Error("Editor process probe did not return a process list");
   return value2;
 }
-function digest(value2) {
-  return createHash("sha256").update(typeof value2 === "string" ? value2 : JSON.stringify(value2)).digest("hex");
-}
-function queryIdentity(spec) {
-  return digest(canonicalValue({ version: spec.version, target: spec.target, parameters: spec.parameters, source: spec.source, limits: spec.limits, expectedRuntime: spec.expectedRuntime }));
-}
-function fail(code, message, offset) {
-  throw new QueryError("policy", code, message, offset);
-}
-var scalarTypes = /* @__PURE__ */ new Set(["number", "boolean", "string"]);
-var identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
-function validatePolicy(policy) {
-  if (!policy || typeof policy.id !== "string" || !policy.id || typeof policy.version !== "string" || !policy.types) fail("invalid_policy", "A versioned trusted API policy is required");
-  for (const [name6, type] of Object.entries(policy.types)) {
-    if (!identifier.test(name6) || typeof type.cppType !== "string" || !type.cppType || !type.members) fail("invalid_policy", `Invalid type ${name6}`);
-    for (const [member, signature] of Object.entries(type.members)) {
-      if (!identifier.test(member) || !identifier.test(signature.cppName ?? member) || signature.audited !== true || !["method", "field"].includes(signature.kind) || !scalarTypes.has(signature.result) || !Array.isArray(signature.parameters) || signature.parameters.some((p) => !scalarTypes.has(p)) || signature.kind === "field" && signature.parameters.length) fail("invalid_policy", `Member ${name6}.${member} must have an audited scalar signature`);
-    }
-  }
-  return policy;
-}
-var TOKEN_ID = /[A-Za-z_][A-Za-z0-9_]*/y;
-var TOKEN_NUM = /\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
-var TOKEN_OP = /&&|\|\||==|!=|<=|>=|[().,;!+*/%<>-]/y;
-function tokenize(source2) {
-  const tokens = [];
-  let i = 0;
-  while (i < source2.length) {
-    if (/\s/.test(source2[i])) {
-      i++;
-      continue;
-    }
-    const offset = i;
-    let m;
-    TOKEN_ID.lastIndex = i;
-    TOKEN_NUM.lastIndex = i;
-    TOKEN_OP.lastIndex = i;
-    if (m = TOKEN_ID.exec(source2)) tokens.push({ kind: "id", value: m[0], offset });
-    else if (m = TOKEN_NUM.exec(source2)) {
-      const value2 = Number(m[0]);
-      if (!Number.isFinite(value2)) throw new QueryError("parse", "number_range", "Number must be finite", i);
-      tokens.push({ kind: "number", value: value2, offset });
-    } else if (source2[i] === '"') {
-      let end = i + 1;
-      let escaped = false;
-      for (; end < source2.length; end++) {
-        if (!escaped && source2[end] === '"') break;
-        if (!escaped && source2[end] === "\\") escaped = true;
-        else escaped = false;
-      }
-      if (end === source2.length) throw new QueryError("parse", "string", "Unterminated string", i);
-      const raw2 = source2.slice(i, end + 1);
-      let value2;
-      try {
-        value2 = JSON.parse(raw2);
-      } catch {
-        throw new QueryError("parse", "string", "Strings use JSON escaping", i);
-      }
-      tokens.push({ kind: "string", value: value2, offset });
-      i = end + 1;
-      continue;
-    } else if (m = TOKEN_OP.exec(source2)) tokens.push({ kind: m[0], value: m[0], offset });
-    else throw new QueryError("parse", "token", `Unexpected token ${JSON.stringify(source2[i])}`, i);
-    i += m[0].length;
-  }
-  tokens.push({ kind: "eof", offset: i });
-  return tokens;
-}
-var precedence = { "||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6 };
-function compileQuery(spec, policy) {
-  validatePolicy(policy);
-  if (!spec || spec.version !== QUERY_VERSION) fail("query_version", `Expected ${QUERY_VERSION}`);
-  if (typeof spec.source !== "string" || !spec.source.trim() || spec.source.length > 65536) fail("source_size", "Source must contain 1..65536 characters");
-  const type = typeof spec.target?.type === "string" && Object.hasOwn(policy.types, spec.target.type) ? policy.types[spec.target.type] : null;
-  if (!type) fail("target_type", "Target type is not approved");
-  const tokens = tokenize(spec.source);
-  let index = 0, nodes = 0;
-  const peek = () => tokens[index];
-  function take(kind, value2) {
-    const t = peek();
-    if (t.kind !== kind || value2 !== void 0 && t.value !== value2) throw new QueryError("parse", "expected_token", `Expected ${value2 ?? kind}`, t.offset);
-    index++;
-    return t;
-  }
-  function node2(value2) {
-    if (++nodes > 2048) fail("complexity", "Query exceeds 2048 expression nodes");
-    return value2;
-  }
-  function expression(min = 0, depth = 0) {
-    if (depth > 64) fail("complexity", "Expression nesting exceeds 64");
-    let left;
-    const token = peek();
-    if (["number", "string"].includes(token.kind)) {
-      index++;
-      left = node2({ kind: "literal", type: token.kind, value: token.value });
-    } else if (token.kind === "id" && ["true", "false"].includes(token.value)) {
-      index++;
-      left = node2({ kind: "literal", type: "boolean", value: token.value === "true" });
-    } else if (token.kind === "(") {
-      take("(");
-      left = expression(0, depth + 1);
-      take(")");
-    } else if (["!", "-", "+"].includes(token.kind)) {
-      index++;
-      const operand = expression(7, depth + 1);
-      const expected = token.kind === "!" ? "boolean" : "number";
-      if (operand.type !== expected) fail("operand_type", `${token.kind} requires ${expected}`, token.offset);
-      left = node2({ kind: "unary", type: expected, op: token.kind, operand });
-    } else if (token.kind === "id" && token.value === "target") {
-      take("id", "target");
-      take(".");
-      const member = take("id");
-      const signature = Object.hasOwn(type.members, member.value) ? type.members[member.value] : null;
-      if (!signature) fail("unapproved_member", `Unapproved member ${member.value}`, member.offset);
-      const args = [];
-      if (signature.kind === "method") {
-        take("(");
-        if (peek().kind !== ")") {
-          do {
-            if (args.length) take(",");
-            args.push(expression(0, depth + 1));
-          } while (peek().kind === ",");
-        }
-        take(")");
-      }
-      if (args.length !== signature.parameters.length || args.some((a, i) => a.type !== signature.parameters[i])) fail("argument_type", `Invalid arguments to ${member.value}`, member.offset);
-      left = node2({ kind: "member", type: signature.result, name: member.value, args });
-    } else throw new QueryError("parse", "expression", "Expected a scalar literal, target member or scalar expression", token.offset);
-    while (Object.hasOwn(precedence, peek().kind) && precedence[peek().kind] >= min) {
-      const op2 = tokens[index++].kind;
-      const right = expression(precedence[op2] + 1, depth + 1);
-      const logical = ["&&", "||"].includes(op2);
-      const equal = ["==", "!="].includes(op2);
-      const comparison = ["<", ">", "<=", ">="].includes(op2);
-      if (left.type !== right.type || (logical ? left.type !== "boolean" : equal ? false : left.type !== "number")) fail("operand_type", `Incompatible operands for ${op2}`);
-      left = node2({ kind: "binary", type: logical || equal || comparison ? "boolean" : "number", op: op2, left, right });
-    }
-    return left;
-  }
-  const outputs = [], keys2 = /* @__PURE__ */ new Set();
-  while (peek().kind !== "eof") {
-    take("id", "emit");
-    take("(");
-    const key5 = take("string");
-    if (keys2.has(key5.value) || key5.value.length > 256) fail("output_key", "Output keys must be unique and at most 256 characters", key5.offset);
-    keys2.add(key5.value);
-    take(",");
-    const value2 = expression();
-    take(")");
-    take(";");
-    outputs.push({ key: key5.value, value: value2 });
-    if (outputs.length > 256) fail("output_count", "At most 256 output fields are allowed");
-  }
-  if (!outputs.length) fail("empty_query", "At least one emit is required");
-  return { version: QUERY_VERSION, queryHash: queryIdentity(spec), targetType: spec.target.type, policyId: policy.id, policyVersion: policy.version, policyHash: digest(policy), outputs, cost: nodes + outputs.length };
+async function reopen({ engineRoot: engineRoot2, project: project2 }) {
+  await new Promise((resolve10, reject) => {
+    const child = spawn(path.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.exe"), [project2], { detached: true, stdio: "ignore" });
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      resolve10();
+    });
+  });
 }
 
-// src/reading/query-contract.mjs
-import { createHash as createHash2 } from "node:crypto";
+// src/build/build-runner.mjs
+import { promisify as promisify3 } from "node:util";
+import { randomUUID as randomUUID3 } from "node:crypto";
 
 // src/snapshot.mjs
 var snapshot = (value2, depth = 0, path19 = "request", maxDepth = 5) => {
@@ -18526,7 +18311,7 @@ var OPERATION_EFFECTS = Object.freeze({
   cached_registry_subpaths: "read"
 });
 var OPERATION_CAPABILITIES = Object.freeze({ ops_reload: "ops_pack_v1", search_assets: "asset_index_search_v1", create_blueprint: "blueprint_create_v3", blueprint_batch: "blueprint_batch_v4", data_batch: "data_batch_typed_containers_v10", read_data_structure: "data_structure_typed_containers_v8", material_batch: "material_batch_v5", actor_batch: "actor_batch_v1", inspect_runtime: "runtime_inspect_v1", play_control: "play_control_v1", exec_python: "python_exec_v1", native_action: "native_action_v1", live_coding: "live_coding_v1", save_packages: "explicit_save_v1", read_material_structure: "material_structure_v4", read_blueprint_structure: "blueprint_structure_v3", discover_blueprint_graph: "blueprint_graph_discovery_v2" });
-var OPERATIONS2 = Object.freeze(Object.keys(OPERATION_EFFECTS));
+var OPERATIONS = Object.freeze(Object.keys(OPERATION_EFFECTS));
 function operationEffect(operation2, request) {
   if (!Object.hasOwn(OPERATION_EFFECTS, operation2)) throw new TypeError("unsupported bridge operation");
   if (operation2 === "inspect_runtime" && request?.runtime?.action === "screenshot") return "write";
@@ -18906,7 +18691,931 @@ function liveCapabilitiesFor(operation2 = "status", view = "full") {
   return contractFor(operation2, view)?.liveCapabilities ?? BASE_CAPABILITIES;
 }
 
+// src/errors.mjs
+var CODES = Object.freeze({
+  // Host transport and approval
+  approvalDenied: "approval_denied",
+  cancelled: "cancelled",
+  timeout: "timeout",
+  receiptMismatch: "receipt_mismatch",
+  inspectionRejected: "inspection_rejected",
+  editorBusy: "editor_busy",
+  invalidArgs: "invalid_args",
+  operationFailed: "operation_failed",
+  runtimeMismatch: "runtime_mismatch",
+  // Native bridge maintenance
+  serverBuildMismatch: "server_build_mismatch",
+  unsafePath: "unsafe_path",
+  invalidPackage: "invalid_package",
+  buildIdMismatch: "build_id_mismatch",
+  engineNotFound: "engine_not_found",
+  unsupportedEngine: "unsupported_engine",
+  invalidEngine: "invalid_engine",
+  engineChanged: "engine_changed",
+  unsafeCache: "unsafe_cache",
+  engineTargetRefused: "engine_target_refused",
+  invalidProject: "invalid_project",
+  processProbeFailed: "process_probe_failed",
+  sourceChanged: "source_changed",
+  cacheBusy: "cache_busy",
+  cacheChanged: "cache_changed",
+  targetChanged: "target_changed",
+  projectPluginConflict: "project_plugin_conflict",
+  duplicatePluginConflict: "duplicate_plugin_conflict",
+  deployBusy: "deploy_busy",
+  rollbackFailed: "rollback_failed",
+  buildFailed: "build_failed"
+});
+var MAX_ERROR_MESSAGE_BYTES = 4096;
+function withRecovery(error2, { published, operation: operation2, effect = operationEffect(operation2), requestId, receiptPath, receiptReceived = false }) {
+  const mayModify = effect !== "read";
+  error2.requestId = requestId;
+  error2.receiptPath = receiptPath;
+  error2.recovery = {
+    publication: published ? "published" : "not_published",
+    outcome: !published ? "not_executed" : receiptReceived ? "rejected" : "unknown",
+    mayHaveModifiedAsset: published && mayModify && !(receiptReceived && error2.report?.possibly_modified === false),
+    replayAllowed: false,
+    nextAction: !published ? "resolve_failure_before_new_request" : mayModify ? "check_original_receipt_then_inspect_current_state" : "check_original_receipt_before_new_read"
+  };
+  if (Buffer.byteLength(error2.message, "utf8") > MAX_ERROR_MESSAGE_BYTES) {
+    const bounded2 = (value2, limit) => Buffer.byteLength(value2, "utf8") <= limit ? value2 : Buffer.from(value2, "utf8").subarray(0, limit - 3).toString("utf8") + " [truncated]";
+    error2.message = `${bounded2(error2.message, 1024)}; message truncated; publication: ${error2.recovery.publication}; outcome: ${error2.recovery.outcome}; requestId: ${requestId}; receiptPath: ${bounded2(receiptPath, 2048)}; do not replay published edits`;
+  }
+  return error2;
+}
+function fail(code, message) {
+  throw Object.assign(new Error(message), { code });
+}
+
+// src/build/ue427-static-check.mjs
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { dirname as dirname3, extname as extname2, join as join4, relative as relative2, resolve as resolve3 } from "node:path";
+var UE5_FORBIDDEN_SYMBOLS = /\b(?:TObjectPtr\s*<|UWorldPartition|UMassEntitySubsystem|UNanite|FLumen|FIris|FTopLevelAssetPath|UAssetRegistrySubsystem|UE::Math::TVector)/;
+var EDITOR_ONLY_MODULES = Object.freeze(["UnrealEd", "UMGEditor", "BlueprintGraph", "EditorStyle", "Kismet", "AssetTools"]);
+var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", "Intermediate", "Binaries", "Saved", "DerivedDataCache", ".vs", ".idea"]);
+function walkFiles(dir2, pred, out = [], maxFiles = 5e3) {
+  if (!existsSync(dir2) || out.length >= maxFiles) return out;
+  for (const entry2 of readdirSync(dir2, { withFileTypes: true })) {
+    if (out.length >= maxFiles) break;
+    if (SKIP_DIRS.has(entry2.name)) continue;
+    const full = join4(dir2, entry2.name);
+    if (entry2.isDirectory()) walkFiles(full, pred, out, maxFiles);
+    else if (entry2.isFile() && pred(full)) out.push(full);
+  }
+  return out;
+}
+function stripCommentsPreserveLines(text40) {
+  let out = "";
+  let i = 0;
+  let inBlock = false;
+  let inLine = false;
+  let inString = false;
+  let quote = "";
+  while (i < text40.length) {
+    const ch = text40[i];
+    const next = text40[i + 1];
+    if (inLine) {
+      if (ch === "\n") {
+        inLine = false;
+        out += "\n";
+      } else out += " ";
+      i += 1;
+      continue;
+    }
+    if (inBlock) {
+      if (ch === "*" && next === "/") {
+        inBlock = false;
+        out += "  ";
+        i += 2;
+        continue;
+      }
+      out += ch === "\n" ? "\n" : " ";
+      i += 1;
+      continue;
+    }
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text40.length) {
+        out += next;
+        i += 2;
+        continue;
+      }
+      if (ch === quote) inString = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      inLine = true;
+      out += "  ";
+      i += 2;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inBlock = true;
+      out += "  ";
+      i += 2;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inString = true;
+      quote = ch;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+function lineNumberAt(text40, index) {
+  let line = 1;
+  for (let i = 0; i < index && i < text40.length; i += 1) {
+    if (text40[i] === "\n") line += 1;
+  }
+  return line;
+}
+function stripEditorGuardedBlocks(csText) {
+  const guardRe = /if\s*\([^)]*(?:Target\.bBuildEditor|Target\.Type\s*==\s*TargetType\.Editor)[^)]*\)/g;
+  let result = "";
+  let cursor = 0;
+  for (const match of csText.matchAll(guardRe)) {
+    const start = match.index;
+    if (start < cursor) continue;
+    result += csText.slice(cursor, start);
+    let i = start + match[0].length;
+    while (i < csText.length && /\s/.test(csText[i])) i += 1;
+    if (csText[i] === "{") {
+      let depth = 0;
+      while (i < csText.length) {
+        if (csText[i] === "{") depth += 1;
+        else if (csText[i] === "}") {
+          depth -= 1;
+          if (depth === 0) {
+            i += 1;
+            break;
+          }
+        }
+        i += 1;
+      }
+    } else {
+      const semi = csText.indexOf(";", i);
+      i = semi >= 0 ? semi + 1 : csText.length;
+    }
+    const skipped = csText.slice(start, i);
+    result += skipped.replace(/[^\n]/g, " ");
+    cursor = i;
+  }
+  result += csText.slice(cursor);
+  return result;
+}
+function checkUe427CppDirectory(rootDir, { baseDir = rootDir, maxFiles = 5e3, maxIssues = 200 } = {}) {
+  const files = walkFiles(rootDir, (p) => /\.(?:h|hpp|cpp|inl)$/i.test(p), [], maxFiles);
+  const issues = [];
+  let truncated = false;
+  const pushIssue = (issue2) => {
+    if (issues.length >= maxIssues) {
+      truncated = true;
+      return;
+    }
+    issues.push(issue2);
+  };
+  for (const file of files) {
+    const rel = relative2(baseDir, file).replace(/\\/g, "/");
+    const text40 = readFileSync(file, "utf8");
+    const stripped = stripCommentsPreserveLines(text40);
+    const lines = stripped.split(/\r?\n/);
+    const includeLines = [];
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      if (/^\s*#include\s+/.test(lines[idx])) {
+        includeLines.push({ line: idx + 1, text: lines[idx] });
+      }
+    }
+    const genIdx = includeLines.findIndex((item) => item.text.includes(".generated.h"));
+    if (genIdx >= 0 && genIdx !== includeLines.length - 1) {
+      pushIssue({
+        rule: "generated_header_order",
+        severity: "error",
+        file: rel,
+        line: includeLines[genIdx].line,
+        message: `${rel}: *.generated.h must be the last #include`
+      });
+    }
+    const ue5Match = UE5_FORBIDDEN_SYMBOLS.exec(stripped);
+    if (ue5Match) {
+      pushIssue({
+        rule: "ue5_forbidden_symbol",
+        severity: "error",
+        file: rel,
+        line: lineNumberAt(stripped, ue5Match.index),
+        message: `${rel}: contains forbidden UE5-only symbol (${ue5Match[0].trim()})`
+      });
+    }
+    const fgcMatch = /\b(?:class|struct)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+){1,3}:[^{;]*\bFGCObject\b/.exec(stripped);
+    if (fgcMatch && !/\bAddReferencedObjects\s*\(/.test(stripped)) {
+      pushIssue({
+        rule: "fgcobject_missing_add_referenced_objects",
+        severity: "error",
+        file: rel,
+        line: lineNumberAt(stripped, fgcMatch.index),
+        message: `${rel}: FGCObject subclass must declare AddReferencedObjects`
+      });
+    }
+  }
+  return { checkedFiles: files.length, issues, truncated };
+}
+function checkUe427ModuleBoundaries(rootDir, { baseDir = rootDir, allowEditorGuards = true, maxIssues = 200 } = {}) {
+  const manifests = walkFiles(rootDir, (p) => p.endsWith(".uplugin") || p.endsWith(".uproject"));
+  const issues = [];
+  let checkedBuildFiles = 0;
+  let truncated = false;
+  const pushIssue = (issue2) => {
+    if (issues.length >= maxIssues) {
+      truncated = true;
+      return;
+    }
+    issues.push(issue2);
+  };
+  for (const manifestPath of manifests) {
+    let manifest;
+    try {
+      manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    } catch {
+      continue;
+    }
+    const manifestDir = dirname3(manifestPath);
+    for (const mod of manifest.Modules ?? []) {
+      if (mod?.Type !== "Runtime" || typeof mod.Name !== "string") continue;
+      const buildCs = join4(manifestDir, "Source", mod.Name, `${mod.Name}.Build.cs`);
+      if (!existsSync(buildCs)) continue;
+      checkedBuildFiles += 1;
+      const rel = relative2(baseDir, buildCs).replace(/\\/g, "/");
+      const raw2 = readFileSync(buildCs, "utf8");
+      let stripped = stripCommentsPreserveLines(raw2);
+      if (allowEditorGuards) stripped = stripEditorGuardedBlocks(stripped);
+      for (const edMod of EDITOR_ONLY_MODULES) {
+        const modMatch = new RegExp(`["']${edMod}["']`).exec(stripped);
+        if (modMatch) {
+          pushIssue({
+            rule: "runtime_depends_on_editor_module",
+            severity: "error",
+            file: rel,
+            line: lineNumberAt(stripped, modMatch.index),
+            message: `${rel}: Runtime module depends on Editor-only ${edMod}`
+          });
+        }
+      }
+    }
+  }
+  return { checkedManifests: manifests.length, checkedBuildFiles, issues, truncated };
+}
+function checkUe427Project(projectPath2, { maxFiles = 5e3, maxIssues = 200 } = {}) {
+  if (typeof projectPath2 !== "string" || !projectPath2 || extname2(projectPath2).toLowerCase() !== ".uproject") {
+    throw new TypeError("projectPath must point to a .uproject file");
+  }
+  const resolved = resolve3(projectPath2);
+  if (!existsSync(resolved)) {
+    throw new Error(`Project file not found: ${resolved}`);
+  }
+  const projectDir = dirname3(resolved);
+  const issues = [];
+  let checkedFiles = 0;
+  let truncated = false;
+  for (const sub of ["Source", "Plugins"]) {
+    const dir2 = join4(projectDir, sub);
+    if (!existsSync(dir2)) continue;
+    const remaining = Math.max(0, maxIssues - issues.length);
+    const res = checkUe427CppDirectory(dir2, { baseDir: projectDir, maxFiles, maxIssues: remaining });
+    checkedFiles += res.checkedFiles;
+    issues.push(...res.issues);
+    if (res.truncated) truncated = true;
+  }
+  const modRes = checkUe427ModuleBoundaries(projectDir, {
+    baseDir: projectDir,
+    allowEditorGuards: true,
+    maxIssues: Math.max(0, maxIssues - issues.length)
+  });
+  issues.push(...modRes.issues);
+  if (modRes.truncated) truncated = true;
+  return {
+    ok: issues.length === 0,
+    project: resolved,
+    checkedFiles,
+    checkedManifests: modRes.checkedManifests,
+    checkedBuildFiles: modRes.checkedBuildFiles,
+    issues,
+    truncated
+  };
+}
+
+// src/build/build-diagnostics.mjs
+import { closeSync, constants as fsConstants2, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { isAbsolute as isAbsolute2, resolve as resolve4 } from "node:path";
+import { StringDecoder } from "node:string_decoder";
+var DEFAULT_MAX_DIAGNOSTICS = 100;
+var DEFAULT_MAX_LOG_BYTES = 64 * 1024 * 1024;
+var STREAM_CHUNK_BYTES = 64 * 1024;
+var SUCCESS_MARKER_RE = /Total execution time:|BUILD SUCCESS(?:FUL)?\b|AutomationTool exiting with ExitCode=0\b|Build succeeded/i;
+var SUMMARY_ONLY_PATTERNS = [
+  /^AutomationTool exiting with ExitCode=(?!0\b)/i,
+  /^UnrealHeaderTool failed\b/i,
+  /^BUILD FAILED\b/i,
+  /^RunUAT\.bat ERROR:/i,
+  /^LogInit: Display: Failure - /i,
+  /^LINK : fatal error LNK1120:/i
+];
+var MSVC_COMPILE_RE = /^(.+?)\((\d+)(?:,(\d+))?\)\s*:\s*(fatal error|error|warning)\s+([A-Z]+\d+)\s*:\s*(.+)$/;
+var UHT_FILE_ERROR_RE = /^(.+?\.h(?:pp)?)\((\d+)\)\s*:\s*(Error|Warning)\s*:\s*(.+)$/;
+var CLANG_COMPILE_RE = /^([A-Za-z]:[^:]+|[^:\s][^:]*\.(?:h|hpp|c|cc|cpp|cxx|mm|m)):(\d+):(\d+):\s*(fatal error|error|warning)\s*:\s*(.+)$/;
+var MSVC_LINK_RE = /^(.+?)\s*:\s*(fatal error|error|warning)\s+(LNK\d+)\s*:\s*(.+)$/;
+var LLD_LINK_RE = /^ld(?:\.lld)?\s*:\s*(error|warning)\s*:\s*(.+)$/i;
+var UE_LOG_RE = /^(?:\[[^\]]+\]\s*)*(Log[A-Za-z0-9_]+)\s*:\s*(Error|Warning)\s*:\s*(.+)$/;
+var UBT_ERROR_RE = /^(?:ERROR|Error)\s*:\s*(.+)$/;
+var GRADLE_TASK_FAIL_RE = /^>\s*Task\s+(:[^\s]+)\s+FAILED\b/;
+var GRADLE_FAILURE_RE = /^FAILURE:\s*Build failed with an exception\./;
+var KOTLIN_GRADLE_RE = /^e:\s*(.+?):\s*\((\d+),\s*(\d+)\):\s*(.+)$/;
+function isSummaryOnly(line) {
+  return SUMMARY_ONLY_PATTERNS.some((re) => re.test(line));
+}
+function classifyLogCategoryStage(category) {
+  if (/^LogCook/i.test(category) || /^LogPackage/i.test(category) || /^LogAsset/i.test(category)) return "cook";
+  if (/^LogLiveCoding/i.test(category)) return "live_coding";
+  if (/^LogBlueprint/i.test(category) || /^LogKismet/i.test(category)) return "cook";
+  return "uat";
+}
+function createBuildDiagnosticsParser({ exitCode = null, maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS } = {}) {
+  const diagnostics = [];
+  let truncated = false;
+  let firstCausalError = null;
+  let errorCount = 0;
+  let warningCount = 0;
+  let inUhtSection = false;
+  let sawLiveCoding = false;
+  let liveCodingSucceeded = false;
+  let sawSuccessMarker = false;
+  let lineNumber = 0;
+  const pushDiag = (entry2) => {
+    if (entry2.severity === "error") {
+      errorCount++;
+      if (!firstCausalError || firstCausalError.summaryOnly && !entry2.summaryOnly) firstCausalError = entry2;
+    } else if (entry2.severity === "warning") warningCount++;
+    if (diagnostics.length >= maxDiagnostics) {
+      truncated = true;
+      return;
+    }
+    diagnostics.push(entry2);
+  };
+  function feedLine(raw2) {
+    lineNumber += 1;
+    if (!sawSuccessMarker && SUCCESS_MARKER_RE.test(raw2)) sawSuccessMarker = true;
+    const line = raw2.trim();
+    if (!line) return;
+    if (/Parsing headers for\b|UnrealHeaderTool/i.test(line)) inUhtSection = true;
+    if (/Reflection code generated for\b|Building \d+ actions with/i.test(line)) inUhtSection = false;
+    if (/\bLive coding\b|LogLiveCoding/i.test(line)) {
+      sawLiveCoding = true;
+      if (/Live coding succeeded/i.test(line)) liveCodingSucceeded = true;
+    }
+    const summaryOnly = isSummaryOnly(line);
+    let m;
+    if (m = MSVC_LINK_RE.exec(line)) {
+      pushDiag({
+        stage: "link",
+        severity: m[2].includes("warning") ? "warning" : "error",
+        file: m[1].trim(),
+        line: null,
+        column: null,
+        code: m[3],
+        message: m[4].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = MSVC_COMPILE_RE.exec(line)) {
+      pushDiag({
+        stage: inUhtSection ? "uht" : "compile",
+        severity: m[4].includes("warning") ? "warning" : "error",
+        file: m[1].trim(),
+        line: Number.parseInt(m[2], 10),
+        column: m[3] ? Number.parseInt(m[3], 10) : null,
+        code: m[5],
+        message: m[6].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = UHT_FILE_ERROR_RE.exec(line)) {
+      pushDiag({
+        stage: "uht",
+        severity: m[3].toLowerCase() === "warning" ? "warning" : "error",
+        file: m[1].trim(),
+        line: Number.parseInt(m[2], 10),
+        column: null,
+        code: "UHT",
+        message: m[4].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = CLANG_COMPILE_RE.exec(line)) {
+      pushDiag({
+        stage: "compile",
+        severity: m[4].includes("warning") ? "warning" : "error",
+        file: m[1].trim(),
+        line: Number.parseInt(m[2], 10),
+        column: Number.parseInt(m[3], 10),
+        code: null,
+        message: m[5].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = LLD_LINK_RE.exec(line)) {
+      pushDiag({
+        stage: "link",
+        severity: m[1].toLowerCase() === "warning" ? "warning" : "error",
+        file: null,
+        line: null,
+        column: null,
+        code: "LLD",
+        message: m[2].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = KOTLIN_GRADLE_RE.exec(line)) {
+      pushDiag({
+        stage: "gradle",
+        severity: "error",
+        file: m[1].trim(),
+        line: Number.parseInt(m[2], 10),
+        column: Number.parseInt(m[3], 10),
+        code: "GRADLE",
+        message: m[4].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = GRADLE_TASK_FAIL_RE.exec(line)) {
+      pushDiag({
+        stage: "gradle",
+        severity: "error",
+        file: null,
+        line: null,
+        column: null,
+        code: "GRADLE_TASK",
+        message: `Task ${m[1]} FAILED`,
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (GRADLE_FAILURE_RE.test(line)) {
+      pushDiag({
+        stage: "gradle",
+        severity: "error",
+        file: null,
+        line: null,
+        column: null,
+        code: "GRADLE",
+        message: line,
+        rawLineNumber: lineNumber,
+        summaryOnly: true
+      });
+      return;
+    }
+    if (m = UE_LOG_RE.exec(line)) {
+      pushDiag({
+        stage: classifyLogCategoryStage(m[1]),
+        severity: m[2].toLowerCase() === "warning" ? "warning" : "error",
+        file: null,
+        line: null,
+        column: null,
+        code: m[1],
+        message: m[3].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (m = UBT_ERROR_RE.exec(line)) {
+      const stage = sawLiveCoding && /Live coding/i.test(line) ? "live_coding" : inUhtSection ? "uht" : "ubt";
+      pushDiag({
+        stage,
+        severity: "error",
+        file: null,
+        line: null,
+        column: null,
+        code: stage.toUpperCase(),
+        message: m[1].trim(),
+        rawLineNumber: lineNumber,
+        summaryOnly
+      });
+      return;
+    }
+    if (summaryOnly || /Live coding failed/i.test(line)) {
+      pushDiag({
+        stage: summaryOnly ? inUhtSection ? "uht" : "uat" : "live_coding",
+        severity: "error",
+        file: null,
+        line: null,
+        column: null,
+        code: summaryOnly ? null : "LIVE_CODING",
+        message: line,
+        rawLineNumber: lineNumber,
+        summaryOnly: true
+      });
+    }
+  }
+  function finish() {
+    const successMarker = liveCodingSucceeded || sawSuccessMarker;
+    const succeeded = errorCount === 0 && (exitCode == null ? successMarker : exitCode === 0);
+    const stage = firstCausalError ? firstCausalError.stage : succeeded ? "succeeded" : sawLiveCoding ? "live_coding" : "unknown";
+    const stripInternal = (d) => ({
+      stage: d.stage,
+      severity: d.severity,
+      file: d.file,
+      line: d.line,
+      column: d.column,
+      code: d.code,
+      message: d.message,
+      rawLineNumber: d.rawLineNumber
+    });
+    return {
+      stage,
+      succeeded,
+      exitCode,
+      firstCausalError: firstCausalError ? stripInternal(firstCausalError) : null,
+      errorCount,
+      warningCount,
+      diagnostics: diagnostics.map(stripInternal),
+      truncated
+    };
+  }
+  return { feedLine, finish };
+}
+function diagnoseBuildLogFile(logPath, { maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS, maxBytes = DEFAULT_MAX_LOG_BYTES, exitCode = null } = {}) {
+  if (typeof logPath !== "string" || !logPath || !isAbsolute2(logPath)) {
+    throw new TypeError("logPath must be an absolute file path");
+  }
+  const resolved = resolve4(logPath);
+  const pre = lstatSync(resolved, { bigint: true });
+  if (pre.isSymbolicLink() || !pre.isFile()) {
+    throw new Error(`Log path is not a regular file: ${resolved}`);
+  }
+  const openFlags = fsConstants2.O_RDONLY | (process.platform !== "win32" && typeof fsConstants2.O_NOFOLLOW === "number" ? fsConstants2.O_NOFOLLOW : 0);
+  const fd = openSync(resolved, openFlags);
+  try {
+    const st = fstatSync(fd, { bigint: true });
+    if (!st.isFile() || !sameFileIdentity(pre, st)) {
+      throw new Error(`Log path is not a regular file: ${resolved}`);
+    }
+    const logBytes = Number(st.size);
+    const limit = Math.min(logBytes, maxBytes);
+    const parser = createBuildDiagnosticsParser({ exitCode, maxDiagnostics });
+    const decoder2 = new StringDecoder("utf8");
+    const chunk = Buffer.allocUnsafe(Math.min(STREAM_CHUNK_BYTES, Math.max(1, limit)));
+    let remaining = limit;
+    let carry = "";
+    while (remaining > 0) {
+      const n = readSync(fd, chunk, 0, Math.min(chunk.length, remaining), null);
+      if (!n) break;
+      remaining -= n;
+      const text40 = carry + decoder2.write(chunk.subarray(0, n));
+      const parts = text40.split(/\r?\n/);
+      carry = parts.pop() ?? "";
+      for (const line of parts) parser.feedLine(line);
+    }
+    const tail = carry + decoder2.end();
+    if (tail) parser.feedLine(tail);
+    const logTruncated = limit - remaining < logBytes;
+    const result = parser.finish();
+    if (logTruncated && result.succeeded) {
+      result.succeeded = false;
+      result.stage = "unknown";
+    }
+    return { logPath: resolved, logBytes, logTruncated, ...result };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// src/build/build-lock.mjs
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { mkdir as mkdir2, rmdir } from "node:fs/promises";
+import { join as join5 } from "node:path";
+var guidance = "Check the owner, build processes and Live Coding receipt before manually clearing a stale lock. Do not retry automatically.";
+async function withBuildLock(project2, run2) {
+  const lockPath = `${project2}.ue427-build.lock`;
+  try {
+    await mkdir2(lockPath, { mode: 448 });
+  } catch (error2) {
+    if (error2.code !== "EEXIST") throw error2;
+    return {
+      action: "compile",
+      ok: false,
+      stage: "preflight",
+      errorCode: "build_in_progress",
+      lockPath,
+      message: `Project build lock exists at ${lockPath}. ${guidance}`
+    };
+  }
+  const owner = join5(lockPath, `pid-${process.pid}-${randomUUID2()}`);
+  await mkdir2(owner);
+  const lock = { owner, pending: false };
+  let result, failure3;
+  try {
+    result = await run2(lock);
+  } catch (error2) {
+    failure3 = error2 instanceof Error ? error2 : new Error(String(error2));
+  }
+  let warning;
+  if (lock.pending) {
+    warning = "Build completion is unknown.";
+  } else {
+    try {
+      await rmdir(owner);
+      await rmdir(lockPath);
+    } catch (error2) {
+      warning = `Could not release the original build lock (${error2.code}).`;
+    }
+  }
+  if (warning) {
+    const lockWarning = `${warning} Inspect ${lockPath}. ${guidance}`;
+    const details = { lockRetained: true, buildPending: lock.pending, lockPath, lockWarning };
+    if (failure3) throw Object.assign(
+      new Error(`${failure3.message} ${lockWarning}`, { cause: failure3 }),
+      failure3,
+      { name: failure3.name, code: failure3.code },
+      details
+    );
+    return { ...result, ...details };
+  }
+  if (failure3) throw failure3;
+  return result;
+}
+
+// src/contract/operations.mjs
+var ann = (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) => Object.freeze({ readOnlyHint, destructiveHint, idempotentHint, openWorldHint });
+var MCP_TOOL_ANNOTATIONS = Object.freeze({
+  // 7 read-only / offline observation tools
+  ue427_read: ann(true, false, true, false),
+  ue427_search: ann(true, false, true, false),
+  ue427_inspect_runtime: ann(true, false, true, false),
+  ue427_bridge: ann(true, false, true, false),
+  ue427_build: ann(true, false, true, false),
+  ue427_lookup: ann(true, false, true, false),
+  ue427_performance: ann(true, false, true, false),
+  // 1 load tool (memory-only asset loading / PostLoad side effects)
+  ue427_load: ann(false, false, false, false),
+  // 3 local side-effect / destructive tools (screenshot disk write / in-memory edit / persist)
+  ue427_screenshot: ann(false, true, false, false),
+  ue427_edit: ann(false, true, false, false),
+  ue427_save: ann(false, true, false, false),
+  // 5 execution / open-world / maintenance tools (play / compile / bridge maintain / native / python)
+  ue427_play: ann(false, true, false, true),
+  ue427_compile: ann(false, true, false, true),
+  ue427_bridge_maintain: ann(false, true, false, true),
+  ue427_native: ann(false, true, false, true),
+  ue427_python: ann(false, true, false, true)
+});
+var op = (opId3, mcpTool, effect, { layer = "core", wireOperation = null, viewOnly = false, requiresProject = false, requiresSession = false } = {}) => Object.freeze({ opId: opId3, mcpTool, effect, layer, wireOperation, viewOnly, requiresProject, requiresSession });
+var OPERATIONS2 = Object.freeze({
+  "read.offline": op("read.offline", "ue427_read", "offline", { viewOnly: true }),
+  "search.assets": op("search.assets", "ue427_search", "read", { wireOperation: "search_assets", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "search.inventory": op("search.inventory", "ue427_search", "offline", { viewOnly: true, requiresProject: true }),
+  "inspect.logs": op("inspect.logs", "ue427_inspect_runtime", "read", { wireOperation: "inspect_runtime", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "inspect.state": op("inspect.state", "ue427_inspect_runtime", "read", { wireOperation: "inspect_runtime", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "play.pie_status": op("play.pie_status", "ue427_inspect_runtime", "read", { wireOperation: "play_control", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "play.automation_list": op("play.automation_list", "ue427_inspect_runtime", "read", { wireOperation: "play_control", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "play.automation_status": op("play.automation_status", "ue427_inspect_runtime", "read", { wireOperation: "play_control", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "bridge.status": op("bridge.status", "ue427_bridge", "read", { wireOperation: "status", viewOnly: true, requiresProject: true }),
+  "bridge.preflight": op("bridge.preflight", "ue427_bridge", "read", { wireOperation: "status", viewOnly: true, requiresProject: true }),
+  "bridge.check": op("bridge.check", "ue427_bridge", "disk", { viewOnly: true, requiresProject: true }),
+  "bridge.verify": op("bridge.verify", "ue427_bridge", "read", { wireOperation: "status", viewOnly: true, requiresProject: true }),
+  "build.plan": op("build.plan", "ue427_build", "local_read", { viewOnly: true, requiresProject: true }),
+  "build.check": op("build.check", "ue427_build", "local_read", { viewOnly: true, requiresProject: true }),
+  "build.diagnose_log": op("build.diagnose_log", "ue427_build", "offline", { viewOnly: true }),
+  "lookup.request": op("lookup.request", "ue427_lookup", "read", { layer: "adapter", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "performance.verify": op("performance.verify", "ue427_performance", "offline", { layer: "adapter", viewOnly: true }),
+  "performance.summarize": op("performance.summarize", "ue427_performance", "offline", { layer: "adapter", viewOnly: true }),
+  "load.blueprint_structure": op("load.blueprint_structure", "ue427_load", "load", { wireOperation: "read_blueprint_structure", requiresProject: true, requiresSession: true }),
+  "load.data_structure": op("load.data_structure", "ue427_load", "load", { wireOperation: "read_data_structure", requiresProject: true, requiresSession: true }),
+  "load.material_structure": op("load.material_structure", "ue427_load", "load", { wireOperation: "read_material_structure", requiresProject: true, requiresSession: true }),
+  "load.graph": op("load.graph", "ue427_load", "load", { wireOperation: "discover_blueprint_graph", requiresProject: true, requiresSession: true }),
+  "inspect.screenshot": op("inspect.screenshot", "ue427_screenshot", "write_disk", { wireOperation: "inspect_runtime", requiresProject: true, requiresSession: true }),
+  "edit.create_blueprint": op("edit.create_blueprint", "ue427_edit", "write_memory", { wireOperation: "create_blueprint", requiresProject: true, requiresSession: true }),
+  "edit.blueprint_batch": op("edit.blueprint_batch", "ue427_edit", "write_memory", { wireOperation: "blueprint_batch", requiresProject: true, requiresSession: true }),
+  "edit.data_batch": op("edit.data_batch", "ue427_edit", "write_memory", { wireOperation: "data_batch", requiresProject: true, requiresSession: true }),
+  "edit.material_batch": op("edit.material_batch", "ue427_edit", "write_memory", { wireOperation: "material_batch", requiresProject: true, requiresSession: true }),
+  "edit.actor_batch": op("edit.actor_batch", "ue427_edit", "write_memory", { wireOperation: "actor_batch", requiresProject: true, requiresSession: true }),
+  "edit.save_packages": op("edit.save_packages", "ue427_save", "write_disk", { wireOperation: "save_packages", requiresProject: true, requiresSession: true }),
+  "play.pie_start": op("play.pie_start", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
+  "play.pie_stop": op("play.pie_stop", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
+  "play.automation_run": op("play.automation_run", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
+  "play.automation_stop": op("play.automation_stop", "ue427_play", "control", { wireOperation: "play_control", requiresProject: true, requiresSession: true }),
+  "build.compile": op("build.compile", "ue427_compile", "exec", { wireOperation: "live_coding", requiresProject: true }),
+  "bridge.prepare": op("bridge.prepare", "ue427_bridge_maintain", "exec", { requiresProject: true }),
+  "bridge.deploy": op("bridge.deploy", "ue427_bridge_maintain", "write_disk", { requiresProject: true }),
+  "bridge.ops_reload": op("bridge.ops_reload", "ue427_bridge_maintain", "exec", { layer: "bridge_substep", wireOperation: "ops_reload", requiresProject: true, requiresSession: true }),
+  "bridge.enable_project": op("bridge.enable_project", "ue427_bridge_maintain", "write_disk", { layer: "bridge_substep", requiresProject: true }),
+  "bridge.reopen": op("bridge.reopen", "ue427_bridge_maintain", "control", { layer: "bridge_substep", requiresProject: true }),
+  "native.query": op("native.query", "ue427_native", "exec", { wireOperation: "query", viewOnly: true, requiresProject: true, requiresSession: true }),
+  "native.action": op("native.action", "ue427_native", "exec", { layer: "adapter", wireOperation: "native_action", requiresProject: true, requiresSession: true }),
+  "python.exec": op("python.exec", "ue427_python", "exec", { wireOperation: "exec_python", requiresProject: true, requiresSession: true })
+});
+
 // src/reading/query-contract.mjs
+import path2 from "node:path";
+
+// src/query/compiler.mjs
+import { createHash } from "node:crypto";
+var QUERY_VERSION = "ue427-cpp-query-v1";
+var QUERY_STATUS = Object.freeze({ success: 0, invalid_input: 1, budget: 2, cancelled: 3, execute: 4, serialization: 5 });
+var QueryError = class extends Error {
+  constructor(stage, code, message, offset) {
+    super(message);
+    this.name = "QueryError";
+    this.diagnostic = { stage, code, message, ...offset === void 0 ? {} : { offset } };
+  }
+};
+function canonicalValue(value2) {
+  if (Array.isArray(value2)) return value2.map(canonicalValue);
+  if (value2 && typeof value2 === "object") {
+    const sorted = {};
+    for (const key5 of Object.keys(value2).sort()) {
+      if (value2[key5] !== void 0) sorted[key5] = canonicalValue(value2[key5]);
+    }
+    return sorted;
+  }
+  return value2;
+}
+function digest(value2) {
+  return createHash("sha256").update(typeof value2 === "string" ? value2 : JSON.stringify(value2)).digest("hex");
+}
+function queryIdentity(spec) {
+  return digest(canonicalValue({ version: spec.version, target: spec.target, parameters: spec.parameters, source: spec.source, limits: spec.limits, expectedRuntime: spec.expectedRuntime }));
+}
+function fail2(code, message, offset) {
+  throw new QueryError("policy", code, message, offset);
+}
+var scalarTypes = /* @__PURE__ */ new Set(["number", "boolean", "string"]);
+var identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function validatePolicy(policy) {
+  if (!policy || typeof policy.id !== "string" || !policy.id || typeof policy.version !== "string" || !policy.types) fail2("invalid_policy", "A versioned trusted API policy is required");
+  for (const [name6, type] of Object.entries(policy.types)) {
+    if (!identifier.test(name6) || typeof type.cppType !== "string" || !type.cppType || !type.members) fail2("invalid_policy", `Invalid type ${name6}`);
+    for (const [member, signature] of Object.entries(type.members)) {
+      if (!identifier.test(member) || !identifier.test(signature.cppName ?? member) || signature.audited !== true || !["method", "field"].includes(signature.kind) || !scalarTypes.has(signature.result) || !Array.isArray(signature.parameters) || signature.parameters.some((p) => !scalarTypes.has(p)) || signature.kind === "field" && signature.parameters.length) fail2("invalid_policy", `Member ${name6}.${member} must have an audited scalar signature`);
+    }
+  }
+  return policy;
+}
+var TOKEN_ID = /[A-Za-z_][A-Za-z0-9_]*/y;
+var TOKEN_NUM = /\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
+var TOKEN_OP = /&&|\|\||==|!=|<=|>=|[().,;!+*/%<>-]/y;
+function tokenize(source2) {
+  const tokens = [];
+  let i = 0;
+  while (i < source2.length) {
+    if (/\s/.test(source2[i])) {
+      i++;
+      continue;
+    }
+    const offset = i;
+    let m;
+    TOKEN_ID.lastIndex = i;
+    TOKEN_NUM.lastIndex = i;
+    TOKEN_OP.lastIndex = i;
+    if (m = TOKEN_ID.exec(source2)) tokens.push({ kind: "id", value: m[0], offset });
+    else if (m = TOKEN_NUM.exec(source2)) {
+      const value2 = Number(m[0]);
+      if (!Number.isFinite(value2)) throw new QueryError("parse", "number_range", "Number must be finite", i);
+      tokens.push({ kind: "number", value: value2, offset });
+    } else if (source2[i] === '"') {
+      let end = i + 1;
+      let escaped = false;
+      for (; end < source2.length; end++) {
+        if (!escaped && source2[end] === '"') break;
+        if (!escaped && source2[end] === "\\") escaped = true;
+        else escaped = false;
+      }
+      if (end === source2.length) throw new QueryError("parse", "string", "Unterminated string", i);
+      const raw2 = source2.slice(i, end + 1);
+      let value2;
+      try {
+        value2 = JSON.parse(raw2);
+      } catch {
+        throw new QueryError("parse", "string", "Strings use JSON escaping", i);
+      }
+      tokens.push({ kind: "string", value: value2, offset });
+      i = end + 1;
+      continue;
+    } else if (m = TOKEN_OP.exec(source2)) tokens.push({ kind: m[0], value: m[0], offset });
+    else throw new QueryError("parse", "token", `Unexpected token ${JSON.stringify(source2[i])}`, i);
+    i += m[0].length;
+  }
+  tokens.push({ kind: "eof", offset: i });
+  return tokens;
+}
+var precedence = { "||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6 };
+function compileQuery(spec, policy) {
+  validatePolicy(policy);
+  if (!spec || spec.version !== QUERY_VERSION) fail2("query_version", `Expected ${QUERY_VERSION}`);
+  if (typeof spec.source !== "string" || !spec.source.trim() || spec.source.length > 65536) fail2("source_size", "Source must contain 1..65536 characters");
+  const type = typeof spec.target?.type === "string" && Object.hasOwn(policy.types, spec.target.type) ? policy.types[spec.target.type] : null;
+  if (!type) fail2("target_type", "Target type is not approved");
+  const tokens = tokenize(spec.source);
+  let index = 0, nodes = 0;
+  const peek = () => tokens[index];
+  function take(kind, value2) {
+    const t = peek();
+    if (t.kind !== kind || value2 !== void 0 && t.value !== value2) throw new QueryError("parse", "expected_token", `Expected ${value2 ?? kind}`, t.offset);
+    index++;
+    return t;
+  }
+  function node2(value2) {
+    if (++nodes > 2048) fail2("complexity", "Query exceeds 2048 expression nodes");
+    return value2;
+  }
+  function expression(min = 0, depth = 0) {
+    if (depth > 64) fail2("complexity", "Expression nesting exceeds 64");
+    let left;
+    const token = peek();
+    if (["number", "string"].includes(token.kind)) {
+      index++;
+      left = node2({ kind: "literal", type: token.kind, value: token.value });
+    } else if (token.kind === "id" && ["true", "false"].includes(token.value)) {
+      index++;
+      left = node2({ kind: "literal", type: "boolean", value: token.value === "true" });
+    } else if (token.kind === "(") {
+      take("(");
+      left = expression(0, depth + 1);
+      take(")");
+    } else if (["!", "-", "+"].includes(token.kind)) {
+      index++;
+      const operand = expression(7, depth + 1);
+      const expected = token.kind === "!" ? "boolean" : "number";
+      if (operand.type !== expected) fail2("operand_type", `${token.kind} requires ${expected}`, token.offset);
+      left = node2({ kind: "unary", type: expected, op: token.kind, operand });
+    } else if (token.kind === "id" && token.value === "target") {
+      take("id", "target");
+      take(".");
+      const member = take("id");
+      const signature = Object.hasOwn(type.members, member.value) ? type.members[member.value] : null;
+      if (!signature) fail2("unapproved_member", `Unapproved member ${member.value}`, member.offset);
+      const args = [];
+      if (signature.kind === "method") {
+        take("(");
+        if (peek().kind !== ")") {
+          do {
+            if (args.length) take(",");
+            args.push(expression(0, depth + 1));
+          } while (peek().kind === ",");
+        }
+        take(")");
+      }
+      if (args.length !== signature.parameters.length || args.some((a, i) => a.type !== signature.parameters[i])) fail2("argument_type", `Invalid arguments to ${member.value}`, member.offset);
+      left = node2({ kind: "member", type: signature.result, name: member.value, args });
+    } else throw new QueryError("parse", "expression", "Expected a scalar literal, target member or scalar expression", token.offset);
+    while (Object.hasOwn(precedence, peek().kind) && precedence[peek().kind] >= min) {
+      const op2 = tokens[index++].kind;
+      const right = expression(precedence[op2] + 1, depth + 1);
+      const logical = ["&&", "||"].includes(op2);
+      const equal = ["==", "!="].includes(op2);
+      const comparison = ["<", ">", "<=", ">="].includes(op2);
+      if (left.type !== right.type || (logical ? left.type !== "boolean" : equal ? false : left.type !== "number")) fail2("operand_type", `Incompatible operands for ${op2}`);
+      left = node2({ kind: "binary", type: logical || equal || comparison ? "boolean" : "number", op: op2, left, right });
+    }
+    return left;
+  }
+  const outputs = [], keys2 = /* @__PURE__ */ new Set();
+  while (peek().kind !== "eof") {
+    take("id", "emit");
+    take("(");
+    const key5 = take("string");
+    if (keys2.has(key5.value) || key5.value.length > 256) fail2("output_key", "Output keys must be unique and at most 256 characters", key5.offset);
+    keys2.add(key5.value);
+    take(",");
+    const value2 = expression();
+    take(")");
+    take(";");
+    outputs.push({ key: key5.value, value: value2 });
+    if (outputs.length > 256) fail2("output_count", "At most 256 output fields are allowed");
+  }
+  if (!outputs.length) fail2("empty_query", "At least one emit is required");
+  return { version: QUERY_VERSION, queryHash: queryIdentity(spec), targetType: spec.target.type, policyId: policy.id, policyVersion: policy.version, policyHash: digest(policy), outputs, cost: nodes + outputs.length };
+}
+
+// src/reading/query-contract.mjs
+import { createHash as createHash2 } from "node:crypto";
 var QUERY_VERSION2 = "ue427-cpp-query-v1";
 var QUERY_CAPABILITY = "cpp_query_v1";
 var QUERY_POLICY = "ue427-read-policy-v1";
@@ -18930,7 +19639,7 @@ function recipeQueryPlan(recipeId) {
 function queryArtifact(input, build = BUILD_ID) {
   const artifact = snapshot(input, 0, "query artifact", 8);
   exact(artifact, ["path", "sha256", "engine", "bridge", "toolchain", "policy"], "query artifact");
-  if (!text(artifact.path) || !path.isAbsolute(artifact.path) || !artifact.path.toLowerCase().endsWith(".dll") || !hash(artifact.sha256) || !text(artifact.engine) || !QUERY_READ_BUILDS.includes(build) || artifact.bridge !== build || !text(artifact.toolchain) || !text(artifact.policy)) throw new TypeError("Query artifact requires a complete approved runtime identity");
+  if (!text(artifact.path) || !path2.isAbsolute(artifact.path) || !artifact.path.toLowerCase().endsWith(".dll") || !hash(artifact.sha256) || !text(artifact.engine) || !QUERY_READ_BUILDS.includes(build) || artifact.bridge !== build || !text(artifact.toolchain) || !text(artifact.policy)) throw new TypeError("Query artifact requires a complete approved runtime identity");
   return Object.freeze(artifact);
 }
 function querySelection(input, build = BUILD_ID) {
@@ -18942,7 +19651,7 @@ function querySelection(input, build = BUILD_ID) {
 function queryRequestData(input, build = BUILD_ID) {
   const value2 = snapshot(input, 0, "query request", 10);
   exact(value2, ["operation", "view", "project", "asset", "session", "query", "parameters", "loadIfNeeded"], "query request");
-  if (value2.operation !== "query" || value2.view !== "query" || !text(value2.project) || !path.isAbsolute(value2.project) || !value2.project.toLowerCase().endsWith(".uproject") || !text(value2.asset) || !/^\/(?:[^\s./\\]+\/)*[^\s./\\]+$/.test(value2.asset) || value2.session !== void 0 && !text(value2.session) || value2.loadIfNeeded !== void 0 && value2.loadIfNeeded !== false) throw new TypeError("Invalid resident query request");
+  if (value2.operation !== "query" || value2.view !== "query" || !text(value2.project) || !path2.isAbsolute(value2.project) || !value2.project.toLowerCase().endsWith(".uproject") || !text(value2.asset) || !/^\/(?:[^\s./\\]+\/)*[^\s./\\]+$/.test(value2.asset) || value2.session !== void 0 && !text(value2.session) || value2.loadIfNeeded !== void 0 && value2.loadIfNeeded !== false) throw new TypeError("Invalid resident query request");
   if (!plain(value2.parameters)) throw new TypeError("Invalid query parameters");
   if (value2.parameters.loadIfNeeded !== void 0 && value2.parameters.loadIfNeeded !== false) throw new TypeError("Queries never load assets");
   const query = querySelection(value2.query, build);
@@ -18967,6 +19676,7 @@ function queryDiagnostic(phase, code, message, extra = {}) {
 }
 
 // src/live-policy.mjs
+var ACTIVE_WIRE_OPERATIONS = new Set(Object.values(OPERATIONS2).map((spec) => spec.wireOperation).filter(Boolean));
 function liveRefusal(stage, facts) {
   const operation2 = Object.hasOwn(facts, "operation") ? facts.operation : void 0;
   const view = Object.hasOwn(facts, "view") ? facts.view : void 0;
@@ -18988,6 +19698,9 @@ function liveRefusal(stage, facts) {
   }
   if (stage === "publish" && loadIfNeeded && (operation2 === "read" || operation2 === "inspect_niagara" || operation2 === "inspect" && ["full", "defaults", "functions", "data", "material"].includes(view))) {
     return { reason: "loading", message: "asset_loading_disabled_pending_registry_synchronization; request not published" };
+  }
+  if (stage === "publish" && !ACTIVE_WIRE_OPERATIONS.has(operation2)) {
+    return { reason: "legacy_read_disabled", message: "legacy_read_operation_disabled; request not published" };
   }
   return null;
 }
@@ -19168,7 +19881,7 @@ function sameDataScalarContainerValue(a, b) {
 var object5 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
 var exact3 = (value2, required2, optional3 = []) => object5(value2) && required2.every((key5) => Object.hasOwn(value2, key5)) && Object.keys(value2).every((key5) => required2.includes(key5) || optional3.includes(key5));
 var text3 = (value2, max) => typeof value2 === "string" && value2.length > 0 && value2.length <= max && value2.trim() === value2 && !/[\x00-\x1f\x7f-\x9f]/.test(value2);
-var path2 = (value2) => text3(value2, 1024) && value2.startsWith("/");
+var path3 = (value2) => text3(value2, 1024) && value2.startsWith("/");
 var guid2 = (value2) => typeof value2 === "string" && /^[0-9a-f]{32}$/.test(value2) && /[1-9a-f]/.test(value2);
 function dataStructValue(value2, counter = { work: 0 }, depth = 0) {
   if (++counter.work > 512 || depth > 4 || !object5(value2)) return false;
@@ -19177,12 +19890,12 @@ function dataStructValue(value2, counter = { work: 0 }, depth = 0) {
     return counter.work <= 512;
   }
   if (value2.type !== "struct") return dataScalarValue(value2);
-  if (!exact3(value2, ["type", "structPath", "fields"], ["structGuid"]) || !path2(value2.structPath) || Object.hasOwn(value2, "structGuid") && !guid2(value2.structGuid) || !object5(value2.fields)) return false;
+  if (!exact3(value2, ["type", "structPath", "fields"], ["structGuid"]) || !path3(value2.structPath) || Object.hasOwn(value2, "structGuid") && !guid2(value2.structGuid) || !object5(value2.fields)) return false;
   const keys2 = Object.keys(value2.fields);
   if (keys2.length < 1 || keys2.length > 16 || new Set(keys2.map((key5) => key5.toLowerCase())).size !== keys2.length) return false;
   return keys2.every((key5) => {
     const field2 = value2.fields[key5];
-    return text3(key5, 256) && exact3(field2, ["owner", "value"], ["fieldGuid"]) && path2(field2.owner) && Object.hasOwn(value2, "structGuid") === Object.hasOwn(field2, "fieldGuid") && (!Object.hasOwn(field2, "fieldGuid") || guid2(field2.fieldGuid)) && dataStructValue(field2.value, counter, depth + 1);
+    return text3(key5, 256) && exact3(field2, ["owner", "value"], ["fieldGuid"]) && path3(field2.owner) && Object.hasOwn(value2, "structGuid") === Object.hasOwn(field2, "fieldGuid") && (!Object.hasOwn(field2, "fieldGuid") || guid2(field2.fieldGuid)) && dataStructValue(field2.value, counter, depth + 1);
   });
 }
 function sameDataStructShape(a, b) {
@@ -19196,7 +19909,7 @@ function sameDataStructShape(a, b) {
 // src/data/data-container.mjs
 var object6 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
 var integer2 = (value2) => Number.isInteger(value2) && value2 >= -2147483648 && value2 <= 2147483647 && !Object.is(value2, -0);
-var path3 = (value2) => typeof value2 === "string" && value2.length > 0 && value2.length <= 1024 && value2.trim() === value2 && value2.startsWith("/") && !/[\x00-\x1f\x7f-\x9f]/.test(value2);
+var path4 = (value2) => typeof value2 === "string" && value2.length > 0 && value2.length <= 1024 && value2.trim() === value2 && value2.startsWith("/") && !/[\x00-\x1f\x7f-\x9f]/.test(value2);
 var guid3 = (value2) => typeof value2 === "string" && /^[0-9a-f]{32}$/.test(value2) && /[1-9a-f]/.test(value2);
 var pair = (value2) => object6(value2) && Object.keys(value2).length === 2 && Object.hasOwn(value2, "key") && Object.hasOwn(value2, "value") && integer2(value2.key);
 function dataContainerValue(value2) {
@@ -19204,7 +19917,7 @@ function dataContainerValue(value2) {
   if (!object6(value2) || !Object.hasOwn(value2, "type") || !Object.hasOwn(value2, "values") || !Array.isArray(value2.values) || value2.values.length > 64 || Object.keys(value2.values).length !== value2.values.length) return false;
   const isStruct = value2.type === "struct_array" || value2.type === "int_struct_map";
   if (isStruct) {
-    if (Object.keys(value2).length !== (Object.hasOwn(value2, "structGuid") ? 4 : 3) || !Object.hasOwn(value2, "structPath") || Object.keys(value2).some((key5) => !["type", "values", "structPath", "structGuid"].includes(key5)) || !path3(value2.structPath) || Object.hasOwn(value2, "structGuid") && !guid3(value2.structGuid)) return false;
+    if (Object.keys(value2).length !== (Object.hasOwn(value2, "structGuid") ? 4 : 3) || !Object.hasOwn(value2, "structPath") || Object.keys(value2).some((key5) => !["type", "values", "structPath", "structGuid"].includes(key5)) || !path4(value2.structPath) || Object.hasOwn(value2, "structGuid") && !guid3(value2.structGuid)) return false;
     const counter = { work: 0 }, matches2 = (item) => object6(item) && item.type === "struct" && item.structPath === value2.structPath && item.structGuid === value2.structGuid && dataStructValue(item, counter);
     if (value2.type === "struct_array") return value2.values.every(matches2);
     return value2.values.every((entry2) => pair(entry2) && matches2(entry2.value)) && new Set(value2.values.map((entry2) => entry2.key)).size === value2.values.length;
@@ -19266,15 +19979,15 @@ function sameDataRowValue(actual, expected) {
 // src/data/data-batch.mjs
 var exact4 = (v, required2, optional3 = []) => v && typeof v === "object" && !Array.isArray(v) && required2.every((k) => Object.hasOwn(v, k)) && Object.keys(v).every((k) => required2.includes(k) || optional3.includes(k));
 var text6 = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max && v.trim() === v && !/[\x00-\x1f\x7f-\x9f]/.test(v);
-var path4 = (v) => text6(v, 1024) && v.startsWith("/");
+var path5 = (v) => text6(v, 1024) && v.startsWith("/");
 var guid5 = (v) => typeof v === "string" && /^[0-9a-f]{32}$/.test(v) && /[1-9a-f]/.test(v);
 function target(v) {
-  if (!exact4(v, ["field", "owner"], ["row", "rowStruct", "rowStructGuid", "fieldGuid"]) || !text6(v.field, 256) || !path4(v.owner)) return false;
+  if (!exact4(v, ["field", "owner"], ["row", "rowStruct", "rowStructGuid", "fieldGuid"]) || !text6(v.field, 256) || !path5(v.owner)) return false;
   if (!Object.hasOwn(v, "row")) return !["rowStruct", "rowStructGuid", "fieldGuid"].some((k) => Object.hasOwn(v, k));
-  if (!text6(v.row, 256) || !path4(v.rowStruct)) return false;
+  if (!text6(v.row, 256) || !path5(v.rowStruct)) return false;
   return Object.hasOwn(v, "rowStructGuid") === Object.hasOwn(v, "fieldGuid") && (!Object.hasOwn(v, "fieldGuid") || guid5(v.rowStructGuid) && guid5(v.fieldGuid));
 }
-var rowTarget = (v) => exact4(v, ["row", "rowStruct"], ["rowStructGuid"]) && text6(v.row, 256) && v.row.toLowerCase() !== "none" && path4(v.rowStruct) && (!Object.hasOwn(v, "rowStructGuid") || guid5(v.rowStructGuid));
+var rowTarget = (v) => exact4(v, ["row", "rowStruct"], ["rowStructGuid"]) && text6(v.row, 256) && v.row.toLowerCase() !== "none" && path5(v.rowStruct) && (!Object.hasOwn(v, "rowStructGuid") || guid5(v.rowStructGuid));
 function parseDataBatch(input) {
   preflightBatchDescriptor(input);
   const batch = snapshot(input, 0, "data batch", 32);
@@ -19362,7 +20075,7 @@ var identifier2 = (value2) => typeof value2 === "string" && /^[A-Za-z_][A-Za-z0-
 var text8 = (value2, max, allowEmpty = false) => typeof value2 === "string" && (allowEmpty || value2.length > 0) && value2.length <= max && value2.trim() === value2 && !/[\x00-\x1f\x7f-\x9f]/.test(value2);
 var exact6 = (value2, required2, optional3 = []) => value2 && typeof value2 === "object" && !Array.isArray(value2) && required2.every((k) => Object.hasOwn(value2, k)) && Object.keys(value2).every((k) => required2.includes(k) || optional3.includes(k));
 var exactFloat = (value2) => typeof value2 === "number" && Number.isFinite(value2) && Number.isFinite(Math.fround(value2)) && Math.fround(value2) === value2 && !Object.is(value2, -0);
-var fail2 = (msg) => {
+var fail3 = (msg) => {
   throw new TypeError(msg);
 };
 function actorSelector(value2) {
@@ -19386,36 +20099,36 @@ function actorScalar(value2) {
 function parseActorBatch(input) {
   preflightBatchDescriptor(input, { label: "actor batch" });
   const value2 = snapshot(input, 0, "actor batch", 32);
-  if (!exact6(value2, ["expectedDirty", "operations"]) || typeof value2.expectedDirty !== "boolean" || !Array.isArray(value2.operations) || value2.operations.length < 1 || value2.operations.length > 64) fail2("invalid actor batch");
+  if (!exact6(value2, ["expectedDirty", "operations"]) || typeof value2.expectedDirty !== "boolean" || !Array.isArray(value2.operations) || value2.operations.length < 1 || value2.operations.length > 64) fail3("invalid actor batch");
   const seen = /* @__PURE__ */ new Set();
   for (const op2 of value2.operations) {
-    if (!op2 || typeof op2 !== "object" || Array.isArray(op2) || !identifier2(op2.opId) || seen.has(op2.opId)) fail2("invalid actor batch operation");
+    if (!op2 || typeof op2 !== "object" || Array.isArray(op2) || !identifier2(op2.opId) || seen.has(op2.opId)) fail3("invalid actor batch operation");
     seen.add(op2.opId);
     if (op2.op === "set_transform") {
-      if (!exact6(op2, ["opId", "op", "actor", "space", "expected", "value"]) || !actorSelector(op2.actor) || !["relative", "world"].includes(op2.space) || !actorTransformValue(op2.expected) || !actorTransformValue(op2.value)) fail2("invalid actor set_transform");
+      if (!exact6(op2, ["opId", "op", "actor", "space", "expected", "value"]) || !actorSelector(op2.actor) || !["relative", "world"].includes(op2.space) || !actorTransformValue(op2.expected) || !actorTransformValue(op2.value)) fail3("invalid actor set_transform");
     } else if (op2.op === "set_property") {
-      if (!exact6(op2, ["opId", "op", "actor", "property", "expected", "value"], ["component"]) || !actorSelector(op2.actor) || op2.component !== void 0 && !text8(op2.component, 1024) || !text8(op2.property, 256) || !actorScalar(op2.expected) || !actorScalar(op2.value) || op2.expected.type !== op2.value.type || op2.expected.enumPath !== op2.value.enumPath) fail2("invalid actor set_property");
+      if (!exact6(op2, ["opId", "op", "actor", "property", "expected", "value"], ["component"]) || !actorSelector(op2.actor) || op2.component !== void 0 && !text8(op2.component, 1024) || !text8(op2.property, 256) || !actorScalar(op2.expected) || !actorScalar(op2.value) || op2.expected.type !== op2.value.type || op2.expected.enumPath !== op2.value.enumPath) fail3("invalid actor set_property");
     } else if (op2.op === "set_attachment") {
-      if (!exact6(op2, ["opId", "op", "actor"], ["expectedParent", "parent", "expectedSocket", "socket", "keepWorldTransform"]) || !actorSelector(op2.actor)) fail2("invalid actor set_attachment");
+      if (!exact6(op2, ["opId", "op", "actor"], ["expectedParent", "parent", "expectedSocket", "socket", "keepWorldTransform"]) || !actorSelector(op2.actor)) fail3("invalid actor set_attachment");
       const hasExpParent = op2.expectedParent !== void 0 && op2.expectedParent !== null;
       const hasParent = op2.parent !== void 0 && op2.parent !== null;
-      if (hasExpParent && !actorSelector(op2.expectedParent)) fail2("invalid actor set_attachment");
-      if (hasParent && !actorSelector(op2.parent)) fail2("invalid actor set_attachment");
-      if (op2.expectedSocket !== void 0 && (!text8(op2.expectedSocket, 256, true) || !hasExpParent && op2.expectedSocket !== "")) fail2("invalid actor set_attachment");
-      if (op2.socket !== void 0 && (!text8(op2.socket, 256, true) || !hasParent && op2.socket !== "")) fail2("invalid actor set_attachment");
-      if (op2.keepWorldTransform !== void 0 && typeof op2.keepWorldTransform !== "boolean") fail2("invalid actor set_attachment");
+      if (hasExpParent && !actorSelector(op2.expectedParent)) fail3("invalid actor set_attachment");
+      if (hasParent && !actorSelector(op2.parent)) fail3("invalid actor set_attachment");
+      if (op2.expectedSocket !== void 0 && (!text8(op2.expectedSocket, 256, true) || !hasExpParent && op2.expectedSocket !== "")) fail3("invalid actor set_attachment");
+      if (op2.socket !== void 0 && (!text8(op2.socket, 256, true) || !hasParent && op2.socket !== "")) fail3("invalid actor set_attachment");
+      if (op2.keepWorldTransform !== void 0 && typeof op2.keepWorldTransform !== "boolean") fail3("invalid actor set_attachment");
     } else if (op2.op === "spawn_actor") {
-      if (!exact6(op2, ["opId", "op", "classPath"], ["label", "transform", "folder"])) fail2("invalid spawn_actor");
-      if (!text8(op2.classPath, 1024) || !op2.classPath.startsWith("/")) fail2("invalid spawn_actor classPath");
-      if (op2.label !== void 0 && !text8(op2.label, 256)) fail2("invalid spawn_actor label");
-      if (op2.transform !== void 0 && !actorTransformValue(op2.transform)) fail2("invalid spawn_actor transform");
-      if (op2.folder !== void 0 && !text8(op2.folder, 256)) fail2("invalid spawn_actor folder");
+      if (!exact6(op2, ["opId", "op", "classPath"], ["label", "transform", "folder"])) fail3("invalid spawn_actor");
+      if (!text8(op2.classPath, 1024) || !op2.classPath.startsWith("/")) fail3("invalid spawn_actor classPath");
+      if (op2.label !== void 0 && !text8(op2.label, 256)) fail3("invalid spawn_actor label");
+      if (op2.transform !== void 0 && !actorTransformValue(op2.transform)) fail3("invalid spawn_actor transform");
+      if (op2.folder !== void 0 && !text8(op2.folder, 256)) fail3("invalid spawn_actor folder");
     } else if (op2.op === "delete_actor") {
-      if (!exact6(op2, ["opId", "op", "actor"], ["expectedClass"])) fail2("invalid delete_actor");
-      if (!actorSelector(op2.actor)) fail2("invalid delete_actor selector");
-      if (op2.expectedClass !== void 0 && (!text8(op2.expectedClass, 1024) || !op2.expectedClass.startsWith("/"))) fail2("invalid delete_actor expectedClass");
+      if (!exact6(op2, ["opId", "op", "actor"], ["expectedClass"])) fail3("invalid delete_actor");
+      if (!actorSelector(op2.actor)) fail3("invalid delete_actor selector");
+      if (op2.expectedClass !== void 0 && (!text8(op2.expectedClass, 1024) || !op2.expectedClass.startsWith("/"))) fail3("invalid delete_actor expectedClass");
     } else {
-      fail2("unsupported actor batch operation");
+      fail3("unsupported actor batch operation");
     }
   }
   return value2;
@@ -19451,14 +20164,14 @@ function assertSavePackagesReceipt(value2, packages) {
 }
 
 // src/runtime-inspect.mjs
-import { isAbsolute as isAbsolute2 } from "node:path";
+import { isAbsolute as isAbsolute3 } from "node:path";
 var VERBOSITIES = Object.freeze(["fatal", "error", "warning", "display", "log", "verbose", "very_verbose", "all"]);
 var LOG_VERBOSITIES = Object.freeze(["fatal", "error", "warning", "display", "log", "verbose", "very_verbose"]);
 var BP_STATUSES = Object.freeze(["unknown", "dirty", "error", "up_to_date", "being_created", "up_to_date_with_warnings"]);
 var CONTROL_C0 = /[\x00-\x1f\x7f-\x9f]/;
 var isObject2 = (value2) => value2 && typeof value2 === "object" && !Array.isArray(value2);
 var isNonNegInt = (value2, max = Number.MAX_SAFE_INTEGER) => Number.isInteger(value2) && value2 >= 0 && value2 <= max;
-var fail3 = (msg) => {
+var fail4 = (msg) => {
   throw new TypeError(msg);
 };
 var runtimeInspectSchema = Object.freeze({
@@ -19484,58 +20197,58 @@ var runtimeInspectSchema = Object.freeze({
 function parseRuntimeInspectParams(input) {
   const value2 = snapshot(input, 0, "runtime inspect params", 16);
   if (!isObject2(value2) || typeof value2.action !== "string") {
-    fail3(`invalid runtime inspect params: action is required (one of logs, state, screenshot; got ${JSON.stringify(value2?.action)})`);
+    fail4(`invalid runtime inspect params: action is required (one of logs, state, screenshot; got ${JSON.stringify(value2?.action)})`);
   }
   if (value2.action === "logs") {
     const allowed = ["action", "cursor", "max_entries", "max_bytes", "min_verbosity", "categories", "contains"];
     const extra = Object.keys(value2).filter((k) => !allowed.includes(k));
-    if (extra.length > 0) fail3(`invalid runtime inspect logs fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
-    if (value2.cursor !== void 0 && !isNonNegInt(value2.cursor)) fail3("invalid runtime inspect cursor: must be a non-negative integer");
-    if (value2.max_entries !== void 0 && (!Number.isInteger(value2.max_entries) || value2.max_entries < 1 || value2.max_entries > 500)) fail3("invalid runtime inspect max_entries: must be an integer 1..500");
-    if (value2.max_bytes !== void 0 && (!Number.isInteger(value2.max_bytes) || value2.max_bytes < 256 || value2.max_bytes > 262144)) fail3("invalid runtime inspect max_bytes: must be an integer 256..262144");
-    if (value2.min_verbosity !== void 0 && !VERBOSITIES.includes(value2.min_verbosity)) fail3(`invalid runtime inspect min_verbosity: got ${JSON.stringify(value2.min_verbosity)}; expected one of ${VERBOSITIES.join(", ")}`);
+    if (extra.length > 0) fail4(`invalid runtime inspect logs fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
+    if (value2.cursor !== void 0 && !isNonNegInt(value2.cursor)) fail4("invalid runtime inspect cursor: must be a non-negative integer");
+    if (value2.max_entries !== void 0 && (!Number.isInteger(value2.max_entries) || value2.max_entries < 1 || value2.max_entries > 500)) fail4("invalid runtime inspect max_entries: must be an integer 1..500");
+    if (value2.max_bytes !== void 0 && (!Number.isInteger(value2.max_bytes) || value2.max_bytes < 256 || value2.max_bytes > 262144)) fail4("invalid runtime inspect max_bytes: must be an integer 256..262144");
+    if (value2.min_verbosity !== void 0 && !VERBOSITIES.includes(value2.min_verbosity)) fail4(`invalid runtime inspect min_verbosity: got ${JSON.stringify(value2.min_verbosity)}; expected one of ${VERBOSITIES.join(", ")}`);
     if (value2.categories !== void 0) {
       if (!Array.isArray(value2.categories) || value2.categories.length > 32 || value2.categories.some((c) => typeof c !== "string" || !c || c.length > 128 || CONTROL_C0.test(c))) {
-        fail3("invalid runtime inspect categories: must be an array of up to 32 non-empty strings");
+        fail4("invalid runtime inspect categories: must be an array of up to 32 non-empty strings");
       }
     }
     if (value2.contains !== void 0 && (typeof value2.contains !== "string" || value2.contains.length > 256 || CONTROL_C0.test(value2.contains))) {
-      fail3("invalid runtime inspect contains: must be a string up to 256 chars");
+      fail4("invalid runtime inspect contains: must be a string up to 256 chars");
     }
     return value2;
   }
   if (value2.action === "state") {
     const allowed = ["action", "package_prefix", "max_blueprints", "only_with_issues"];
     const extra = Object.keys(value2).filter((k) => !allowed.includes(k));
-    if (extra.length > 0) fail3(`invalid runtime inspect state fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
+    if (extra.length > 0) fail4(`invalid runtime inspect state fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
     if (value2.package_prefix !== void 0 && (typeof value2.package_prefix !== "string" || !value2.package_prefix.startsWith("/") || value2.package_prefix.length > 512 || CONTROL_C0.test(value2.package_prefix))) {
-      fail3('invalid runtime inspect package_prefix: must start with "/" (max 512 chars)');
+      fail4('invalid runtime inspect package_prefix: must start with "/" (max 512 chars)');
     }
     if (value2.max_blueprints !== void 0 && (!Number.isInteger(value2.max_blueprints) || value2.max_blueprints < 1 || value2.max_blueprints > 200)) {
-      fail3("invalid runtime inspect max_blueprints: must be an integer 1..200");
+      fail4("invalid runtime inspect max_blueprints: must be an integer 1..200");
     }
     if (value2.only_with_issues !== void 0 && typeof value2.only_with_issues !== "boolean") {
-      fail3("invalid runtime inspect only_with_issues: must be a boolean");
+      fail4("invalid runtime inspect only_with_issues: must be a boolean");
     }
     return value2;
   }
   if (value2.action === "screenshot") {
     const allowed = ["action", "output_path", "target", "overwrite"];
     const extra = Object.keys(value2).filter((k) => !allowed.includes(k));
-    if (extra.length > 0) fail3(`invalid runtime inspect screenshot fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
-    const strictAbs = typeof value2.output_path === "string" && (process.platform === "win32" ? /^[a-z]:[\\/]/i.test(value2.output_path) && !value2.output_path.slice(2).includes(":") : isAbsolute2(value2.output_path));
+    if (extra.length > 0) fail4(`invalid runtime inspect screenshot fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
+    const strictAbs = typeof value2.output_path === "string" && (process.platform === "win32" ? /^[a-z]:[\\/]/i.test(value2.output_path) && !value2.output_path.slice(2).includes(":") : isAbsolute3(value2.output_path));
     if (typeof value2.output_path !== "string" || !value2.output_path || value2.output_path.length > 512 || !strictAbs || !value2.output_path.toLowerCase().endsWith(".png") || CONTROL_C0.test(value2.output_path)) {
-      fail3(`invalid runtime inspect output_path: must be an absolute .png file path (got ${JSON.stringify(value2.output_path)})`);
+      fail4(`invalid runtime inspect output_path: must be an absolute .png file path (got ${JSON.stringify(value2.output_path)})`);
     }
     if (value2.target !== void 0 && !["auto", "editor", "pie"].includes(value2.target)) {
-      fail3(`invalid runtime inspect target: got ${JSON.stringify(value2.target)}; expected one of auto, editor, pie`);
+      fail4(`invalid runtime inspect target: got ${JSON.stringify(value2.target)}; expected one of auto, editor, pie`);
     }
     if (value2.overwrite !== void 0 && typeof value2.overwrite !== "boolean") {
-      fail3("invalid runtime inspect overwrite: must be a boolean");
+      fail4("invalid runtime inspect overwrite: must be a boolean");
     }
     return value2;
   }
-  fail3(`unsupported runtime inspect action: got ${JSON.stringify(value2.action)}; expected one of logs, state, screenshot`);
+  fail4(`unsupported runtime inspect action: got ${JSON.stringify(value2.action)}; expected one of logs, state, screenshot`);
 }
 function assertRuntimeInspectReceipt(value2, request) {
   if (!isObject2(value2)) throw new Error("invalid runtime inspect receipt");
@@ -19600,7 +20313,7 @@ var AUTO_STATES = Object.freeze(["idle", "running", "completed", "cancelled"]);
 var CONTROL_C02 = /[\x00-\x1f\x7f-\x9f]/;
 var isObject3 = (v) => v && typeof v === "object" && !Array.isArray(v);
 var isNonNegInt2 = (v, max = Number.MAX_SAFE_INTEGER) => Number.isInteger(v) && v >= 0 && v <= max;
-var fail4 = (msg) => {
+var fail5 = (msg) => {
   throw new TypeError(msg);
 };
 var PLAY_MUTATING_ACTIONS = Object.freeze(["pie_start", "pie_stop", "automation_run", "automation_stop"]);
@@ -19621,15 +20334,15 @@ var playControlSchema = Object.freeze({
 function parsePlayControlParams(input) {
   const value2 = snapshot(input, 0, "play control params", 16);
   if (!isObject3(value2) || typeof value2.action !== "string" || !ACTIONS.includes(value2.action)) {
-    fail4(`invalid play control action: got ${JSON.stringify(value2?.action)}; expected one of ${ACTIONS.join(", ")}`);
+    fail5(`invalid play control action: got ${JSON.stringify(value2?.action)}; expected one of ${ACTIONS.join(", ")}`);
   }
   const checkKeys = (allowed, label) => {
     const extra = Object.keys(value2).filter((k) => !allowed.includes(k));
-    if (extra.length > 0) fail4(`${label}: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
+    if (extra.length > 0) fail5(`${label}: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
   };
   if (value2.action === "pie_start") {
     checkKeys(["action", "simulate"], "invalid pie_start fields");
-    if (value2.simulate !== void 0 && typeof value2.simulate !== "boolean") fail4("invalid pie_start simulate: must be a boolean");
+    if (value2.simulate !== void 0 && typeof value2.simulate !== "boolean") fail5("invalid pie_start simulate: must be a boolean");
     return value2;
   }
   if (value2.action === "pie_status" || value2.action === "automation_status") {
@@ -19638,22 +20351,22 @@ function parsePlayControlParams(input) {
   }
   if (value2.action === "pie_stop" || value2.action === "automation_stop") {
     checkKeys(["action", "run_id"], `invalid ${value2.action} fields`);
-    if (value2.run_id !== void 0 && (typeof value2.run_id !== "string" || !value2.run_id || value2.run_id.length > 128 || CONTROL_C02.test(value2.run_id))) fail4("invalid run_id: must be a non-empty string (max 128 chars)");
+    if (value2.run_id !== void 0 && (typeof value2.run_id !== "string" || !value2.run_id || value2.run_id.length > 128 || CONTROL_C02.test(value2.run_id))) fail5("invalid run_id: must be a non-empty string (max 128 chars)");
     return value2;
   }
   if (value2.action === "automation_list") {
     checkKeys(["action", "filter", "limit"], "invalid automation_list fields");
-    if (value2.filter !== void 0 && (typeof value2.filter !== "string" || value2.filter.length > 256 || CONTROL_C02.test(value2.filter))) fail4("invalid automation_list filter: must be a string up to 256 chars");
-    if (value2.limit !== void 0 && (!Number.isInteger(value2.limit) || value2.limit < 1 || value2.limit > 500)) fail4("invalid automation_list limit: must be an integer 1..500");
+    if (value2.filter !== void 0 && (typeof value2.filter !== "string" || value2.filter.length > 256 || CONTROL_C02.test(value2.filter))) fail5("invalid automation_list filter: must be a string up to 256 chars");
+    if (value2.limit !== void 0 && (!Number.isInteger(value2.limit) || value2.limit < 1 || value2.limit > 500)) fail5("invalid automation_list limit: must be an integer 1..500");
     return value2;
   }
   if (value2.action === "automation_run") {
     checkKeys(["action", "tests", "match_prefix"], "invalid automation_run fields");
-    if (!Array.isArray(value2.tests) || value2.tests.length < 1 || value2.tests.length > 32 || value2.tests.some((t) => typeof t !== "string" || !t || t.length > 256 || CONTROL_C02.test(t))) fail4("invalid automation_run tests: must be a non-empty array of up to 32 test name strings");
-    if (value2.match_prefix !== void 0 && typeof value2.match_prefix !== "boolean") fail4("invalid automation_run match_prefix: must be a boolean");
+    if (!Array.isArray(value2.tests) || value2.tests.length < 1 || value2.tests.length > 32 || value2.tests.some((t) => typeof t !== "string" || !t || t.length > 256 || CONTROL_C02.test(t))) fail5("invalid automation_run tests: must be a non-empty array of up to 32 test name strings");
+    if (value2.match_prefix !== void 0 && typeof value2.match_prefix !== "boolean") fail5("invalid automation_run match_prefix: must be a boolean");
     return value2;
   }
-  fail4("unsupported play control action");
+  fail5("unsupported play control action");
 }
 function assertPieShape(pie) {
   if (!isObject3(pie) || typeof pie.active !== "boolean" || typeof pie.simulating !== "boolean" || typeof pie.paused !== "boolean" || typeof pie.world_name !== "string" || !PIE_STATES.includes(pie.state) || typeof pie.owned_by_bridge !== "boolean" || typeof pie.run_id !== "string" || typeof pie.stop_requested !== "boolean") {
@@ -19710,7 +20423,7 @@ var FILE_SCOPES = Object.freeze(["private", "public"]);
 var LOG_TYPES = Object.freeze(["info", "warning", "error"]);
 var CONTROL_C0_NO_WS = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/;
 var isObject4 = (v) => v && typeof v === "object" && !Array.isArray(v);
-var fail5 = (msg) => {
+var fail6 = (msg) => {
   throw new TypeError(msg);
 };
 var pythonExecSchema = Object.freeze({
@@ -19729,22 +20442,22 @@ var pythonExecSchema = Object.freeze({
 function parsePythonExecParams(input) {
   const value2 = snapshot(input, 0, "python exec params", 16);
   const allowed = ["code", "execution_mode", "file_execution_scope", "unattended", "undo_group", "undo_description"];
-  if (!isObject4(value2)) fail5(`invalid python exec fields: expected an object; allowed keys: ${allowed.join(", ")}`);
+  if (!isObject4(value2)) fail6(`invalid python exec fields: expected an object; allowed keys: ${allowed.join(", ")}`);
   const extra = Object.keys(value2).filter((k) => !allowed.includes(k));
-  if (extra.length > 0) fail5(`invalid python exec fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
+  if (extra.length > 0) fail6(`invalid python exec fields: unexpected key(s) ${extra.join(", ")}; allowed keys: ${allowed.join(", ")}`);
   if (typeof value2.code !== "string" || !value2.code || value2.code.length > 32768 || CONTROL_C0_NO_WS.test(value2.code)) {
-    fail5("invalid python code: required non-empty string (max 32768 chars, no control chars)");
+    fail6("invalid python code: required non-empty string (max 32768 chars, no control chars)");
   }
   if (value2.execution_mode !== void 0 && !EXEC_MODES.includes(value2.execution_mode)) {
-    fail5(`invalid python execution_mode: got ${JSON.stringify(value2.execution_mode)}; expected one of ${EXEC_MODES.join(", ")}`);
+    fail6(`invalid python execution_mode: got ${JSON.stringify(value2.execution_mode)}; expected one of ${EXEC_MODES.join(", ")}`);
   }
   if (value2.file_execution_scope !== void 0 && !FILE_SCOPES.includes(value2.file_execution_scope)) {
-    fail5(`invalid python file_execution_scope: got ${JSON.stringify(value2.file_execution_scope)}; expected one of ${FILE_SCOPES.join(", ")}`);
+    fail6(`invalid python file_execution_scope: got ${JSON.stringify(value2.file_execution_scope)}; expected one of ${FILE_SCOPES.join(", ")}`);
   }
-  if (value2.unattended !== void 0 && typeof value2.unattended !== "boolean") fail5("invalid python unattended: must be a boolean");
-  if (value2.undo_group !== void 0 && typeof value2.undo_group !== "boolean") fail5("invalid python undo_group: must be a boolean");
+  if (value2.unattended !== void 0 && typeof value2.unattended !== "boolean") fail6("invalid python unattended: must be a boolean");
+  if (value2.undo_group !== void 0 && typeof value2.undo_group !== "boolean") fail6("invalid python undo_group: must be a boolean");
   if (value2.undo_description !== void 0 && (typeof value2.undo_description !== "string" || !value2.undo_description || value2.undo_description.length > 128 || CONTROL_C0_NO_WS.test(value2.undo_description))) {
-    fail5("invalid python undo_description: must be a non-empty string (max 128 chars)");
+    fail6("invalid python undo_description: must be a non-empty string (max 128 chars)");
   }
   return value2;
 }
@@ -19769,7 +20482,7 @@ var name = (value2) => typeof value2 === "string" && value2.length > 0 && value2
 var guid7 = (value2) => typeof value2 === "string" && /^(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value2) && /[1-9a-f]/i.test(value2);
 var exact7 = (value2, required2, optional3 = []) => value2 && typeof value2 === "object" && !Array.isArray(value2) && required2.every((key5) => Object.hasOwn(value2, key5)) && Object.keys(value2).every((key5) => required2.includes(key5) || optional3.includes(key5));
 var position = (value2) => Number.isInteger(value2) && Math.abs(value2) <= 1e6;
-var fail6 = (message) => {
+var fail7 = (message) => {
   throw new TypeError(message);
 };
 var unluaModulePattern = new RegExp(UNLUA_MODULE_PATTERN);
@@ -19787,7 +20500,7 @@ function selector(value2, kind, previous) {
 }
 function parseGraphSelector(input) {
   const value2 = snapshot(input);
-  if (!selector(value2, "graph", /* @__PURE__ */ new Map())) fail6("invalid graph selector");
+  if (!selector(value2, "graph", /* @__PURE__ */ new Map())) fail7("invalid graph selector");
   return value2;
 }
 function terminal(value2) {
@@ -19841,22 +20554,22 @@ var cases = {
 };
 function preflightBatchInput(input) {
   const operations2 = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "operations")?.value : void 0;
-  if (Array.isArray(operations2) && operations2.length > 64) fail6("invalid edit batch");
+  if (Array.isArray(operations2) && operations2.length > 64) fail7("invalid edit batch");
   const seen = /* @__PURE__ */ new WeakSet();
   let remaining = 4096;
   function visit(value2, arrayLimit = 0, depth = 0) {
-    if (--remaining < 0 || depth > 12) fail6("invalid edit batch size");
-    if (typeof value2 === "string" && value2.length > 2048) fail6("invalid edit batch size");
+    if (--remaining < 0 || depth > 12) fail7("invalid edit batch size");
+    if (typeof value2 === "string" && value2.length > 2048) fail7("invalid edit batch size");
     if (!value2 || typeof value2 !== "object") return;
-    if (seen.has(value2)) fail6("invalid edit batch data");
+    if (seen.has(value2)) fail7("invalid edit batch data");
     seen.add(value2);
-    if (Array.isArray(value2) && (!arrayLimit || value2.length > arrayLimit)) fail6("invalid edit batch data");
+    if (Array.isArray(value2) && (!arrayLimit || value2.length > arrayLimit)) fail7("invalid edit batch data");
     const descriptors = Object.getOwnPropertyDescriptors(value2), keys2 = Reflect.ownKeys(descriptors);
-    if (!Array.isArray(value2) && keys2.length > 16) fail6("invalid edit batch data");
+    if (!Array.isArray(value2) && keys2.length > 16) fail7("invalid edit batch data");
     for (const key5 of keys2) {
       if (key5 === "length" && Array.isArray(value2)) continue;
       const descriptor = descriptors[key5];
-      if (!Object.hasOwn(descriptor, "value")) fail6("invalid edit batch data");
+      if (!Object.hasOwn(descriptor, "value")) fail7("invalid edit batch data");
       const nodeList = key5 === "nodeGuids" && descriptors.op?.value === "delete_nodes";
       visit(descriptor.value, value2 === input && key5 === "operations" ? 64 : nodeList ? MAX_DELETE_NODES : 0, depth + 1);
     }
@@ -19867,15 +20580,15 @@ function preflightBatchInput(input) {
 function parseEditBatch(input) {
   preflightBatchInput(input);
   const batch = snapshot(input, 0, "batch", 12);
-  if (!exact7(batch, ["expectedDirty", "operations"], ["compileAfter"]) || typeof batch.expectedDirty !== "boolean" || batch.compileAfter !== void 0 && typeof batch.compileAfter !== "boolean" || !Array.isArray(batch.operations) || batch.operations.length < 1 || batch.operations.length > 64) fail6("invalid edit batch");
+  if (!exact7(batch, ["expectedDirty", "operations"], ["compileAfter"]) || typeof batch.expectedDirty !== "boolean" || batch.compileAfter !== void 0 && typeof batch.compileAfter !== "boolean" || !Array.isArray(batch.operations) || batch.operations.length < 1 || batch.operations.length > 64) fail7("invalid edit batch");
   const previous = /* @__PURE__ */ new Map();
   for (const [i, item] of batch.operations.entries()) {
     const at = `batch.operations[${i}]`;
-    if (!identifier3(item?.opId)) fail6(`invalid edit operation or reference at ${at}. Use a unique ASCII identifier for opId`);
-    if (previous.has(item.opId)) fail6(`invalid edit operation or reference at ${at}. Duplicate opId ${item.opId}`);
-    if (typeof item.op !== "string" || !Object.hasOwn(cases, item.op)) fail6(`invalid edit operation or reference at ${at}. Discover editAction=batch for supported operations`);
-    if (batch.compileAfter === false && (item.op === "delete_nodes" || item.op === "widget_slot_add" || item.op === "widget_slot_clear" || item.op === "widget_set_variable" || item.op === "widget_animation_playback_range")) fail6(`invalid edit operation or reference at ${at}. ${item.op} requires compileAfter=true`);
-    if (!cases[item.op](item, previous)) fail6(`invalid edit operation or reference at ${at}. Discover editAction=batch, op=${item.op} and check references to earlier operations`);
+    if (!identifier3(item?.opId)) fail7(`invalid edit operation or reference at ${at}. Use a unique ASCII identifier for opId`);
+    if (previous.has(item.opId)) fail7(`invalid edit operation or reference at ${at}. Duplicate opId ${item.opId}`);
+    if (typeof item.op !== "string" || !Object.hasOwn(cases, item.op)) fail7(`invalid edit operation or reference at ${at}. Discover editAction=batch for supported operations`);
+    if (batch.compileAfter === false && (item.op === "delete_nodes" || item.op === "widget_slot_add" || item.op === "widget_slot_clear" || item.op === "widget_set_variable" || item.op === "widget_animation_playback_range")) fail7(`invalid edit operation or reference at ${at}. ${item.op} requires compileAfter=true`);
+    if (!cases[item.op](item, previous)) fail7(`invalid edit operation or reference at ${at}. Discover editAction=batch, op=${item.op} and check references to earlier operations`);
     previous.set(item.opId, exportsByOperation[item.op]);
   }
   return Object.freeze({ expectedDirty: batch.expectedDirty, compileAfter: batch.compileAfter ?? true, operations: batch.operations });
@@ -20111,11 +20824,9 @@ function createRequest(input) {
   const operationDescriptor = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "operation") : void 0;
   const requestedOperation = operationDescriptor && Object.hasOwn(operationDescriptor, "value") ? operationDescriptor.value : void 0;
   rejectLive("requestOperation", { operation: requestedOperation });
-  const discovery = ["discover_registry", "cached_registry_subpaths"].includes(requestedOperation);
-  const keys2 = requestedOperation === "read" ? ["operation", "project", "asset", "session", "view", "loadIfNeeded", "propertyNames", "target", "discover", "readBudget"] : discovery ? ["operation", "project", "packagePath", "recursive", "session", "loadIfNeeded", ...requestedOperation === "discover_registry" ? ["assetClass", "tagNames"] : []] : ["operation", "project", "asset", "session", "view", "loadIfNeeded", "memberNames", "propertyNames", "rowNames", "sections", "objectPaths", "fieldSets"];
-  preflightSelectors(input, discovery ? requestedOperation === "discover_registry" ? ["tagNames"] : [] : ["memberNames", "propertyNames", "rowNames", "sections"]);
+  const keys2 = requestedOperation === "read" ? ["operation", "project", "asset", "session", "view", "loadIfNeeded", "propertyNames", "target", "discover", "readBudget"] : ["operation", "project", "asset", "session", "view", "loadIfNeeded", "memberNames", "propertyNames", "rowNames", "sections", "objectPaths", "fieldSets"];
+  preflightSelectors(input, ["memberNames", "propertyNames", "rowNames", "sections"]);
   if (isPlainObject3(input) && [Object.prototype, null].includes(Object.getPrototypeOf(input))) {
-    if (discovery && Object.keys(input).some((key5) => !keys2.includes(key5))) throw new TypeError("discovery does not accept asset, view, filters or loading");
     if (requestedOperation === "read" && Object.keys(input).some((key5) => !keys2.includes(key5))) throw new TypeError("unsupported property read argument");
     const selected = /* @__PURE__ */ Object.create(null);
     for (const key5 of keys2) {
@@ -20127,25 +20838,14 @@ function createRequest(input) {
   input = snapshot(input);
   if (!isPlainObject3(input)) throw new TypeError("request must be an object");
   const operation2 = input.operation;
-  if (!OPERATIONS2.includes(operation2)) throw new TypeError("unsupported bridge operation");
+  rejectLive("requestOperation", { operation: operation2 });
+  if (!OPERATIONS.includes(operation2)) throw new TypeError("unsupported bridge operation");
   if (operation2 === "read") {
-    const { project: project3, asset: asset2, session: session2 } = input;
+    const { project: project3, asset: asset2, session: session3 } = input;
     if (!isStrictAbsolute(project3, { rejectC1: true }) || !project3.toLowerCase().endsWith(".uproject")) throw new TypeError("project must be an absolute .uproject path");
     if (typeof asset2 !== "string" || !ASSET_PATH.test(asset2)) throw new TypeError("asset must be a long package path");
-    if (session2 !== void 0 && (typeof session2 !== "string" || !session2 || session2.trim() !== session2 || CONTROL_C03.test(session2))) throw new TypeError("invalid session");
-    return brandRequest({ project: project3, operation: operation2, asset: asset2, session: session2, ...propertyReadSelection(input) });
-  }
-  if (["discover_registry", "cached_registry_subpaths"].includes(operation2)) {
-    const allowed = ["operation", "project", "packagePath", "recursive", "session", "loadIfNeeded", ...operation2 === "discover_registry" ? ["assetClass", "tagNames"] : []];
-    if (Object.keys(input).some((key5) => !allowed.includes(key5)) || input.loadIfNeeded !== void 0 && input.loadIfNeeded !== false) throw new TypeError("discovery does not accept asset, view, filters or loading");
-    if (!isStrictAbsolute(input.project, { rejectC1: true }) || !input.project.toLowerCase().endsWith(".uproject")) throw new TypeError("project must be an absolute .uproject path");
-    if (typeof input.packagePath !== "string" || !/^\/(?:[^\s./\\*?\x00-\x1f\x7f-\x9f]+\/)*[^\s./\\*?\x00-\x1f\x7f-\x9f]+$/.test(input.packagePath) || /[:"<>|,;'\[\]{}()&!~@#%^=+]/.test(input.packagePath)) throw new TypeError("packagePath must be a canonical package directory");
-    if (input.recursive !== void 0 && typeof input.recursive !== "boolean") throw new TypeError("recursive must be a boolean");
-    if (input.session !== void 0 && (typeof input.session !== "string" || !input.session || input.session.trim() !== input.session || CONTROL_C03.test(input.session))) throw new TypeError("invalid session");
-    if (input.assetClass !== void 0 && (typeof input.assetClass !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(input.assetClass))) throw new TypeError("assetClass must be an exact short class name");
-    if (input.tagNames !== void 0 && (nameListError(input.tagNames, CONTROL_C0_C1) || input.tagNames.some((name6) => !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name6) || name6.toLowerCase() === "none"))) throw new TypeError("invalid tagNames");
-    const request2 = { operation: operation2, ...operation2 === "discover_registry" ? { tagNames: input.tagNames === void 0 ? void 0 : Object.freeze([...input.tagNames]), assetClass: input.assetClass } : {}, project: input.project, packagePath: input.packagePath, recursive: input.recursive ?? false, session: input.session, loadIfNeeded: false };
-    return brandRequest(request2);
+    if (session3 !== void 0 && (typeof session3 !== "string" || !session3 || session3.trim() !== session3 || CONTROL_C03.test(session3))) throw new TypeError("invalid session");
+    return brandRequest({ project: project3, operation: operation2, asset: asset2, session: session3, ...propertyReadSelection(input) });
   }
   const view = input.view === void 0 ? "full" : input.view;
   rejectLive("requestView", { operation: operation2, view });
@@ -20153,14 +20853,14 @@ function createRequest(input) {
   if (["registry", "world"].includes(view) && input.loadIfNeeded !== void 0 && input.loadIfNeeded !== false) throw new TypeError(`${view} view never loads assets`);
   const loadIfNeeded = operation2 === "status" ? void 0 : ["registry", "world"].includes(view) ? false : input.loadIfNeeded === void 0 ? false : input.loadIfNeeded;
   if (operation2 !== "status" && typeof loadIfNeeded !== "boolean") throw new TypeError("loadIfNeeded must be a boolean");
-  const { project: project2, asset, session, memberNames, propertyNames, rowNames, sections, objectPaths } = input;
+  const { project: project2, asset, session: session2, memberNames, propertyNames, rowNames, sections, objectPaths } = input;
   if (!isStrictAbsolute(project2, { rejectC1: true }) || !project2.toLowerCase().endsWith(".uproject")) {
     throw new TypeError("project must be an absolute .uproject path");
   }
   if ((asset !== void 0 || operation2 !== "status") && (typeof asset !== "string" || !ASSET_PATH.test(asset))) {
     throw new TypeError("asset must be a long package path, e.g. /Game/Folder/BP_Example; object paths are not accepted");
   }
-  if (session !== void 0 && (typeof session !== "string" || !session || session.trim() !== session || CONTROL_C03.test(session))) {
+  if (session2 !== void 0 && (typeof session2 !== "string" || !session2 || session2.trim() !== session2 || CONTROL_C03.test(session2))) {
     throw new TypeError("session must be a non-empty string");
   }
   if (memberNames !== void 0 && nameListError(memberNames, CONTROL_C0_C1)) {
@@ -20195,7 +20895,7 @@ function createRequest(input) {
     operation: operation2,
     view,
     asset,
-    session,
+    session: session2,
     loadIfNeeded,
     memberNames: memberNames === void 0 ? void 0 : Object.freeze([...memberNames]),
     propertyNames: propertyNames === void 0 ? void 0 : Object.freeze([...propertyNames]),
@@ -20209,11 +20909,11 @@ function createRequest(input) {
 function isRequest(value2) {
   return REQUESTS.has(value2);
 }
-function statusRequest(project2, session) {
-  return createRequest({ project: project2, operation: "status", session });
+function statusRequest(project2, session2) {
+  return createRequest({ project: project2, operation: "status", session: session2 });
 }
-function withSession(request, session) {
-  return createRequest({ ...request, session });
+function withSession(request, session2) {
+  return createRequest({ ...request, session: session2 });
 }
 var editSpec = (opId3, depth, keys2) => Object.freeze({ opId: opId3, depth, keys: Object.freeze(keys2) });
 var EDIT_ACTION_SPECS = Object.freeze({
@@ -20274,12 +20974,8 @@ function validateEditRequest(args) {
   const input = snapshot(args, 0, "request", spec.depth);
   assertAllowedKeys(input, spec.keys, `invalid UE4.27 edit fields for action "${input.action}"`);
   const { action: _a3, ...rest } = input;
-  return createRequest({ operation: OPERATIONS[spec.opId].wireOperation, ...rest });
+  return createRequest({ operation: OPERATIONS2[spec.opId].wireOperation, ...rest });
 }
-
-// mcp/ue427/run.mjs
-import { dirname as dirname10, relative as relative9 } from "node:path";
-import { stat as stat3 } from "node:fs/promises";
 
 // src/bridge-compatibility.js
 var DISABLED_DANGEROUS_CAPABILITIES = [
@@ -20296,10 +20992,526 @@ var DISABLED_DANGEROUS_CAPABILITIES = [
   "asset_registry_cached_subpaths_v1"
 ];
 function isCompatibleBridge(report, operation2 = "status", view = "full") {
-  if (!OPERATIONS2.includes(operation2)) return false;
+  if (!OPERATIONS.includes(operation2)) return false;
   const required2 = liveCapabilitiesFor(operation2, view);
   return !contractFor(operation2, view)?.disabled && report?.status === "ready" && report.build_id === BUILD_ID && Array.isArray(report.capabilities) && !DISABLED_DANGEROUS_CAPABILITIES.some((cap) => report.capabilities.includes(cap)) && required2.every((cap) => report.capabilities.includes(cap));
 }
+
+// src/build/live-coding-receipt.mjs
+function assertLiveCodingReceipt(value2, request) {
+  if (!value2 || typeof value2 !== "object") throw new Error("invalid live coding receipt");
+  if (value2.action !== request.liveCoding?.action) throw new Error("live coding action mismatch");
+  if (typeof value2.available !== "boolean" || typeof value2.enabled_for_session !== "boolean" || typeof value2.has_started !== "boolean" || typeof value2.compiling !== "boolean" || typeof value2.pie_active !== "boolean" || Object.hasOwn(value2, "compile_supported") && typeof value2.compile_supported !== "boolean") {
+    throw new Error("invalid live coding status fields");
+  }
+}
+
+// src/build/build-runner.mjs
+var exec2 = promisify3(execFile2);
+var CONTROL_C04 = /[\x00-\x1f\x7f-\x9f]/;
+var ACTIONS2 = Object.freeze(["plan", "check", "compile", "diagnose_log"]);
+var PLATFORMS = Object.freeze(["Win64", "Android"]);
+var CONFIGURATIONS = Object.freeze(["Development", "DebugGame", "Shipping"]);
+var MODES = Object.freeze(["auto", "ubt", "live_coding"]);
+var BUILD_READ_ACTIONS = Object.freeze(["plan", "check", "diagnose_log"]);
+var PLAN_ARGS = Object.freeze(["action", "project", "target", "platform", "configuration", "mode", "headerChanged", "closeEditor", "engineRoot"]);
+var BUILD_ACTION_ARGS = Object.freeze({
+  check: Object.freeze(["action", "project"]),
+  diagnose_log: Object.freeze(["action", "logPath"]),
+  plan: PLAN_ARGS,
+  compile: Object.freeze([...PLAN_ARGS, "session", "skipStaticCheck", "reopenEditor", "timeoutMs"])
+});
+var buildToolSchema = Object.freeze({
+  type: "object",
+  properties: {
+    action: { type: "string", enum: [...ACTIONS2], default: "plan" },
+    project: { type: "string", description: "Absolute path to the active local .uproject (required for plan, check, compile)." },
+    session: { type: "string", description: "Optional Editor session id used to query or invoke Live Coding." },
+    target: { type: "string", minLength: 1, maxLength: 128, description: "Optional Unreal target name (auto-discovered from Source/*.Target.cs when omitted)." },
+    platform: { type: "string", enum: [...PLATFORMS], default: "Win64" },
+    configuration: { type: "string", enum: [...CONFIGURATIONS], default: "Development" },
+    mode: { type: "string", enum: [...MODES], default: "auto" },
+    headerChanged: { type: "boolean", description: "Set true when reflected headers (.h/UHT) changed; refuses Live Coding and requires UBT." },
+    skipStaticCheck: { type: "boolean", description: "Skip UE4.27 static C++ preflight before compile (default false)." },
+    closeEditor: { type: "boolean", description: "Explicit opt-in to close a running Editor before running UBT for an Editor target (default false)." },
+    reopenEditor: { type: "boolean", description: "Explicit opt-in to reopen the project Editor after UBT succeeds (default false)." },
+    engineRoot: { type: "string", description: "Optional absolute UE4.27 engine root override." },
+    logPath: { type: "string", description: "Absolute build/cook/UAT/Gradle log file path (required for action=diagnose_log)." },
+    timeoutMs: { type: "integer", minimum: 5e3, maximum: 18e5, default: 6e5 }
+  },
+  required: ["action"],
+  additionalProperties: false
+});
+function isSafeString(value2, max = 512) {
+  return typeof value2 === "string" && value2.length > 0 && value2.length <= max && !CONTROL_C04.test(value2);
+}
+async function safeEnginePath(p) {
+  if (!isStrictAbsolute(p, { rejectC1: true })) {
+    throw Object.assign(new Error(`Invalid local path: ${p}`), { code: CODES.unsafePath });
+  }
+  return assertNoPathLinks(p, (cursor) => {
+    throw Object.assign(new Error(`Symbolic link or junction refused: ${cursor}`), { code: CODES.unsafePath });
+  });
+}
+async function resolveBuildEngineRoot(args, deps = {}) {
+  const registry2 = deps.registryEngine ?? defaultRegistryEngine;
+  const projectData = JSON.parse(await fs.readFile(args.project, "utf8"));
+  const raw2 = args.engineRoot ?? await registry2(String(projectData.EngineAssociation ?? ""));
+  if (!raw2) return { engineRoot: null, buildBat: null, error: null };
+  if (!isStrictAbsolute(raw2, { rejectC1: true })) {
+    return { engineRoot: null, buildBat: null, error: { code: CODES.unsafePath, message: `Engine root must be a local absolute drive path: ${raw2}` } };
+  }
+  try {
+    const engineRoot2 = await safeEnginePath(raw2);
+    let info;
+    try {
+      info = await fs.lstat(engineRoot2);
+    } catch (error2) {
+      if (error2.code !== "ENOENT") throw error2;
+    }
+    if (info && !info.isDirectory()) fail(CODES.invalidEngine, `Engine root must be a directory: ${raw2}`);
+    const batch = path6.join(engineRoot2, "Engine", "Build", "BatchFiles", "Build.bat");
+    const buildBat = args.action === "compile" ? await safeEnginePath(batch) : batch;
+    return { engineRoot: engineRoot2, buildBat, error: null };
+  } catch (error2) {
+    return { engineRoot: null, buildBat: null, error: { code: error2.code ?? CODES.unsafePath, message: error2.message } };
+  }
+}
+function parseBuildParams(input) {
+  const value2 = snapshot(input, 0, "build params", 16);
+  if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new TypeError("invalid build arguments");
+  const allowed = new Set(Object.keys(buildToolSchema.properties));
+  for (const key5 of Object.keys(value2)) {
+    if (!allowed.has(key5)) throw new TypeError(`Unsupported build argument: ${key5}`);
+  }
+  const action = value2.action ?? "plan";
+  if (!ACTIONS2.includes(action)) throw new TypeError("invalid build action");
+  const actionAllowed = new Set(BUILD_ACTION_ARGS[action]);
+  for (const key5 of Object.keys(value2)) {
+    if (!actionAllowed.has(key5)) throw new TypeError(`Unsupported build argument for ${action}: ${key5}`);
+  }
+  if (action === "diagnose_log") {
+    if (!isSafeString(value2.logPath, 1024) || !isStrictAbsolute(value2.logPath, { rejectC1: true })) {
+      throw new TypeError("diagnose_log requires an absolute logPath");
+    }
+    return { action, logPath: value2.logPath };
+  }
+  if (!isSafeString(value2.project, 1024) || !isStrictAbsolute(value2.project, { rejectC1: true }) || path6.extname(value2.project).toLowerCase() !== ".uproject") {
+    throw new TypeError("project must be an absolute .uproject path");
+  }
+  if (action === "check") {
+    return { action, project: value2.project };
+  }
+  const platform = value2.platform ?? "Win64";
+  const configuration = value2.configuration ?? "Development";
+  const mode = value2.mode ?? "auto";
+  if (!PLATFORMS.includes(platform)) throw new TypeError("invalid build platform");
+  if (!CONFIGURATIONS.includes(configuration)) throw new TypeError("invalid build configuration");
+  if (!MODES.includes(mode)) throw new TypeError("invalid build mode");
+  if (mode === "live_coding" && value2.headerChanged === true) throw new TypeError("Reflected header changes require UBT. Choose the build mode explicitly.");
+  if (value2.target !== void 0 && (!isSafeString(value2.target, 128) || !/^[A-Za-z0-9_]+$/.test(value2.target))) {
+    throw new TypeError("invalid build target");
+  }
+  if (value2.session !== void 0 && !isSafeString(value2.session, 128)) throw new TypeError("invalid build session");
+  if (value2.engineRoot !== void 0 && (!isSafeString(value2.engineRoot, 1024) || !isStrictAbsolute(value2.engineRoot, { rejectC1: true }))) {
+    throw new TypeError("engineRoot must be absolute");
+  }
+  for (const flag of ["headerChanged", "skipStaticCheck", "closeEditor", "reopenEditor"]) {
+    if (value2[flag] !== void 0 && typeof value2[flag] !== "boolean") throw new TypeError(`${flag} must be boolean`);
+  }
+  const timeoutMs = value2.timeoutMs ?? 6e5;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 5e3 || timeoutMs > 18e5) throw new TypeError("invalid timeoutMs");
+  return {
+    action,
+    project: value2.project,
+    session: value2.session,
+    target: value2.target,
+    platform,
+    configuration,
+    mode,
+    headerChanged: value2.headerChanged === true,
+    skipStaticCheck: value2.skipStaticCheck === true,
+    closeEditor: value2.closeEditor === true,
+    reopenEditor: value2.reopenEditor === true,
+    engineRoot: value2.engineRoot,
+    timeoutMs
+  };
+}
+async function discoverTargets(projectPath2) {
+  const sourceDir = path6.join(path6.dirname(projectPath2), "Source");
+  let entries = [];
+  try {
+    entries = await fs.readdir(sourceDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const targets = [];
+  for (const entry2 of entries) {
+    if (!entry2.isFile() || !entry2.name.endsWith(".Target.cs")) continue;
+    const name6 = entry2.name.slice(0, -".Target.cs".length);
+    const content = await fs.readFile(path6.join(sourceDir, entry2.name), "utf8").catch(() => "");
+    const typeMatch = /TargetType\.([A-Za-z]+)/.exec(content);
+    targets.push({ name: name6, type: typeMatch ? typeMatch[1] : name6.endsWith("Editor") ? "Editor" : "Game" });
+  }
+  return targets.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+async function defaultRegistryEngine(association) {
+  if (!association || process.platform !== "win32") return null;
+  return registryEngine(association);
+}
+async function defaultFindEditorPids(projectPath2) {
+  if (process.platform !== "win32") return [];
+  const target2 = path6.resolve(projectPath2).toLowerCase();
+  const pids = [];
+  for (const { ProcessId, CommandLine } of await editors()) {
+    if (!CommandLine || !Number.isInteger(ProcessId)) throw new Error("Cannot determine which project is open in UE4Editor");
+    const args = CommandLine.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+    if (args.some((arg) => path6.normalize(arg.replaceAll('"', "").replace(/^-project=/i, "")).toLowerCase() === target2)) pids.push(ProcessId);
+  }
+  return pids;
+}
+async function defaultCloseEditor(pids, signal) {
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    `foreach ($id in @(${pids.join(",")})) {`,
+    "  $editor = Get-Process -Id $id",
+    `  if ($editor.ProcessName -ne 'UE4Editor' -or !$editor.CloseMainWindow() -or !$editor.WaitForExit(15000)) { throw 'Editor did not exit' }`,
+    "}"
+  ].join("\n");
+  await exec2("powershell.exe", encoded(script), { windowsHide: true, timeout: 2e4, signal });
+}
+async function defaultRunProcess(lock, command, args, { cwd, timeoutMs, signal, logPath }) {
+  const finished = path6.join(lock.owner, "finished");
+  const build = `/d /v:off /s /c "${[command, ...args].map((value2) => `"${value2}"`).join(" ")}"`;
+  const env = { ...process.env, UE427_BUILD_ARGS: build, UE427_BUILD_FINISHED: finished };
+  const script = `$ErrorActionPreference='Stop'; $job = Start-Process -Wait -PassThru -NoNewWindow -FilePath (Join-Path ([Environment]::SystemDirectory) 'cmd.exe') -ArgumentList $env:UE427_BUILD_ARGS; [IO.File]::Open($env:UE427_BUILD_FINISHED, 'CreateNew').Close(); exit $job.ExitCode`;
+  const log = await fs.open(logPath, "wx");
+  try {
+    signal?.throwIfAborted();
+    const result = await new Promise((resolve10, reject) => {
+      const child = spawn2("powershell.exe", encoded(script), { cwd, env, signal, windowsHide: true, stdio: ["ignore", log.fd, log.fd] });
+      lock.pending = Boolean(child.pid);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        child.kill();
+      }, timeoutMs);
+      child.once("error", (error2) => {
+        clearTimeout(timer);
+        reject(error2);
+      });
+      child.once("close", (code) => {
+        clearTimeout(timer);
+        resolve10({ exitCode: timedOut ? 124 : code, timedOut });
+      });
+    });
+    result.confirmed = await fs.unlink(finished).then(() => true, () => false);
+    return result;
+  } finally {
+    await log.close();
+  }
+}
+function blocked(action, { code, message }) {
+  return { action, ok: false, stage: "preflight", route: "blocked", errorCode: code, message };
+}
+function samePath(a, b) {
+  return a === b || process.platform === "win32" && a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
+}
+async function runBuildTool(rawArgs, deps = {}, { signal, toolName, assertWritable, authorize } = {}) {
+  const args = parseBuildParams(rawArgs);
+  const readOnly = BUILD_READ_ACTIONS.includes(args.action);
+  const resolvedToolName = toolName ?? (readOnly ? "ue427_build" : "ue427_compile");
+  const context = { opId: `build.${args.action}`, toolName: resolvedToolName, operation: "build", action: args.action };
+  let approved;
+  if (!readOnly) {
+    signal?.throwIfAborted();
+    if (typeof assertWritable !== "function" || await assertWritable({ ...context }) !== true) {
+      fail(CODES.approvalDenied, "UE4.27 build writes are unavailable");
+    }
+    if (typeof authorize !== "function") {
+      fail(CODES.approvalDenied, "UE4.27 build operation not approved");
+    }
+    signal?.throwIfAborted();
+    args.project = await fs.realpath(args.project);
+    if (path6.extname(args.project).toLowerCase() !== ".uproject") throw new TypeError("Expected a real .uproject file");
+    approved = await resolveBuildEngineRoot(args, deps);
+    if (approved.error) return blocked(args.action, approved.error);
+  }
+  const approval = {
+    ...context,
+    viewOnly: readOnly,
+    signal,
+    ...approved && { resolvedEngineRoot: approved.engineRoot, buildBat: approved.buildBat },
+    denial: "UE4.27 build operation not approved",
+    reason: readOnly ? `Inspect UE4.27 build configuration, static C++ invariants, or build logs (${args.action}). Read-only.` : `Compile UE4.27 project ${args.project} (target=${args.target ?? "auto"}, platform=${args.platform}, config=${args.configuration}, engine=${approved.engineRoot ?? "unresolved"}).` + (args.closeEditor ? ` Request a normal Editor exit before UBT${args.reopenEditor ? " and reopen after success" : ""}.` : "")
+  };
+  if (authorize !== void 0 && await authorize(approval) !== true) fail(CODES.approvalDenied, approval.denial);
+  if (args.action === "diagnose_log") {
+    return { action: "diagnose_log", ...diagnoseBuildLogFile(args.logPath) };
+  }
+  if (args.action === "check") {
+    return { action: "check", ...checkUe427Project(args.project) };
+  }
+  if (args.action === "plan") return runBuild(args, deps, signal);
+  signal?.throwIfAborted();
+  return withBuildLock(args.project, (lock) => runBuild(args, deps, signal, lock, approved));
+}
+async function runBuild(args, deps, signal, lock, approved) {
+  signal?.throwIfAborted();
+  const resolved = await resolveBuildEngineRoot(args, deps);
+  if (resolved.error) return blocked(args.action, resolved.error);
+  const { engineRoot: engineRoot2, buildBat } = resolved;
+  if (approved && (!samePath(engineRoot2, approved.engineRoot) || !samePath(buildBat, approved.buildBat))) {
+    return blocked(args.action, { code: CODES.engineChanged, message: "Engine root or Build.bat changed after approval. Check the engine selection before requesting a new build." });
+  }
+  const ops = {
+    findEditorPids: deps.findEditorPids ?? defaultFindEditorPids,
+    closeEditor: deps.closeEditor ?? defaultCloseEditor,
+    reopenEditor: deps.reopenEditor ?? ((engineRoot3, project2) => reopen({ engineRoot: engineRoot3, project: project2 })),
+    runProcess: deps.runProcess ?? defaultRunProcess.bind(null, lock),
+    editorRequest: deps.editorRequest,
+    logDir: deps.logDir ?? path6.join(os.tmpdir(), "ue427-build-logs")
+  };
+  const targets = await discoverTargets(args.project);
+  const projectBase = path6.basename(args.project, path6.extname(args.project));
+  let selectedTarget = args.target;
+  if (!selectedTarget) {
+    const preferred = args.platform === "Win64" && args.configuration !== "Shipping" ? targets.find((t) => t.type === "Editor") ?? targets[0] : targets.find((t) => t.type === "Game") ?? targets[0];
+    selectedTarget = preferred?.name ?? (args.configuration === "Shipping" ? projectBase : `${projectBase}Editor`);
+  }
+  const targetMeta = targets.find((t) => t.name === selectedTarget) ?? {
+    name: selectedTarget,
+    type: selectedTarget.endsWith("Editor") ? "Editor" : "Game"
+  };
+  const isEditorTarget = targetMeta.type === "Editor";
+  let editorPids;
+  try {
+    editorPids = await ops.findEditorPids(args.project);
+  } catch (error2) {
+    return { action: args.action, ok: false, stage: "preflight", route: "blocked", errorCode: CODES.processProbeFailed, message: error2.message };
+  }
+  const editorRunning = editorPids.length > 0;
+  const liveRequest = (action) => createRequest({ operation: "live_coding", project: args.project, session: args.session, liveCoding: { action } });
+  let liveCodingStatus = null;
+  if (args.action === "compile" && editorRunning && isEditorTarget && args.session) {
+    const live = (await ops.editorRequest?.(statusRequest(args.project, args.session), { signal }))?.report;
+    if (!isCompatibleBridge(live) || live.session !== args.session) {
+      return {
+        action: args.action,
+        ok: false,
+        stage: "preflight",
+        route: "blocked",
+        errorCode: "runtime_mismatch",
+        message: "Cannot verify the selected Editor session. No close or build was requested."
+      };
+    }
+    if (live.capabilities.includes(OPERATION_CAPABILITIES.live_coding)) {
+      liveCodingStatus = (await ops.editorRequest(liveRequest("status"), { signal })).report;
+      if (liveCodingStatus?.status !== "ok") {
+        return {
+          action: args.action,
+          ok: false,
+          stage: "preflight",
+          route: "blocked",
+          errorCode: "live_coding_status_unavailable",
+          message: `Cannot verify Live Coding status (${liveCodingStatus?.error ?? liveCodingStatus?.status ?? "unavailable"}). No close or build was requested.`
+        };
+      }
+    }
+  }
+  let route = "ubt";
+  let blockedReason = null;
+  if (isEditorTarget && editorRunning) {
+    if (liveCodingStatus?.compiling) {
+      route = "blocked";
+      blockedReason = "live_coding_in_progress";
+    } else if (args.mode === "ubt") {
+      route = args.closeEditor ? "ubt_after_close_editor" : "blocked";
+      if (!args.closeEditor) blockedReason = "editor_running_requires_ubt";
+    } else if (args.headerChanged) {
+      route = args.closeEditor ? "ubt_after_close_editor" : "blocked";
+      if (!args.closeEditor) blockedReason = "header_change_requires_editor_restart";
+    } else if (liveCodingStatus?.enabled_for_session && liveCodingStatus?.has_started && !liveCodingStatus?.pie_active) {
+      if (liveCodingStatus.compile_supported === false) {
+        route = "blocked";
+        blockedReason = "live_coding_result_unavailable";
+      } else {
+        route = "live_coding";
+      }
+    } else if (args.mode === "live_coding") {
+      route = "blocked";
+      blockedReason = liveCodingStatus?.pie_active ? "live_coding_disabled_during_pie" : "live_coding_unavailable";
+    } else if (args.closeEditor) {
+      route = "ubt_after_close_editor";
+    } else {
+      route = "blocked";
+      blockedReason = "live_coding_unavailable";
+    }
+  } else if (args.mode === "live_coding") {
+    route = "blocked";
+    blockedReason = "live_coding_requires_running_editor_target";
+  }
+  const ubtArgs = [selectedTarget, args.platform, args.configuration, `-Project=${args.project}`, "-WaitMutex", "-FromMsBuild"];
+  const plan = {
+    project: args.project,
+    engineRoot: engineRoot2 ?? null,
+    targets,
+    target: selectedTarget,
+    targetType: targetMeta.type,
+    platform: args.platform,
+    configuration: args.configuration,
+    editorRunning,
+    editorPids,
+    liveCoding: liveCodingStatus,
+    route,
+    blockedReason,
+    hotReloadFallback: false,
+    command: buildBat ? { executable: buildBat, args: ubtArgs, cwd: path6.dirname(args.project) } : null
+  };
+  if (args.action === "plan") {
+    return { action: "plan", ...plan };
+  }
+  try {
+    signal?.throwIfAborted();
+    if (!args.skipStaticCheck) {
+      const staticCheck = checkUe427Project(args.project);
+      if (!staticCheck.ok) {
+        return {
+          action: "compile",
+          ok: false,
+          stage: "static_check",
+          errorCode: "static_check_failed",
+          staticCheck,
+          plan
+        };
+      }
+    }
+    if (route === "blocked") {
+      return {
+        action: "compile",
+        ok: false,
+        stage: "preflight",
+        errorCode: blockedReason,
+        hotReloadFallback: false,
+        message: {
+          live_coding_in_progress: "Live Coding is still compiling. Check the original result before starting another build.",
+          live_coding_result_unavailable: "This bridge cannot report the Live Coding result. Close Editor and run UBT, or explicitly select UBT with closeEditor: true."
+        }[blockedReason] ?? "Refused to run unsafe build while Editor is active. Enable Live Coding for .cpp edits or close Editor (or pass closeEditor: true) for UBT.",
+        plan
+      };
+    }
+    if (route === "live_coding") {
+      const request = liveRequest("compile");
+      lock.pending = true;
+      const { report, receiptPath } = await ops.editorRequest(request, { signal });
+      const complete = report?.action === "compile" && report.compiling === false && report.invoked === true && report.compile_supported !== false && ["success", "failed"].includes(report.compile_result);
+      const ok = complete && report.status === "ok" && report.compile_result === "success";
+      lock.pending = !complete && report?.invoked !== false;
+      return {
+        action: "compile",
+        ok,
+        ...lock.pending && { errorCode: "build_result_unknown" },
+        route: "live_coding",
+        stage: ok ? "succeeded" : "live_coding",
+        hotReloadFallback: false,
+        report,
+        receiptPath,
+        plan
+      };
+    }
+    if (!engineRoot2 || !buildBat) {
+      return {
+        action: "compile",
+        ok: false,
+        stage: "preflight",
+        errorCode: CODES.engineNotFound,
+        message: "UE4.27 EngineAssociation not found; supply engineRoot.",
+        plan
+      };
+    }
+    if ([buildBat, ...ubtArgs].some((value2) => CONTROL_C04.test(value2) || /["%!]/.test(value2))) {
+      return { ...blocked(args.action, { code: CODES.unsafePath, message: "Unsafe character in Build.bat command or arguments" }), plan };
+    }
+    if (!deps.runProcess) {
+      try {
+        await safeEnginePath(engineRoot2);
+        const rootInfo = await fs.lstat(engineRoot2);
+        if (!rootInfo.isDirectory()) throw Object.assign(new Error(`Engine root must be a directory: ${engineRoot2}`), { code: CODES.invalidEngine });
+        await safeEnginePath(buildBat);
+        const batInfo = await fs.lstat(buildBat);
+        if (!batInfo.isFile()) throw Object.assign(new Error(`Build.bat is not a regular file: ${buildBat}`), { code: CODES.invalidEngine });
+      } catch (error2) {
+        return {
+          action: "compile",
+          ok: false,
+          stage: "preflight",
+          errorCode: error2.code === CODES.unsafePath ? CODES.unsafePath : CODES.invalidEngine,
+          message: error2.code === "ENOENT" ? `Missing engine directory or Build.bat at ${buildBat}` : error2.message,
+          plan
+        };
+      }
+    }
+    signal?.throwIfAborted();
+    let closedEditor = false;
+    if (route === "ubt_after_close_editor") {
+      try {
+        const accepted = await ops.closeEditor(editorPids, signal);
+        signal?.throwIfAborted();
+        if (accepted === false || (await ops.findEditorPids(args.project)).length) throw new Error("Editor is still running");
+        closedEditor = true;
+      } catch (error2) {
+        signal?.throwIfAborted();
+        return { action: "compile", ok: false, stage: "preflight", errorCode: CODES.editorBusy, message: error2.message, plan };
+      }
+    }
+    await fs.mkdir(ops.logDir, { recursive: true });
+    const logPath = path6.join(ops.logDir, `ue427-build-${randomUUID3()}.log`);
+    signal?.throwIfAborted();
+    lock.pending = Boolean(deps.runProcess);
+    const proc = await ops.runProcess(buildBat, ubtArgs, { cwd: path6.dirname(args.project), timeoutMs: args.timeoutMs, signal, logPath });
+    signal?.throwIfAborted();
+    lock.pending = !!proc.timedOut || !Number.isInteger(proc.exitCode) || proc.confirmed === false;
+    if (proc.output !== void 0) await fs.writeFile(logPath, proc.output, "utf8");
+    signal?.throwIfAborted();
+    let parsed;
+    try {
+      parsed = diagnoseBuildLogFile(logPath, { exitCode: proc.exitCode });
+    } catch (error2) {
+      if (!lock.pending || error2.code !== "ENOENT") throw error2;
+      parsed = { logPath, exitCode: proc.exitCode };
+    }
+    if (lock.pending) {
+      parsed.succeeded = false;
+      parsed.stage = parsed.firstCausalError?.stage ?? "unknown";
+      parsed.errorCode = proc.timedOut ? CODES.timeout : "build_result_unknown";
+    }
+    let reopenedEditor = false;
+    if (parsed.succeeded && closedEditor && args.reopenEditor) {
+      await ops.reopenEditor(engineRoot2, args.project);
+      reopenedEditor = true;
+    }
+    return {
+      action: "compile",
+      ok: parsed.succeeded,
+      route,
+      timedOut: proc.timedOut,
+      closedEditor,
+      reopenedEditor,
+      ...parsed,
+      plan
+    };
+  } catch (error2) {
+    if (route === "live_coding") {
+      const recovery2 = error2?.recovery;
+      if (error2?.report?.invoked === false || recovery2?.publication === "not_published" || recovery2?.outcome === "rejected" && recovery2.mayHaveModifiedAsset === false) lock.pending = false;
+    }
+    throw error2;
+  }
+}
+
+// mcp/ue427/run.mjs
+import { dirname as dirname10, relative as relative9 } from "node:path";
+import { stat as stat3 } from "node:fs/promises";
 
 // src/ops/ops-status.mjs
 var DOMAIN_NAMES = Object.freeze(Object.keys(OPS_DOMAINS));
@@ -20327,9 +21539,9 @@ function checkLiveContext(live, expectedSession) {
   if (expectedSession !== void 0 && live.session !== expectedSession) return { ok: false, reason: "session_mismatch" };
   return { ok: true };
 }
-function validatePack(pack) {
+function validateOpsPack(pack, expectedBuild = BUILD_ID) {
   if (!isPlainObject4(pack)) return { ok: false, reason: "ops_pack_missing" };
-  if (pack.abiVersion !== OPS_ABI || pack.bridgeBuildId !== BUILD_ID) return { ok: false, reason: "ops_pack_invalid" };
+  if (pack.abiVersion !== OPS_ABI || pack.bridgeBuildId !== expectedBuild) return { ok: false, reason: "ops_pack_invalid" };
   if (!isEpoch(pack.epoch)) return { ok: false, reason: "ops_pack_invalid" };
   const manifestValid = pack.activeManifestSha256 === "" || isSha(pack.activeManifestSha256);
   if (!manifestValid || !isPlainObject4(pack.modules)) return { ok: false, reason: "ops_pack_invalid" };
@@ -20374,7 +21586,7 @@ function assessOpsPack(live) {
   const diagnosticKeys = diagnosticKeysOf(live?.ops_pack);
   const context = checkLiveContext(live);
   if (!context.ok) return summary("unknown", diagnosticKeys, { reason: context.reason });
-  const checked = validatePack(live.ops_pack);
+  const checked = validateOpsPack(live.ops_pack);
   if (!checked.ok) return summary("unavailable", diagnosticKeys, { reason: checked.reason });
   const liveCapabilities = Array.isArray(live.capabilities) ? live.capabilities : [];
   const activeDomains = [];
@@ -20396,7 +21608,7 @@ function assertOpsDomainActive(live, request) {
   const domain2 = typeof operation2 === "string" && Object.hasOwn(OPERATION_TO_DOMAIN, operation2) ? OPERATION_TO_DOMAIN[operation2] : void 0;
   if (!domain2) return;
   if (!checkLiveContext(live, request.session).ok) return;
-  const checked = validatePack(live.ops_pack);
+  const checked = validateOpsPack(live.ops_pack);
   const liveCapabilities = Array.isArray(live.capabilities) ? live.capabilities : [];
   const domainState = checked.ok ? inspectDomain(domain2, checked.pack, liveCapabilities) : null;
   const requiredCap = OPERATION_CAPABILITIES[operation2];
@@ -20412,14 +21624,14 @@ function assertOpsDomainActive(live, request) {
 import path18 from "node:path";
 
 // src/reading/query-artifacts.mjs
-import path5 from "node:path";
+import path7 from "node:path";
 function createQueryArtifactResolver({ manifestPath, readText } = {}) {
   return async function resolveQueryArtifact(plan, { signal } = {}) {
     signal?.throwIfAborted();
     if (!manifestPath || typeof readText !== "function") {
       throw Object.assign(new Error("No approved query artifact manifest is configured. Generate and validate the query module, then provision its manifest through the separate authorized deployment workflow."), { code: "query_artifact_unavailable", diagnostic: queryDiagnostic("load", "query_artifact_unavailable", "An approved compiled artifact is required. No query was compiled, deployed, or acquired.", { queryHash: plan.queryHash, recipeId: plan.recipeId }) });
     }
-    if (!path5.isAbsolute(manifestPath)) throw new TypeError("Query artifact manifest path must be absolute");
+    if (!path7.isAbsolute(manifestPath)) throw new TypeError("Query artifact manifest path must be absolute");
     const text40 = await readText(manifestPath, { signal, maxInputBytes: 1024 * 1024 });
     signal?.throwIfAborted();
     if (typeof text40 !== "string" || Buffer.byteLength(text40, "utf8") > 1024 * 1024) throw new RangeError("Query manifest exceeds input budget");
@@ -20433,10 +21645,10 @@ function createQueryArtifactResolver({ manifestPath, readText } = {}) {
 }
 
 // src/asset-inventory.mjs
-import path6 from "node:path";
+import path8 from "node:path";
 
 // src/protocol.mjs
-import { resolve as resolve3 } from "node:path";
+import { resolve as resolve5 } from "node:path";
 
 // src/data/data-batch-receipt.mjs
 var same2 = (actual, expected) => componentScalar(actual) && actual.type === expected.type && actual.enumPath === expected.enumPath && (["enum", "name"].includes(actual.type) || (actual.type === "float" ? actual.value === Math.fround(expected.value) : actual.value === expected.value));
@@ -20539,7 +21751,7 @@ function assertDataBatchReceipt(value2, request) {
 // src/material/material-receipt.mjs
 import { isDeepStrictEqual } from "node:util";
 var same3 = (a, b) => isDeepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
-function fail7() {
+function fail8() {
   throw new Error("material receipt invalid; inspect before further action");
 }
 var identityMatches = (value2, expected) => materialScalarObservation(value2) && ["kind", "name", "association", "index"].every((k) => value2[k] === expected[k]);
@@ -20558,38 +21770,38 @@ function finalExpected(index, request, items) {
   return wanted;
 }
 function assertMaterialReceipt(value2, request) {
-  if (typeof value2.target_was_resident !== "boolean" || typeof value2.target_load_attempted !== "boolean" || typeof value2.target_loaded_by_request !== "boolean" || value2.target_was_resident && value2.target_load_attempted || value2.target_loaded_by_request && !value2.target_load_attempted || value2.load_may_modify_other_assets !== (value2.target_load_attempted || value2.dependency_load_attempted === true) || value2.dependency_load_possible !== (value2.target_load_attempted || value2.dependency_load_attempted === true) || value2.postload_may_run !== (value2.target_load_attempted || value2.dependency_load_attempted === true) || value2.saved !== false) fail7();
+  if (typeof value2.target_was_resident !== "boolean" || typeof value2.target_load_attempted !== "boolean" || typeof value2.target_loaded_by_request !== "boolean" || value2.target_was_resident && value2.target_load_attempted || value2.target_loaded_by_request && !value2.target_load_attempted || value2.load_may_modify_other_assets !== (value2.target_load_attempted || value2.dependency_load_attempted === true) || value2.dependency_load_possible !== (value2.target_load_attempted || value2.dependency_load_attempted === true) || value2.postload_may_run !== (value2.target_load_attempted || value2.dependency_load_attempted === true) || value2.saved !== false) fail8();
   if (request.operation === "read_material_structure") {
-    if (value2.status === "ok" && (typeof value2.dirty !== "boolean" || !materialScalarObservation(value2.parameter) || value2.parameter.name !== request.name || value2.parameter.kind !== request.kind || value2.parameter.association !== request.association || value2.parameter.index !== request.index || value2.asset !== request.asset + "." + request.asset.split("/").at(-1))) fail7();
+    if (value2.status === "ok" && (typeof value2.dirty !== "boolean" || !materialScalarObservation(value2.parameter) || value2.parameter.name !== request.name || value2.parameter.kind !== request.kind || value2.parameter.association !== request.association || value2.parameter.index !== request.index || value2.asset !== request.asset + "." + request.asset.split("/").at(-1))) fail8();
     return;
   }
-  if (value2.asset !== request.asset + "." + request.asset.split("/").at(-1)) fail7();
-  if (!Array.isArray(value2.operation_results) || value2.operation_results.length !== request.batch.operations.length || typeof value2.possibly_modified !== "boolean" || typeof value2.callbacks_may_modify_other_state !== "boolean" || !["single_group_not_rollback", "no_group_guaranteed"].includes(value2.undo)) fail7();
-  if (typeof value2.dependency_load_attempted !== "boolean") fail7();
+  if (value2.asset !== request.asset + "." + request.asset.split("/").at(-1)) fail8();
+  if (!Array.isArray(value2.operation_results) || value2.operation_results.length !== request.batch.operations.length || typeof value2.possibly_modified !== "boolean" || typeof value2.callbacks_may_modify_other_state !== "boolean" || !["single_group_not_rollback", "no_group_guaranteed"].includes(value2.undo)) fail8();
+  if (typeof value2.dependency_load_attempted !== "boolean") fail8();
   let stopped = false, wrote = false, loaded = false, changed = value2.target_load_attempted;
   for (let i = 0; i < value2.operation_results.length; i++) {
     const item = value2.operation_results[i], op2 = request.batch.operations[i];
-    if (!item || item.op_id !== op2.opId || !["ok", "failed", "not_executed"].includes(item.status) || !["modify_attempted", "pre_notification", "write_attempted", "post_notification"].every((k) => typeof item[k] === "boolean")) fail7();
-    if (stopped && item.status !== "not_executed") fail7();
+    if (!item || item.op_id !== op2.opId || !["ok", "failed", "not_executed"].includes(item.status) || !["modify_attempted", "pre_notification", "write_attempted", "post_notification"].every((k) => typeof item[k] === "boolean")) fail8();
+    if (stopped && item.status !== "not_executed") fail8();
     if (item.status === "failed" || item.status === "not_executed") stopped = true;
     if ("dependency_path" in item) {
-      if (op2.expected.kind !== "texture" || item.dependency_path !== op2.value || !["dependency_was_resident", "dependency_load_attempted", "dependency_loaded_by_request"].every((k) => typeof item[k] === "boolean") || item.dependency_was_resident && item.dependency_load_attempted || item.dependency_loaded_by_request && !item.dependency_load_attempted) fail7();
+      if (op2.expected.kind !== "texture" || item.dependency_path !== op2.value || !["dependency_was_resident", "dependency_load_attempted", "dependency_loaded_by_request"].every((k) => typeof item[k] === "boolean") || item.dependency_was_resident && item.dependency_load_attempted || item.dependency_loaded_by_request && !item.dependency_load_attempted) fail8();
       loaded ||= item.dependency_load_attempted;
-    } else if (["dependency_was_resident", "dependency_load_attempted", "dependency_loaded_by_request"].some((k) => k in item) || item.status === "ok" && op2.expected.kind === "texture") fail7();
-    if (item.status === "not_executed" && ("dependency_path" in item || item.modify_attempted || item.pre_notification || item.write_attempted || item.post_notification || "value_before" in item || "value_after" in item)) fail7();
-    if ("value_before" in item && !identityMatches(item.value_before, op2.expected) || "value_after" in item && !identityMatches(item.value_after, op2.expected)) fail7();
+    } else if (["dependency_was_resident", "dependency_load_attempted", "dependency_loaded_by_request"].some((k) => k in item) || item.status === "ok" && op2.expected.kind === "texture") fail8();
+    if (item.status === "not_executed" && ("dependency_path" in item || item.modify_attempted || item.pre_notification || item.write_attempted || item.post_notification || "value_before" in item || "value_after" in item)) fail8();
+    if ("value_before" in item && !identityMatches(item.value_before, op2.expected) || "value_after" in item && !identityMatches(item.value_after, op2.expected)) fail8();
     if (item.status === "ok") {
       const desired = structuredClone(op2.expected);
       desired.effective = op2.value;
       desired.levels[0] = { path: desired.levels[0].path, local: true, value: op2.value, guid: desired.levels[0].local ? desired.levels[0].guid : desired.kind === "static_switch" ? desired.resolved_guid : "0".repeat(32) };
       if (desired.kind === "static_switch") desired.effective_guid = desired.levels[0].guid;
-      if (!item.value_before || !same3(item.value_before, op2.expected) || !item.value_after || !same3(item.value_after, desired) || !item.modify_attempted || !item.pre_notification || !item.write_attempted || !item.post_notification) fail7();
+      if (!item.value_before || !same3(item.value_before, op2.expected) || !item.value_after || !same3(item.value_after, desired) || !item.modify_attempted || !item.pre_notification || !item.write_attempted || !item.post_notification) fail8();
     }
     wrote ||= item.write_attempted;
     changed ||= item.dependency_load_attempted === true || item.modify_attempted || item.pre_notification || item.write_attempted || item.post_notification;
   }
   const final = value2.finalization;
-  if (!final || !["not_started", "completed", "transaction_changed", "observation_changed"].includes(final.status) || !Array.isArray(final.values)) fail7();
+  if (!final || !["not_started", "completed", "transaction_changed", "observation_changed"].includes(final.status) || !Array.isArray(final.values)) fail8();
   const last = /* @__PURE__ */ new Map();
   for (let i = 0; i < request.batch.operations.length; i++) {
     const op2 = request.batch.operations[i], item = value2.operation_results[i];
@@ -20598,16 +21810,16 @@ function assertMaterialReceipt(value2, request) {
   const indices = [...last.values()].sort((a, b) => a - b);
   let mismatch = false;
   if (final.status === "completed" || final.status === "observation_changed") {
-    if (final.values.length !== indices.length) fail7();
+    if (final.values.length !== indices.length) fail8();
     for (let n = 0; n < indices.length; n++) {
       const i = indices[n], entry2 = final.values[n], item = value2.operation_results[i];
-      if (!entry2 || entry2.op_id !== item.op_id || Object.keys(entry2).some((k) => !["op_id", "value"].includes(k)) || "value" in entry2 && !identityMatches(entry2.value, request.batch.operations[i].expected)) fail7();
+      if (!entry2 || entry2.op_id !== item.op_id || Object.keys(entry2).some((k) => !["op_id", "value"].includes(k)) || "value" in entry2 && !identityMatches(entry2.value, request.batch.operations[i].expected)) fail8();
       const wanted = finalExpected(i, request, value2.operation_results);
       if (!("value" in entry2) || !wanted || !same3(entry2.value, wanted)) mismatch = true;
     }
-    if (final.status === "observation_changed" !== mismatch) fail7();
-  } else if (final.values.length || final.status === "not_started" && wrote) fail7();
-  if (value2.dependency_load_attempted !== loaded || value2.status === "ok" !== (!stopped && final.status === "completed") || value2.possibly_modified !== changed || value2.callbacks_may_modify_other_state !== changed || value2.undo === "single_group_not_rollback" && (!wrote || final.status === "transaction_changed" || final.status === "not_started")) fail7();
+    if (final.status === "observation_changed" !== mismatch) fail8();
+  } else if (final.values.length || final.status === "not_started" && wrote) fail8();
+  if (value2.dependency_load_attempted !== loaded || value2.status === "ok" !== (!stopped && final.status === "completed") || value2.possibly_modified !== changed || value2.callbacks_may_modify_other_state !== changed || value2.undo === "single_group_not_rollback" && (!wrote || final.status === "transaction_changed" || final.status === "not_started")) fail8();
 }
 
 // src/actor/actor-batch-receipt.mjs
@@ -20751,15 +21963,6 @@ function assertActorBatchReceipt(value2, request) {
   }
   if (value2.status !== "ok" && allOk && !["changed", "unobservable", "transaction_changed"].includes(boundary.status)) {
     throw new Error("inconsistent actor batch failure outcome");
-  }
-}
-
-// src/build/live-coding-receipt.mjs
-function assertLiveCodingReceipt(value2, request) {
-  if (!value2 || typeof value2 !== "object") throw new Error("invalid live coding receipt");
-  if (value2.action !== request.liveCoding?.action) throw new Error("live coding action mismatch");
-  if (typeof value2.available !== "boolean" || typeof value2.enabled_for_session !== "boolean" || typeof value2.has_started !== "boolean" || typeof value2.compiling !== "boolean" || typeof value2.pie_active !== "boolean" || Object.hasOwn(value2, "compile_supported") && typeof value2.compile_supported !== "boolean") {
-    throw new Error("invalid live coding status fields");
   }
 }
 
@@ -21118,11 +22321,11 @@ function requestPaths(mailbox, id) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
     throw new Error("request id must be a UUID");
   }
-  const base = resolve3(mailbox);
+  const base = resolve5(mailbox);
   return {
-    request: resolve3(base, "requests", `${id}.json`),
-    temporary: resolve3(base, "requests", `${id}.json.tmp`),
-    receipt: resolve3(base, "receipts", `${id}.json`)
+    request: resolve5(base, "requests", `${id}.json`),
+    temporary: resolve5(base, "requests", `${id}.json.tmp`),
+    receipt: resolve5(base, "receipts", `${id}.json`)
   };
 }
 var isObject5 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
@@ -21183,13 +22386,13 @@ function assertEnvelope(value2, contract, request, expectedBuild, offline) {
     throw new Error(STRUCTURE_ERROR[label]);
   }
 }
-function assertLoadingFlags(value2, request, view) {
+function assertLoadingFlags(value2, request, view, offline) {
   const flags = LOADING_FLAGS;
   const capable = Array.isArray(value2.capabilities) && value2.capabilities.includes("load_if_needed_v1");
   if (request.loadIfNeeded === true && (!capable || !flags.every((key5) => typeof value2[key5] === "boolean"))) {
     throw new Error("native Editor bridge upgrade required for loadIfNeeded=true: missing load_if_needed_v1 capability or boolean loading metadata; request was not replayed");
   }
-  if (capable || flags.some((key5) => key5 in value2)) {
+  if (!offline || capable || flags.some((key5) => key5 in value2)) {
     if (!flags.every((key5) => typeof value2[key5] === "boolean")) {
       throw new Error(LOADING_LABEL[view] ? `${LOADING_LABEL[view]} receipt requires boolean loading flags` : "receipt loading flags must all be booleans");
     }
@@ -21972,7 +23175,7 @@ function validateReceiptValue(value2, expected, expectedBuild, offline) {
     assertLiveCodingReceipt(value2, request);
   } else if (value2.status === "ok" && request.operation === "ops_reload") {
     const pack = value2.ops_pack;
-    if (value2.transaction_id !== request.transactionId || !value2.capabilities?.includes(OPERATION_CAPABILITIES.ops_reload) || pack?.activeManifestSha256 !== request.manifestSha256 || pack.abiVersion !== OPS_ABI || pack.bridgeBuildId !== expectedBuild || !isEpoch(pack.epoch) || !isObject5(pack.modules) || !Object.keys(pack.modules).length || Object.values(pack.modules).some((m) => !isSha(m?.dllSha256) || !Number.isSafeInteger(m.generation) || m.generation <= 0))
+    if (value2.transaction_id !== request.transactionId || !value2.capabilities?.includes(OPERATION_CAPABILITIES.ops_reload) || !validateOpsPack(pack, expectedBuild).ok || pack.activeManifestSha256 !== request.manifestSha256 || !Object.keys(pack.modules).length)
       throw new Error("Ops activation receipt mismatch");
   } else if (value2.status === "ok" && request.operation === "native_action") {
     if (value2.operation !== request.operation || value2.build_id !== expectedBuild || !value2.capabilities?.includes(OPERATION_CAPABILITIES.native_action) || value2.slot !== request.slot || value2.manifest !== request.manifest || value2.sha256 !== request.sha256 || value2.possibly_modified !== true || !isObject5(value2.result) || value2.result.status !== "ok") throw new Error("Native action receipt mismatch");
@@ -22011,7 +23214,8 @@ function validateReceiptValue(value2, expected, expectedBuild, offline) {
     const payload = request.operation === "inspect_niagara" ? "niagara" : contract.view;
     PAYLOAD_VALIDATORS[payload](value2, contract, request, expectedBuild);
     if (request.fieldSets !== void 0 && !sameReadSelection(value2.requested_field_sets, request.fieldSets)) throw new Error("Domain field selection echo mismatch");
-    if (!["registry", "world", "discovery", "cached_subpaths"].includes(contract.view)) assertLoadingFlags(value2, request, payload);
+    if (!buildIdOptional && value2.build_id !== expectedBuild) throw buildMismatchError(expectedBuild, value2.build_id);
+    if (!["registry", "world", "discovery", "cached_subpaths"].includes(contract.view)) assertLoadingFlags(value2, request, payload, offline);
   }
   if (request.memberNames && value2.status === "ok" && (!Array.isArray(value2.requested_member_names) || !sameJson(value2.requested_member_names, request.memberNames) || !Array.isArray(value2.unmatched_member_names))) {
     throw new Error("\u5F53\u524DEditor\u6865\u63A5\u4E0D\u652F\u6301memberNames\uFF0C\u8BF7\u66F4\u65B0\u6A21\u5757");
@@ -22036,7 +23240,7 @@ var objectPath = (x) => {
   const dot = object28.indexOf(".");
   return dot > 0 && packagePath(object28.slice(0, dot)) && object28.slice(1, dot).includes("/") && segment(object28.slice(dot + 1)) && subobjects.every((part) => part.split(".").every(segment));
 };
-var validName = (x) => text13(x) && x !== "." && x !== ".." && !/[<>:"/\\|?*]/.test(x) && !/[. ]$/.test(x) && !/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(x) && !path6.win32.parse(x).root;
+var validName = (x) => text13(x) && x !== "." && x !== ".." && !/[<>:"/\\|?*]/.test(x) && !/[. ]$/.test(x) && !/^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(x) && !path8.win32.parse(x).root;
 var cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var size = (x) => Buffer.byteLength(JSON.stringify(x), "utf8");
 var abort = (signal) => signal?.throwIfAborted();
@@ -22044,20 +23248,20 @@ function inventoryArguments(input) {
   const frozen = snapshot(input, 0, "inventory", 10);
   if (!keys(frozen, ["project", "roots", "receipts", "maxDepth", "maxEntries", "maxCandidates", "maxOutputBytes"])) throw new TypeError("invalid inventory arguments");
   const a = { ...frozen };
-  if (!text13(a.project) || !path6.isAbsolute(a.project) || !/\.uproject$/i.test(a.project)) throw new TypeError("project must be an absolute .uproject path");
+  if (!text13(a.project) || !path8.isAbsolute(a.project) || !/\.uproject$/i.test(a.project)) throw new TypeError("project must be an absolute .uproject path");
   if (!Array.isArray(a.roots) || a.roots.length < 1 || a.roots.length > INVENTORY_LIMITS.maxRoots) throw new TypeError("invalid roots");
-  for (const r of a.roots) if (!keys(r, ["mountPath", "directory"]) || !packagePath(r.mountPath) || !text13(r.directory) || !path6.isAbsolute(r.directory)) throw new TypeError("invalid root");
-  const dirs = a.roots.map((r) => path6.resolve(r.directory).toLowerCase());
+  for (const r of a.roots) if (!keys(r, ["mountPath", "directory"]) || !packagePath(r.mountPath) || !text13(r.directory) || !path8.isAbsolute(r.directory)) throw new TypeError("invalid root");
+  const dirs = a.roots.map((r) => path8.resolve(r.directory).toLowerCase());
   for (let i = 0; i < dirs.length; i++) for (let j = 0; j < i; j++) {
-    const rel = path6.relative(dirs[i], dirs[j]);
-    const reverse = path6.relative(dirs[j], dirs[i]);
-    if (!rel || !rel.startsWith(".." + path6.sep) && rel !== ".." && !path6.isAbsolute(rel) || !reverse.startsWith(".." + path6.sep) && reverse !== ".." && !path6.isAbsolute(reverse)) throw new TypeError("overlapping roots");
+    const rel = path8.relative(dirs[i], dirs[j]);
+    const reverse = path8.relative(dirs[j], dirs[i]);
+    if (!rel || !rel.startsWith(".." + path8.sep) && rel !== ".." && !path8.isAbsolute(rel) || !reverse.startsWith(".." + path8.sep) && reverse !== ".." && !path8.isAbsolute(reverse)) throw new TypeError("overlapping roots");
   }
   if (a.receipts === void 0) a.receipts = [];
   if (!Array.isArray(a.receipts) || a.receipts.length > INVENTORY_LIMITS.maxReceipts) throw new TypeError("invalid receipts");
   const ids = /* @__PURE__ */ new Set();
   for (const r of a.receipts) {
-    if (!keys(r, ["receiptPath", "asset", "session", "build", "requestId", "view", "source"]) || !["receiptPath", "asset", "session", "build", "requestId", "view"].every((k) => text13(r[k])) || !path6.isAbsolute(r.receiptPath) || !(objectPath(r.asset) || packagePath(r.asset) && r.asset.slice(1).includes("/")) || !["full", "defaults", "data", "material", "world", "niagara", "properties"].includes(r.view) || !(OFFLINE_READ_BUILDS.includes(r.build) || r.build === HISTORICAL_DATA_BUILD_ID && r.view === "data") || ids.has(r.requestId)) throw new TypeError("invalid receipt descriptor");
+    if (!keys(r, ["receiptPath", "asset", "session", "build", "requestId", "view", "source"]) || !["receiptPath", "asset", "session", "build", "requestId", "view"].every((k) => text13(r[k])) || !path8.isAbsolute(r.receiptPath) || !(objectPath(r.asset) || packagePath(r.asset) && r.asset.slice(1).includes("/")) || !["full", "defaults", "data", "material", "world", "niagara", "properties"].includes(r.view) || !(OFFLINE_READ_BUILDS.includes(r.build) || r.build === HISTORICAL_DATA_BUILD_ID && r.view === "data") || ids.has(r.requestId)) throw new TypeError("invalid receipt descriptor");
     if (r.view === "properties" && !r.source) throw new TypeError("Property inventory evidence requires its complete source");
     if (r.source !== void 0 && (!obj(r.source) || r.source.project !== a.project || r.source.receiptPath !== r.receiptPath || r.source.asset !== r.asset || r.source.session !== r.session || r.source.build !== r.build || r.source.requestId !== r.requestId)) throw new TypeError("Inventory source differs from caller expectations");
     ids.add(r.requestId);
@@ -22147,7 +23351,7 @@ async function inventoryAssets(input, host, { signal } = {}) {
             rootReason(root, "maxDepth");
             continue;
           }
-          queue.push({ directory: path6.join(dir2.directory, item.name), parts, depth: dir2.depth + 1 });
+          queue.push({ directory: path8.join(dir2.directory, item.name), parts, depth: dir2.depth + 1 });
         } else if (item.type === "file" && /\.(uasset|umap)$/i.test(item.name)) {
           const stem = item.name.replace(/\.(uasset|umap)$/i, "");
           const pkg = `${root.mountPath}/${[...dir2.parts, stem].join("/")}`;
@@ -22285,70 +23489,11 @@ async function inventoryAssets(input, host, { signal } = {}) {
 }
 
 // src/client.js
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { dirname as dirname4, resolve as resolve6 } from "node:path";
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { dirname as dirname5, resolve as resolve8 } from "node:path";
 
 // src/request-body.mjs
-import { resolve as resolve4 } from "node:path";
-
-// src/errors.mjs
-var CODES = Object.freeze({
-  // Host transport and approval
-  approvalDenied: "approval_denied",
-  cancelled: "cancelled",
-  timeout: "timeout",
-  receiptMismatch: "receipt_mismatch",
-  inspectionRejected: "inspection_rejected",
-  editorBusy: "editor_busy",
-  invalidArgs: "invalid_args",
-  operationFailed: "operation_failed",
-  runtimeMismatch: "runtime_mismatch",
-  // Native bridge maintenance
-  serverBuildMismatch: "server_build_mismatch",
-  unsafePath: "unsafe_path",
-  invalidPackage: "invalid_package",
-  buildIdMismatch: "build_id_mismatch",
-  engineNotFound: "engine_not_found",
-  unsupportedEngine: "unsupported_engine",
-  invalidEngine: "invalid_engine",
-  engineChanged: "engine_changed",
-  unsafeCache: "unsafe_cache",
-  engineTargetRefused: "engine_target_refused",
-  invalidProject: "invalid_project",
-  processProbeFailed: "process_probe_failed",
-  sourceChanged: "source_changed",
-  cacheBusy: "cache_busy",
-  cacheChanged: "cache_changed",
-  targetChanged: "target_changed",
-  projectPluginConflict: "project_plugin_conflict",
-  duplicatePluginConflict: "duplicate_plugin_conflict",
-  deployBusy: "deploy_busy",
-  rollbackFailed: "rollback_failed",
-  buildFailed: "build_failed"
-});
-var MAX_ERROR_MESSAGE_BYTES = 4096;
-function withRecovery(error2, { published, operation: operation2, effect = operationEffect(operation2), requestId, receiptPath, receiptReceived = false }) {
-  const mayModify = effect !== "read";
-  error2.requestId = requestId;
-  error2.receiptPath = receiptPath;
-  error2.recovery = {
-    publication: published ? "published" : "not_published",
-    outcome: !published ? "not_executed" : receiptReceived ? "rejected" : "unknown",
-    mayHaveModifiedAsset: published && mayModify && !(receiptReceived && error2.report?.possibly_modified === false),
-    replayAllowed: false,
-    nextAction: !published ? "resolve_failure_before_new_request" : mayModify ? "check_original_receipt_then_inspect_current_state" : "check_original_receipt_before_new_read"
-  };
-  if (Buffer.byteLength(error2.message, "utf8") > MAX_ERROR_MESSAGE_BYTES) {
-    const bounded2 = (value2, limit) => Buffer.byteLength(value2, "utf8") <= limit ? value2 : Buffer.from(value2, "utf8").subarray(0, limit - 3).toString("utf8") + " [truncated]";
-    error2.message = `${bounded2(error2.message, 1024)}; message truncated; publication: ${error2.recovery.publication}; outcome: ${error2.recovery.outcome}; requestId: ${requestId}; receiptPath: ${bounded2(receiptPath, 2048)}; do not replay published edits`;
-  }
-  return error2;
-}
-function fail8(code, message) {
-  throw Object.assign(new Error(message), { code });
-}
-
-// src/request-body.mjs
+import { resolve as resolve6 } from "node:path";
 function wireData(value2) {
   if (value2 === null || typeof value2 !== "object") return value2;
   const result = Array.isArray(value2) ? Object.setPrototypeOf([], null) : /* @__PURE__ */ Object.create(null);
@@ -22356,7 +23501,7 @@ function wireData(value2) {
   return result;
 }
 var encodeWire = (value2) => JSON.stringify(wireData(value2));
-var wireProject = (project2) => resolve4(project2).replace(/\\/g, "/");
+var wireProject = (project2) => resolve6(project2).replace(/\\/g, "/");
 function requestBody(request, id = "0".repeat(36), project2 = wireProject(request.project)) {
   const body = {
     schema: REQUEST_SCHEMA,
@@ -22364,7 +23509,7 @@ function requestBody(request, id = "0".repeat(36), project2 = wireProject(reques
     operation: request.operation,
     project: project2,
     session: request.session ?? null,
-    ...!["status", "ops_reload", "search_assets", "create_blueprint", "blueprint_batch", "data_batch", "read_data_structure", "material_batch", "read_material_structure", "actor_batch", "inspect_runtime", "play_control", "native_action", "exec_python", "live_coding", "save_packages", "read_blueprint_structure", "discover_blueprint_graph"].includes(request.operation) ? { load_if_needed: request.loadIfNeeded } : {},
+    ...request.operation === "query" ? { load_if_needed: request.loadIfNeeded } : {},
     ...request.operation === "inspect_runtime" ? { runtime: request.runtime } : {},
     ...request.operation === "play_control" ? { play: request.play } : {},
     ...request.operation === "ops_reload" ? {
@@ -22382,32 +23527,23 @@ function requestBody(request, id = "0".repeat(36), project2 = wireProject(reques
     ...request.operation === "read_material_structure" ? { name: request.name, kind: request.kind, association: request.association, index: request.index } : {},
     ...request.operation === "read_data_structure" && request.row !== void 0 ? { row: request.row } : {},
     ...request.operation === "discover_blueprint_graph" ? { graph: request.graph, query: request.query, limit: request.limit, ...request.owner === void 0 ? {} : { owner: request.owner } } : {},
-    ...["discover_registry", "cached_registry_subpaths"].includes(request.operation) ? { package_path: request.packagePath, recursive: request.recursive, ...request.assetClass !== void 0 ? { asset_class: request.assetClass } : {}, ...request.tagNames !== void 0 ? { tag_names: request.tagNames } : {} } : {},
     ...request.asset ? { asset: request.asset } : {},
-    ...request.operation === "query" ? { view: "query", query: request.query, parameters: Object.fromEntries(Object.entries(request.parameters).filter(([, value2]) => value2 !== void 0).map(([key5, value2]) => [{ loadIfNeeded: "load_if_needed", propertyNames: "property_names", rowNames: "row_names", objectPaths: "object_paths", readBudget: "read_budget", fieldSets: "field_sets", memberNames: "member_names" }[key5] ?? key5, value2])) } : {},
-    ...request.operation === "read" || request.operation === "inspect_niagara" || request.operation === "inspect" && request.view !== "full" ? { view: request.view } : {},
-    ...request.operation === "read" ? { target: request.target, discover: request.discover, read_budget: request.readBudget } : {},
-    ...request.fieldSets ? { field_sets: request.fieldSets } : {},
-    ...request.memberNames ? { member_names: request.memberNames } : {},
-    ...request.propertyNames ? { property_names: request.propertyNames } : {},
-    ...request.rowNames ? { row_names: request.rowNames } : {},
-    ...request.sections ? { sections: request.sections } : {},
-    ...request.objectPaths ? { object_paths: request.objectPaths } : {}
+    ...request.operation === "query" ? { view: "query", query: request.query, parameters: Object.fromEntries(Object.entries(request.parameters).filter(([, value2]) => value2 !== void 0).map(([key5, value2]) => [{ loadIfNeeded: "load_if_needed", propertyNames: "property_names", rowNames: "row_names", objectPaths: "object_paths", readBudget: "read_budget", fieldSets: "field_sets", memberNames: "member_names" }[key5] ?? key5, value2])) } : {}
   };
   if (Buffer.byteLength(encodeWire(body)) > MAX_REQUEST_BYTES) {
-    fail8(CODES.invalidArgs, `request exceeds local limit of ${MAX_REQUEST_BYTES} UTF-8 bytes for the complete request including metadata`);
+    fail(CODES.invalidArgs, `request exceeds local limit of ${MAX_REQUEST_BYTES} UTF-8 bytes for the complete request including metadata`);
   }
   return body;
 }
 
 // src/transport-v2.mjs
 import { request as httpRequest } from "node:http";
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { link as link2, mkdir as mkdir2, open as open3, rm } from "node:fs/promises";
-import { dirname as dirname3, resolve as resolve5 } from "node:path";
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { link as link2, mkdir as mkdir3, open as open3, rm } from "node:fs/promises";
+import { dirname as dirname4, resolve as resolve7 } from "node:path";
 var MAX_RESPONSE = 8 * 1024 * 1024 + 4096;
-var normalize2 = (path19) => resolve5(path19).replace(/\\/g, "/").toLowerCase();
-var unsafePath = () => fail8(CODES.unsafePath, "Symbolic link or junction refused in Editor transport path");
+var normalize2 = (path19) => resolve7(path19).replace(/\\/g, "/").toLowerCase();
+var unsafePath = () => fail(CODES.unsafePath, "Symbolic link or junction refused in Editor transport path");
 var TRANSIENT_FS_CODES = /* @__PURE__ */ new Set(["ENOENT", "EBUSY", "EPERM", "EACCES"]);
 function pause(ms, signal) {
   return new Promise((resolveWait) => {
@@ -22427,7 +23563,7 @@ function pause(ms, signal) {
 async function discoverEndpoint(dir2, project2) {
   let endpoint;
   try {
-    const path19 = await assertNoPathLinks(resolve5(dir2, "endpoint.json"), unsafePath, dirname3(resolve5(project2)));
+    const path19 = await assertNoPathLinks(resolve7(dir2, "endpoint.json"), unsafePath, dirname4(resolve7(project2)));
     endpoint = JSON.parse(utf8(await readBytes(path19, 16384)));
     const http = new URL(endpoint.http_url), ws = new URL(endpoint.ws_url);
     const validUrl = (url, protocol) => url.protocol === protocol && url.hostname === "127.0.0.1" && Number(url.port) > 0 && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
@@ -22521,13 +23657,13 @@ async function cleanupMailboxFile(target2, checked, suppressErrors) {
   }
 }
 async function exchangeMailbox(dir2, signal, { requests, results, id, nonce, data: data2, removeRequest, onLinked }) {
-  if (signal?.aborted) fail8(CODES.cancelled, "request cancelled before publication");
-  const projectDir = dirname3(dirname3(resolve5(dir2)));
+  if (signal?.aborted) fail(CODES.cancelled, "request cancelled before publication");
+  const projectDir = dirname4(dirname4(resolve7(dir2)));
   const checked = (target2) => assertNoPathLinks(target2, unsafePath, projectDir);
-  const path19 = resolve5(dir2, requests, id + ".json"), output = resolve5(dir2, results, nonce + ".json");
-  if (dirname3(path19) !== resolve5(dir2, requests)) unsafePath();
-  await mkdir2(await checked(dirname3(path19)), { recursive: true });
-  await mkdir2(await checked(dirname3(output)), { recursive: true });
+  const path19 = resolve7(dir2, requests, id + ".json"), output = resolve7(dir2, results, nonce + ".json");
+  if (dirname4(path19) !== resolve7(dir2, requests)) unsafePath();
+  await mkdir3(await checked(dirname4(path19)), { recursive: true });
+  await mkdir3(await checked(dirname4(output)), { recursive: true });
   await checked(output);
   await checked(path19);
   const temporary = path19 + ".tmp";
@@ -22541,7 +23677,7 @@ async function exchangeMailbox(dir2, signal, { requests, results, id, nonce, dat
     }
     const source2 = await checked(temporary);
     const destination = await checked(path19);
-    if (signal?.aborted) fail8(CODES.cancelled, "request cancelled before publication");
+    if (signal?.aborted) fail(CODES.cancelled, "request cancelled before publication");
     await link2(source2, destination);
     onLinked?.();
   } catch (error2) {
@@ -22574,7 +23710,7 @@ async function exchangeMailbox(dir2, signal, { requests, results, id, nonce, dat
   }
 }
 async function submitMailbox(endpoint, dir2, envelope, signal, onLinked) {
-  const nonce = randomUUID2();
+  const nonce = randomUUID4();
   return exchangeMailbox(dir2, signal, {
     requests: "requests",
     results: "submission-results",
@@ -22586,7 +23722,7 @@ async function submitMailbox(endpoint, dir2, envelope, signal, onLinked) {
   });
 }
 async function lookupMailbox(endpoint, dir2, query, signal) {
-  const nonce = randomUUID2();
+  const nonce = randomUUID4();
   return exchangeMailbox(dir2, signal, {
     requests: "lookups",
     results: "lookup-results",
@@ -22604,8 +23740,8 @@ async function lookup(endpoint, dir2, query, signal) {
     return lookupMailbox(endpoint, dir2, query, signal);
   }
 }
-function validateSnapshot(snapshot2, project2, session, id) {
-  return snapshot2 && snapshot2.schema === "ue427.execution.v2" && typeof snapshot2.project === "string" && normalize2(snapshot2.project) === normalize2(project2) && snapshot2.session === session && snapshot2.request_id === id && ["accepted", "running", "completed", "rejected", "unknown", "not_found"].includes(snapshot2.state) && (snapshot2.state !== "completed" || snapshot2.receipt && typeof snapshot2.receipt === "object" && snapshot2.receipt.schema === "ue427-editor-receipt-v1" && typeof snapshot2.receipt.project === "string" && normalize2(snapshot2.receipt.project) === normalize2(project2) && snapshot2.receipt.session === session && snapshot2.receipt.request_id === id);
+function validateSnapshot(snapshot2, project2, session2, id) {
+  return snapshot2 && snapshot2.schema === "ue427.execution.v2" && typeof snapshot2.project === "string" && normalize2(snapshot2.project) === normalize2(project2) && snapshot2.session === session2 && snapshot2.request_id === id && ["accepted", "running", "completed", "rejected", "unknown", "not_found"].includes(snapshot2.state) && (snapshot2.state !== "completed" || snapshot2.receipt && typeof snapshot2.receipt === "object" && snapshot2.receipt.schema === "ue427-editor-receipt-v1" && typeof snapshot2.receipt.project === "string" && normalize2(snapshot2.receipt.project) === normalize2(project2) && snapshot2.receipt.session === session2 && snapshot2.receipt.request_id === id);
 }
 
 // src/client.js
@@ -22613,7 +23749,7 @@ var REQUEST_TIMEOUT_MS = 15e3;
 var LOAD_TIMEOUT_MS = 12e4;
 var MAX_POLL_MS = 100;
 function cancelled(signal, published) {
-  if (signal?.aborted) fail8(CODES.cancelled, published ? "wait cancelled; published request may still complete" : "request cancelled before publication");
+  if (signal?.aborted) fail(CODES.cancelled, published ? "wait cancelled; published request may still complete" : "request cancelled before publication");
 }
 function wait(signal, delay) {
   return new Promise((resolveWait, reject) => {
@@ -22633,32 +23769,35 @@ function wait(signal, delay) {
 async function editorRequest(request, { signal, now = Date.now, beforeQueryPublish, beforeActionPublish, beforeOpsReloadPublish, requestId } = {}) {
   if (!isRequest(request)) throw new TypeError("editorRequest requires a request created by createRequest");
   rejectLive("publish", { operation: request.operation, view: request.view, loadIfNeeded: request.loadIfNeeded });
+  if (request.operation === "query" && !(request.query?.recipeId === "cpp.query" && request.parameters?.operation === "cpp") && (request.parameters?.loadIfNeeded !== false || Object.hasOwn(request.parameters ?? {}, "load_if_needed"))) {
+    throw new TypeError("query recipe requires parameters.loadIfNeeded=false and forbids load_if_needed alias");
+  }
   if (signal !== void 0 && !(signal instanceof AbortSignal)) throw new TypeError("signal must be an AbortSignal");
   if (typeof now !== "function") throw new TypeError("now must be a function");
   const effect = operationEffect(request.operation, request);
   const project2 = wireProject(request.project);
-  const dir2 = resolve6(dirname4(project2), "Saved", "UE427EditorBridge");
+  const dir2 = resolve8(dirname5(project2), "Saved", "UE427EditorBridge");
   if (requestId !== void 0 && (request.operation !== "ops_reload" || !isUuid(requestId))) throw new TypeError("Invalid reserved request ID");
-  const startedAt = now(), id = requestId ?? randomUUID3(), files = requestPaths(dir2, id);
+  const startedAt = now(), id = requestId ?? randomUUID5(), files = requestPaths(dir2, id);
   let publication = "not_published", receiptReceived = false, rejected = false, endpoint;
   let cleanup;
   try {
     cancelled(signal, false);
     let body = requestBody(request, id, project2);
     endpoint = await discoverEndpoint(dir2, project2);
-    if (request.session && request.session !== endpoint.session) fail8(CODES.invalidArgs, "Editor session changed before publication");
+    if (request.session && request.session !== endpoint.session) fail(CODES.invalidArgs, "Editor session changed before publication");
     const sessionRequest = { ...request, session: endpoint.session };
     if (!request.session) body = requestBody(sessionRequest, id, project2);
     const envelope = { schema: "ue427.transport.v2", request: body };
     const query = { schema: "ue427.lookup.v2", project: project2, session: endpoint.session, request_id: id };
     cancelled(signal, false);
     if (request.operation === "ops_reload") {
-      if (!beforeOpsReloadPublish || !requestId) fail8(CODES.approvalDenied, "Ops reload requires a recorded request ID and grant");
+      if (!beforeOpsReloadPublish || !requestId) fail(CODES.approvalDenied, "Ops reload requires a recorded request ID and grant");
       cleanup = await beforeOpsReloadPublish(id);
       cancelled(signal, false);
     }
     if (request.operation === "native_action") {
-      if (!beforeActionPublish) fail8(CODES.approvalDenied, "Native action requires a one-use host decision");
+      if (!beforeActionPublish) fail(CODES.approvalDenied, "Native action requires a one-use host decision");
       cleanup = await beforeActionPublish(id);
       cancelled(signal, false);
     }
@@ -22678,7 +23817,7 @@ async function editorRequest(request, { signal, now = Date.now, beforeQueryPubli
         snapshot2 = await submitMailbox(endpoint, dir2, envelope, signal, () => {
           publication = "uncertain";
         });
-        if (!validateSnapshot(snapshot2, project2, endpoint.session, id)) fail8(CODES.timeout, "Editor submission acknowledgement is invalid; result unknown");
+        if (!validateSnapshot(snapshot2, project2, endpoint.session, id)) fail(CODES.timeout, "Editor submission acknowledgement is invalid; result unknown");
         publication = "published";
       } else if (signal?.aborted) throw error2;
     }
@@ -22687,7 +23826,7 @@ async function editorRequest(request, { signal, now = Date.now, beforeQueryPubli
     while (now() < deadline) {
       cancelled(signal, true);
       if (!snapshot2 || !validateSnapshot(snapshot2, project2, endpoint.session, id)) {
-        if (snapshot2?.state === "completed" && validateSnapshot({ ...snapshot2, state: "unknown", receipt: void 0 }, project2, endpoint.session, id)) fail8(CODES.timeout, "Editor receipt identity is invalid; result unknown");
+        if (snapshot2?.state === "completed" && validateSnapshot({ ...snapshot2, state: "unknown", receipt: void 0 }, project2, endpoint.session, id)) fail(CODES.timeout, "Editor receipt identity is invalid; result unknown");
         submitSnapshot = false;
         try {
           snapshot2 = await lookup(endpoint, dir2, query, signal);
@@ -22695,19 +23834,19 @@ async function editorRequest(request, { signal, now = Date.now, beforeQueryPubli
           snapshot2 = null;
         }
       }
-      if (snapshot2?.state === "completed" && !validateSnapshot(snapshot2, project2, endpoint.session, id) && validateSnapshot({ ...snapshot2, state: "unknown", receipt: void 0 }, project2, endpoint.session, id)) fail8(CODES.timeout, "Editor receipt identity is invalid; result unknown");
+      if (snapshot2?.state === "completed" && !validateSnapshot(snapshot2, project2, endpoint.session, id) && validateSnapshot({ ...snapshot2, state: "unknown", receipt: void 0 }, project2, endpoint.session, id)) fail(CODES.timeout, "Editor receipt identity is invalid; result unknown");
       const valid = validateSnapshot(snapshot2, project2, endpoint.session, id);
       if (valid) {
         if (snapshot2.state === "rejected") {
-          if (!submitSnapshot) fail8(CODES.timeout, "Editor lookup was rejected; result unknown, do not replay the request");
+          if (!submitSnapshot) fail(CODES.timeout, "Editor lookup was rejected; result unknown, do not replay the request");
           rejected = true;
           const reason = typeof snapshot2.error === "string" && /^[a-z0-9_]{1,80}$/.test(snapshot2.error) ? snapshot2.error : "request_rejected";
           throw Object.assign(new Error("Editor rejected request: " + reason), { code: CODES.inspectionRejected, nativeError: reason });
         }
-        if (snapshot2.state === "unknown") fail8(CODES.timeout, "Editor result is unknown; do not replay the request");
+        if (snapshot2.state === "unknown") fail(CODES.timeout, "Editor result is unknown; do not replay the request");
         if (snapshot2.state === "completed") {
           const receipt = parseReceipt(encodeWire(snapshot2.receipt), { request: sessionRequest, requestId: id, project: project2 });
-          if (request.operation !== "status" && receipt.asset !== void 0 && (typeof request.asset !== "string" || typeof receipt.asset !== "string" || ![request.asset, request.asset + "." + request.asset.slice(request.asset.lastIndexOf("/") + 1)].some((path19) => path19.toLowerCase() === receipt.asset.toLowerCase()))) fail8(CODES.receiptMismatch, "receipt asset mismatch");
+          if (request.operation !== "status" && receipt.asset !== void 0 && (typeof request.asset !== "string" || typeof receipt.asset !== "string" || ![request.asset, request.asset + "." + request.asset.slice(request.asset.lastIndexOf("/") + 1)].some((path19) => path19.toLowerCase() === receipt.asset.toLowerCase()))) fail(CODES.receiptMismatch, "receipt asset mismatch");
           receiptReceived = true;
           if (request.operation === "status" && receipt.status !== "ready" || request.operation !== "status" && receipt.status !== "ok") {
             const reason = String(receipt.error ?? receipt.status).replaceAll(endpoint.token, "[redacted]");
@@ -22729,7 +23868,7 @@ async function editorRequest(request, { signal, now = Date.now, beforeQueryPubli
       await wait(signal, pending ? pollMs : MAX_POLL_MS);
       pollMs = Math.min(MAX_POLL_MS, pollMs * 2);
     }
-    fail8(CODES.timeout, "Editor receipt timed out; result unknown, request was not replayed and may still complete");
+    fail(CODES.timeout, "Editor receipt timed out; result unknown, request was not replayed and may still complete");
   } catch (error2) {
     if (publication !== "not_published") {
       if (effect !== "read" && !receiptReceived && !rejected) error2.message += effect.startsWith("write") ? "; published edit result may be unknown; do not retry automatically" : "; published request effects may be unknown; do not retry automatically";
@@ -22750,17 +23889,17 @@ async function editorRequest(request, { signal, now = Date.now, beforeQueryPubli
     if (cleanup) await cleanup();
   }
 }
-async function lookupEditorRequest({ project: project2, session, requestId }, { signal } = {}) {
-  if (!isStrictAbsolute(project2, { rejectC1: true }) || !project2.toLowerCase().endsWith(".uproject") || typeof session !== "string" || !session || session.trim() !== session || /[\x00-\x1f\x7f-\x9f]/.test(session) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+async function lookupEditorRequest({ project: project2, session: session2, requestId }, { signal } = {}) {
+  if (!isStrictAbsolute(project2, { rejectC1: true }) || !project2.toLowerCase().endsWith(".uproject") || typeof session2 !== "string" || !session2 || session2.trim() !== session2 || /[\x00-\x1f\x7f-\x9f]/.test(session2) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
     throw new TypeError("lookup requires project, session and requestId");
   }
-  const normalized = wireProject(project2), dir2 = resolve6(dirname4(normalized), "Saved", "UE427EditorBridge");
+  const normalized = wireProject(project2), dir2 = resolve8(dirname5(normalized), "Saved", "UE427EditorBridge");
   const endpoint = await discoverEndpoint(dir2, normalized);
-  const result = await lookup(endpoint, dir2, { schema: "ue427.lookup.v2", project: normalized, session, request_id: requestId }, signal);
-  if (!validateSnapshot(result, normalized, session, requestId)) {
+  const result = await lookup(endpoint, dir2, { schema: "ue427.lookup.v2", project: normalized, session: session2, request_id: requestId }, signal);
+  if (!validateSnapshot(result, normalized, session2, requestId)) {
     const unknown2 = { ...result, state: "unknown" };
     delete unknown2.receipt;
-    if (result?.state === "completed" && validateSnapshot(unknown2, normalized, session, requestId)) return unknown2;
+    if (result?.state === "completed" && validateSnapshot(unknown2, normalized, session2, requestId)) return unknown2;
     throw new Error("invalid Editor lookup response");
   }
   if (result.state === "rejected") return { ...result, state: "unknown" };
@@ -22768,16 +23907,16 @@ async function lookupEditorRequest({ project: project2, session, requestId }, { 
 }
 
 // src/ops/ops-deployment.mjs
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 import { isDeepStrictEqual as same5 } from "node:util";
 
 // src/runtime-identity.mjs
-import path7 from "node:path";
+import path9 from "node:path";
 function comparablePath(value2) {
   if (typeof value2 !== "string" || value2.length > 32767 || !/^[a-z]:[\\/]/i.test(value2) || /[\x00-\x1f<>"|?*]/.test(value2)) return;
   const parts = value2.slice(3).split(/[\\/]/);
   if (parts.some((part) => part === "." || part === ".." || /~\d|[. ]$|:/.test(part))) return;
-  return path7.win32.normalize(value2).replace(/[\\/]+$/, "").toLowerCase();
+  return path9.win32.normalize(value2).replace(/[\\/]+$/, "").toLowerCase();
 }
 function assessRuntimeIdentity(report, { pluginPath } = {}) {
   const result = (state, ...reasons) => ({ state, assurance: "path_strings_only", reasons });
@@ -22794,20 +23933,20 @@ function assessRuntimeIdentity(report, { pluginPath } = {}) {
   const expected = comparablePath(pluginPath);
   if (!loaded || !recorded || !root) return result("unknown", "noncomparable_runtime_path");
   if (!expected) return result("unknown", "expected_plugin_path_unavailable");
-  if (!/^ue4editor-ue427editorbridge(?:-\d+)?\.dll$/.test(path7.win32.basename(loaded))) return result("unknown", "module_filename_unrecognized");
+  if (!/^ue4editor-ue427editorbridge(?:-\d+)?\.dll$/.test(path9.win32.basename(loaded))) return result("unknown", "module_filename_unrecognized");
   if (loaded !== recorded) return result("conflict", "module_records_disagree");
   if (root !== expected) return result("conflict", "plugin_record_differs_from_check");
-  if (path7.win32.dirname(loaded) !== path7.win32.join(expected, "Binaries", "Win64").toLowerCase()) return result("conflict", "loaded_module_outside_checked_plugin");
+  if (path9.win32.dirname(loaded) !== path9.win32.join(expected, "Binaries", "Win64").toLowerCase()) return result("conflict", "loaded_module_outside_checked_plugin");
   return result("matched");
 }
 
 // src/ops/ops-builder.mjs
-import fs2 from "node:fs/promises";
-import path9 from "node:path";
+import fs3 from "node:fs/promises";
+import path11 from "node:path";
 
 // src/ops/ops-store.mjs
-import fs from "node:fs/promises";
-import path8 from "node:path";
+import fs2 from "node:fs/promises";
+import path10 from "node:path";
 import { createHash as createHash3 } from "node:crypto";
 import { isDeepStrictEqual as same4 } from "node:util";
 var sha256 = (bytes6) => createHash3("sha256").update(bytes6).digest("hex");
@@ -22820,11 +23959,11 @@ function safeSegment(value2) {
   }).join("");
   return /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:[.]|$)/i.test(encoded2) ? "~" + encoded2 : encoded2;
 }
-var rootString = (root) => (/^[a-z]:[\\/]/i.test(root) ? path8.win32 : path8).resolve(root).replaceAll("\\", "/");
+var rootString = (root) => (/^[a-z]:[\\/]/i.test(root) ? path10.win32 : path10).resolve(root).replaceAll("\\", "/");
 var engineRootHash16 = (root) => sha256(rootString(root).replace(/[A-Z]/g, (c) => c.toLowerCase())).slice(0, 16);
 var key = (c) => [engineRootHash16(c.engineRoot), safeSegment(c.engineBuildId), safeSegment(c.bridgeBuildId)].join("_");
-var userPath = (c, folder, ...names2) => path8.join(c.userRoot, "UE427EditorBridge", folder, ...names2);
-var opsProductRoot = (c) => path8.join(c.engineRoot, "UE427BridgeOps", safeSegment(c.engineBuildId), safeSegment(c.bridgeBuildId));
+var userPath = (c, folder, ...names2) => path10.join(c.userRoot, "UE427EditorBridge", folder, ...names2);
+var opsProductRoot = (c) => path10.join(c.engineRoot, "UE427BridgeOps", safeSegment(c.engineBuildId), safeSegment(c.bridgeBuildId));
 var opsTrustPath = (c) => userPath(c, "OpsTrust", key(c) + ".json");
 function opsProvenancePath(c, digest5) {
   if (!isSha(digest5)) throw new TypeError("Invalid Ops proof key");
@@ -22834,7 +23973,7 @@ function opsTransactionPath(c, id) {
   if (!isUuid(id)) throw new TypeError("Invalid Ops transaction ID");
   return userPath(c, "OpsTransactions", key(c), id + ".json");
 }
-var opsCache = (c, closure) => path8.join(c.cacheRoot, "ops", key(c), closure);
+var opsCache = (c, closure) => path10.join(c.cacheRoot, "ops", key(c), closure);
 var identity = (c) => ({ engineRoot: rootString(c.engineRoot), engineBuildId: c.engineBuildId, bridgeBuildId: c.bridgeBuildId, abiVersion: OPS_ABI });
 var matches = (value2, fields8) => Object.entries(fields8).every(([k, v]) => same4(value2?.[k], v));
 function parseManifestStrict(text40) {
@@ -22850,23 +23989,23 @@ var optional2 = async (fn, fallback = null) => {
     return fallback;
   }
 };
-function writeAtomic2(file, value2, { immutable = false, rename = fs.rename } = {}) {
+function writeAtomic2(file, value2, { immutable = false, rename = fs2.rename } = {}) {
   return writeAtomic(file, value2, {
     immutable,
     rename,
-    onConflict: () => fail8("ops_artifact_conflict", "Immutable Ops artifact changed")
+    onConflict: () => fail("ops_artifact_conflict", "Immutable Ops artifact changed")
   });
 }
 async function readOpsTrust(c) {
   const trust = await optional2(() => document(opsTrustPath(c)));
   if (!trust) return null;
-  if (!matches(trust, { schema: "ue427-ops-trust-v1", ...identity(c) }) || !isSha(trust.activeManifestSha256) || !(trust.previousManifestSha256 === "" || isSha(trust.previousManifestSha256)) || !same4(normalizeImports(trust.approvedImports), trust.approvedImports)) fail8("ops_trust_invalid", "Invalid OpsTrust identity or imports");
+  if (!matches(trust, { schema: "ue427-ops-trust-v1", ...identity(c) }) || !isSha(trust.activeManifestSha256) || !(trust.previousManifestSha256 === "" || isSha(trust.previousManifestSha256)) || !same4(normalizeImports(trust.approvedImports), trust.approvedImports)) fail("ops_trust_invalid", "Invalid OpsTrust identity or imports");
   return trust;
 }
 async function commitOpsTrust(c, transaction) {
   const current2 = await readOpsTrust(c);
   const previous = current2?.activeManifestSha256 ?? "";
-  if (previous !== transaction.expectedDiskManifestSha256) fail8("ops_stale_transaction", "OpsTrust changed since this transaction began");
+  if (previous !== transaction.expectedDiskManifestSha256) fail("ops_stale_transaction", "OpsTrust changed since this transaction began");
   if (!isSha(transaction.candidateManifestSha256)) throw new TypeError("Invalid Ops Trust digest");
   const trust = {
     schema: "ue427-ops-trust-v1",
@@ -22890,7 +24029,7 @@ var transitions = {
 };
 async function readOpsTransaction(c, transactionId) {
   const tx = await document(opsTransactionPath(c, transactionId));
-  if (!matches(tx, { schema: "ue427-ops-transaction-v1", ...identity(c), transactionId }) || !Object.hasOwn(transitions, tx.state) || !isSha(tx.candidateManifestSha256) || !(tx.expectedDiskManifestSha256 === "" || isSha(tx.expectedDiskManifestSha256))) fail8("ops_transaction_invalid", "Invalid Ops transaction");
+  if (!matches(tx, { schema: "ue427-ops-transaction-v1", ...identity(c), transactionId }) || !Object.hasOwn(transitions, tx.state) || !isSha(tx.candidateManifestSha256) || !(tx.expectedDiskManifestSha256 === "" || isSha(tx.expectedDiskManifestSha256))) fail("ops_transaction_invalid", "Invalid Ops transaction");
   return tx;
 }
 async function prepareOpsTransaction(c, facts) {
@@ -22901,8 +24040,8 @@ async function prepareOpsTransaction(c, facts) {
 async function transitionOpsTransaction(c, tx, state, facts = {}) {
   const allowed = state === "activating" ? ["requestId"] : state === "active" ? ["activatedEpoch", "activatedGenerations"] : [];
   if (state === "active" && (!isEpoch(facts.activatedEpoch) || facts.activatedEpoch === tx.epoch || !facts.activatedGenerations || !Object.keys(facts.activatedGenerations).length || Object.values(facts.activatedGenerations).some((value2) => !Number.isSafeInteger(value2) || value2 <= 0)))
-    fail8("ops_transition_invalid", "Activation requires a rotated epoch and positive generations");
-  if (Object.keys(facts).some((k) => !allowed.includes(k)) || !transitions[tx.state]?.includes(state) || state === "activating" && !isUuid(facts.requestId) || !same4(await readOpsTransaction(c, tx.transactionId), tx)) fail8("ops_transition_invalid", "Illegal or stale Ops transition to " + state);
+    fail("ops_transition_invalid", "Activation requires a rotated epoch and positive generations");
+  if (Object.keys(facts).some((k) => !allowed.includes(k)) || !transitions[tx.state]?.includes(state) || state === "activating" && !isUuid(facts.requestId) || !same4(await readOpsTransaction(c, tx.transactionId), tx)) fail("ops_transition_invalid", "Illegal or stale Ops transition to " + state);
   const next = { ...tx, ...facts, state };
   await writeAtomic2(opsTransactionPath(c, tx.transactionId), next);
   return next;
@@ -22926,21 +24065,21 @@ async function publishOpsCandidate(c, manifest, images) {
   const folder = opsCache(c, manifest.sourceClosureSha256);
   for (const m of manifest.modules) {
     const image = images.get(m.domain);
-    if (sha256(image) !== m.dllSha256) fail8("ops_provenance_invalid", "Build output changed before publication");
-    await writeAtomic2(path8.join(folder, "modules", dllName(m)), image, { immutable: true });
+    if (sha256(image) !== m.dllSha256) fail("ops_provenance_invalid", "Build output changed before publication");
+    await writeAtomic2(path10.join(folder, "modules", dllName(m)), image, { immutable: true });
   }
   await writeAtomic2(opsProvenancePath(c, digest5), proof(c, manifest, digest5), { immutable: true });
-  await writeAtomic2(path8.join(folder, "manifest.json"), bytes6);
+  await writeAtomic2(path10.join(folder, "manifest.json"), bytes6);
   return digest5;
 }
 async function verifyOpsCandidate(c, sources, { installed, expected } = {}) {
-  if (!sources.modules.length) fail8("ops_source_missing", "No bundled Ops domains");
+  if (!sources.modules.length) fail("ops_source_missing", "No bundled Ops domains");
   const root = installed ? opsProductRoot(c) : opsCache(c, sources.sourceClosureSha256);
-  const file = installed ? path8.join(root, "manifests", installed + ".json") : path8.join(root, "manifest.json");
+  const file = installed ? path10.join(root, "manifests", installed + ".json") : path10.join(root, "manifest.json");
   const bytes6 = await read(file);
   const digest5 = sha256(bytes6);
   const manifest = parseManifestStrict(utf8(bytes6));
-  const reject = () => fail8("ops_provenance_invalid", "Ops candidate differs from reviewed build evidence or bundled sources");
+  const reject = () => fail("ops_provenance_invalid", "Ops candidate differs from reviewed build evidence or bundled sources");
   if (expected && digest5 !== expected || installed && digest5 !== installed || !matches(manifest, { schema: "ue427-ops-pack-v1", ...identity(c), sourceClosureSha256: sources.sourceClosureSha256 }) || !Array.isArray(manifest.modules) || manifest.modules.length !== sources.modules.length) reject();
   for (const [index, m] of manifest.modules.entries()) {
     const { domain: domain2, sourceClosureSha256, operations: operations2, capabilities } = sources.modules[index];
@@ -22949,19 +24088,19 @@ async function verifyOpsCandidate(c, sources, { installed, expected } = {}) {
   const evidence = proof(c, manifest, digest5);
   if (!same4(await optional2(() => readOpsProvenance(c, digest5)), evidence)) reject();
   for (const m of manifest.modules) {
-    if (sha256(await read(path8.join(root, "modules", dllName(m)), 128 * 1024 * 1024)) !== m.dllSha256) reject();
+    if (sha256(await read(path10.join(root, "modules", dllName(m)), 128 * 1024 * 1024)) !== m.dllSha256) reject();
   }
   return { ...evidence, manifest, root, bytes: bytes6 };
 }
 async function stageOpsCandidate(c, verified) {
   const product = opsProductRoot(c);
   for (const m of verified.manifest.modules) {
-    const file = path8.join("modules", dllName(m));
-    const image = await read(path8.join(verified.root, file), 128 * 1024 * 1024);
-    if (sha256(image) !== m.dllSha256) fail8("ops_cache_changed", "Ops image changed during staging");
-    await writeAtomic2(path8.join(product, file), image, { immutable: true });
+    const file = path10.join("modules", dllName(m));
+    const image = await read(path10.join(verified.root, file), 128 * 1024 * 1024);
+    if (sha256(image) !== m.dllSha256) fail("ops_cache_changed", "Ops image changed during staging");
+    await writeAtomic2(path10.join(product, file), image, { immutable: true });
   }
-  await writeAtomic2(path8.join(product, "manifests", verified.candidateManifestSha256 + ".json"), verified.bytes, { immutable: true });
+  await writeAtomic2(path10.join(product, "manifests", verified.candidateManifestSha256 + ".json"), verified.bytes, { immutable: true });
 }
 async function planOpsCleanup(c, trust, candidate) {
   const product = opsProductRoot(c);
@@ -22972,7 +24111,7 @@ async function planOpsCleanup(c, trust, candidate) {
   keep(trust?.activeManifestSha256, "active");
   keep(trust?.previousManifestSha256, "previous");
   keep(candidate, "candidate");
-  const list2 = (dir2) => optional2(async () => fs.readdir(await localPath(dir2)), []);
+  const list2 = (dir2) => optional2(async () => fs2.readdir(await localPath(dir2)), []);
   const transactions = userPath(c, "OpsTransactions", key(c));
   for (const name6 of await list2(transactions)) {
     const id = name6.slice(0, -5);
@@ -22982,21 +24121,21 @@ async function planOpsCleanup(c, trust, candidate) {
   }
   const images = /* @__PURE__ */ new Map();
   const plan = [];
-  for (const file of await list2(path8.join(product, "manifests"))) {
+  for (const file of await list2(path10.join(product, "manifests"))) {
     const digest5 = file.slice(0, -5);
     if (!file.endsWith(".json") || !isSha(digest5)) continue;
     const reasons = retained.get(digest5) ?? [];
     plan.push({ file, reasons, candidate: !reasons.length });
     if (reasons.length) {
-      const data2 = await read(path8.join(product, "manifests", file));
-      if (sha256(data2) !== digest5) fail8("ops_manifest_invalid", "Retained manifest changed");
+      const data2 = await read(path10.join(product, "manifests", file));
+      if (sha256(data2) !== digest5) fail("ops_manifest_invalid", "Retained manifest changed");
       for (const m of parseManifestStrict(utf8(data2)).modules) {
         const name6 = dllName(m);
         images.set(name6, [...images.get(name6) ?? [], ...reasons]);
       }
     }
   }
-  for (const file of await list2(path8.join(product, "modules"))) {
+  for (const file of await list2(path10.join(product, "modules"))) {
     if (!/^\w+Ops_[a-f0-9]{64}\.dll$/.test(file)) continue;
     plan.push({ file, reasons: images.get(file) ?? ["possibly_resident"], candidate: !images.has(file) });
   }
@@ -23004,12 +24143,12 @@ async function planOpsCleanup(c, trust, candidate) {
 }
 
 // src/ops/native-module-builder.mjs
-import { execFile } from "node:child_process";
+import { execFile as execFile3 } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
-import { mkdir as mkdir3, readFile, readdir as readdir3, rm as rm2, writeFile } from "node:fs/promises";
-import { dirname as dirname5, join as join4 } from "node:path";
-import { promisify as promisify2 } from "node:util";
-var run = promisify2(execFile);
+import { mkdir as mkdir4, readFile, readdir as readdir3, rm as rm2, writeFile } from "node:fs/promises";
+import { dirname as dirname6, join as join6 } from "node:path";
+import { promisify as promisify4 } from "node:util";
+var run = promisify4(execFile3);
 var sha2562 = (bytes6) => createHash4("sha256").update(bytes6).digest("hex");
 var json = async (file) => JSON.parse(utf8(await readBytes(await localPath(file), 1024 * 1024)));
 var save = (file, value2) => writeFile(file, JSON.stringify(value2, null, 2) + "\n", { flag: "wx" });
@@ -23024,7 +24163,7 @@ function buildArguments({ root, moduleName, pluginPath }) {
     "UE4Editor",
     "Win64",
     "Development",
-    "-Project=" + join4(root, "HostProject.uproject"),
+    "-Project=" + join6(root, "HostProject.uproject"),
     "-Plugin=" + pluginPath,
     "-Module=" + moduleName,
     "-NoEngineChanges",
@@ -23036,7 +24175,7 @@ function buildArguments({ root, moduleName, pluginPath }) {
     "-IWYU",
     "-NoUBTMakefiles",
     "-2019",
-    "-Log=" + join4(root, "BuildQuery.log")
+    "-Log=" + join6(root, "BuildQuery.log")
   ];
 }
 function inspectDump(output, entry2 = "UE427QueryRun") {
@@ -23059,24 +24198,24 @@ async function sourceDigest(sourceDir) {
   const files = [];
   async function visit(folder) {
     for (const entry2 of await readdir3(folder, { withFileTypes: true })) {
-      const file = join4(folder, entry2.name);
+      const file = join6(folder, entry2.name);
       if (entry2.isDirectory()) await visit(file);
       else if (entry2.isFile()) files.push(file.slice(sourceDir.length + 1).replaceAll("\\", "/"));
       else throw new TypeError("Unexpected native source link or device");
     }
   }
   await visit(sourceDir);
-  return queryDigest(await Promise.all(files.sort().map(async (name6) => [name6, sha2562(await readFile(join4(sourceDir, name6)))])));
+  return queryDigest(await Promise.all(files.sort().map(async (name6) => [name6, sha2562(await readFile(join6(sourceDir, name6)))])));
 }
 async function discardIntermediates({ root, pluginPath }) {
-  for (const parent of [root, dirname5(pluginPath)]) {
-    const dir2 = await localPath(join4(parent, "Intermediate"), root, { allowMissing: true });
+  for (const parent of [root, dirname6(pluginPath)]) {
+    const dir2 = await localPath(join6(parent, "Intermediate"), root, { allowMissing: true });
     await rm2(dir2, { recursive: true, force: true, maxRetries: 2 });
   }
 }
 async function compile(generated, ubt, entry2) {
   const { root, moduleName } = generated;
-  await save(join4(root, "HostProject.uproject"), hostProject(moduleName));
+  await save(join6(root, "HostProject.uproject"), hostProject(moduleName));
   const options = { cwd: root, windowsHide: true, shell: false, maxBuffer: 8 * 1024 * 1024 };
   let output;
   try {
@@ -23088,8 +24227,8 @@ async function compile(generated, ubt, entry2) {
   }
   const tool = output.match(/^Using (Visual Studio 2019 [\d.]+) toolchain \((.+)\) and (Windows [\d.]+ SDK) \(/m);
   if (!tool) throw new Error("UBT did not identify a VS2019 toolchain and Windows SDK");
-  const dumpbin = await localPath(join4(tool[2], "bin", "Hostx64", "x64", "dumpbin.exe"));
-  const path19 = await localPath(join4(dirname5(generated.pluginPath), "Binaries", "Win64", "UE4Editor-" + moduleName + ".dll"), root);
+  const dumpbin = await localPath(join6(tool[2], "bin", "Hostx64", "x64", "dumpbin.exe"));
+  const path19 = await localPath(join6(dirname6(generated.pluginPath), "Binaries", "Win64", "UE4Editor-" + moduleName + ".dll"), root);
   const hash5 = async () => sha2562(await readBytes(path19, 128 * 1024 * 1024));
   const before = await hash5();
   const { stdout } = await run(
@@ -23107,16 +24246,16 @@ async function buildNativeModule({ engineRoot: engineRoot2, plan, identity: iden
   const engine = await localPath(engineRoot2);
   const hostParent = await localPath(outputDir, void 0, { allowMissing: true });
   if (inside(engine, hostParent)) throw new Error("Build output must be outside the engine tree");
-  const ubt = await localPath(join4(engine, "Engine/Binaries/DotNET/UnrealBuildTool.exe"), engine);
-  const versionFile = join4(engine, "Engine/Build/Build.version");
+  const ubt = await localPath(join6(engine, "Engine/Binaries/DotNET/UnrealBuildTool.exe"), engine);
+  const versionFile = join6(engine, "Engine/Build/Build.version");
   const buildVersion = await json(versionFile);
   const { MajorVersion, MinorVersion, PatchVersion } = buildVersion;
   const engineVersion = [MajorVersion, MinorVersion, PatchVersion].join(".");
   if (MajorVersion !== 4 || MinorVersion !== 27 || !Number.isInteger(PatchVersion) || expectedEngineVersion && engineVersion !== expectedEngineVersion) throw new Error("Unsupported engine for this module");
-  const modules = join4(engine, "Engine/Binaries/Win64/UE4Editor.modules");
+  const modules = join6(engine, "Engine/Binaries/Win64/UE4Editor.modules");
   const { BuildId: engineBuildId } = await json(modules);
   if (typeof engineBuildId !== "string" || !engineBuildId.trim()) throw new Error("Expected a built UE4Editor with a BuildId");
-  await mkdir3(hostParent, { recursive: true });
+  await mkdir4(hostParent, { recursive: true });
   const generated = await generate({ ...plan, hostParent, identity: { ...identity3, engineVersion, engineBuildId } });
   try {
     const sourceSha256 = await sourceDigest(generated.sourceDir);
@@ -23126,7 +24265,7 @@ async function buildNativeModule({ engineRoot: engineRoot2, plan, identity: iden
     }
     if (await sourceDigest(generated.sourceDir) !== sourceSha256) throw new Error("Module sources changed during compilation");
     await discardIntermediates(generated);
-    const evidence = join4(generated.root, kind + "-candidate.json");
+    const evidence = join6(generated.root, kind + "-candidate.json");
     const candidate = { ...result, status: "compiled", engineVersion, engineBuildId, sourceSha256, ...dll, evidence };
     await save(evidence, candidate);
     return candidate;
@@ -23186,7 +24325,7 @@ async function discoverOpsSources(c) {
   for (const [name6, declaration] of Object.entries(OPS_DOMAINS)) {
     if (c.domain && name6 !== c.domain) continue;
     if (!Object.hasOwn(sharedByDomain, name6)) throw new TypeError("Missing Shared source list for " + name6);
-    const dir2 = path9.join(c.opsRoot, name6);
+    const dir2 = path11.join(c.opsRoot, name6);
     try {
       await localPath(dir2);
     } catch (e) {
@@ -23195,9 +24334,9 @@ async function discoverOpsSources(c) {
     }
     const files = /* @__PURE__ */ new Map();
     async function visit(folder, prefix = "") {
-      for (const entry2 of await fs2.readdir(folder, { withFileTypes: true })) {
+      for (const entry2 of await fs3.readdir(folder, { withFileTypes: true })) {
         if (!isProductionSourceEntry(entry2.name)) continue;
-        const file = await localPath(path9.join(folder, entry2.name), dir2);
+        const file = await localPath(path11.join(folder, entry2.name), dir2);
         const key5 = prefix + entry2.name;
         if (/^shared$/i.test(key5)) throw new TypeError("Shared must be supplied by the host");
         if (entry2.isDirectory()) await visit(file, key5 + "/");
@@ -23205,7 +24344,7 @@ async function discoverOpsSources(c) {
       }
     }
     await visit(dir2);
-    if (![...files.keys()].some((k) => k.endsWith(".cpp"))) fail8("ops_source_missing", name6 + " contains no source");
+    if (![...files.keys()].some((k) => k.endsWith(".cpp"))) fail("ops_source_missing", name6 + " contains no source");
     if (![...files.values()].some((bytes6) => /\bIMPLEMENT_MODULE\s*\(/.test(bytes6.toString("utf8")))) {
       const registration = '#include "CoreMinimal.h"\n#include "Modules/ModuleManager.h"\nIMPLEMENT_MODULE(FDefaultModuleImpl, ' + name6 + ")\n";
       if (files.has("OpsRegistration.cpp")) throw new TypeError("Reserved Ops registration filename");
@@ -23213,7 +24352,7 @@ async function discoverOpsSources(c) {
     }
     if (!files.has(name6 + ".Build.cs")) files.set(name6 + ".Build.cs", Buffer.from(defaultRules(name6)));
     for (const file of sharedByDomain[name6]) {
-      files.set("Shared/" + file, await readBytes(await localPath(path9.join(c.sharedRoot, file)), 8 * 1024 * 1024));
+      files.set("Shared/" + file, await readBytes(await localPath(path11.join(c.sharedRoot, file)), 8 * 1024 * 1024));
     }
     const sourceClosureSha2562 = sha256(JSON.stringify([...files.keys()].sort().map((file) => [file, sha256(files.get(file))])));
     modules.push({ domain: name6, ...declaration, sourceClosureSha256: sourceClosureSha2562, files });
@@ -23223,16 +24362,16 @@ async function discoverOpsSources(c) {
 }
 async function generateOpsModule({ hostParent, module }) {
   const moduleName = module.domain;
-  const root = await fs2.mkdtemp(path9.join(hostParent, "ops-"));
-  const plugin = path9.join(root, "Plugins", moduleName);
-  const pluginPath = path9.join(plugin, moduleName + ".uplugin");
-  const sourceDir = path9.join(plugin, "Source", moduleName);
+  const root = await fs3.mkdtemp(path11.join(hostParent, "ops-"));
+  const plugin = path11.join(root, "Plugins", moduleName);
+  const pluginPath = path11.join(plugin, moduleName + ".uplugin");
+  const sourceDir = path11.join(plugin, "Source", moduleName);
   for (const [name6, bytes6] of module.files) {
-    const file = path9.join(sourceDir, name6);
-    await fs2.mkdir(path9.dirname(file), { recursive: true });
-    await fs2.writeFile(file, bytes6, { flag: "wx" });
+    const file = path11.join(sourceDir, name6);
+    await fs3.mkdir(path11.dirname(file), { recursive: true });
+    await fs3.writeFile(file, bytes6, { flag: "wx" });
   }
-  await fs2.writeFile(pluginPath, JSON.stringify({
+  await fs3.writeFile(pluginPath, JSON.stringify({
     FileVersion: 3,
     Version: 1,
     VersionName: "1",
@@ -23246,7 +24385,7 @@ async function buildOpsPack(c, sources, signal) {
     signal?.throwIfAborted();
     const dll = await (c.buildOpsModule ?? buildNativeModule)({
       engineRoot: c.engineRoot,
-      outputDir: path9.join(c.cacheRoot, "ops-builds"),
+      outputDir: path11.join(c.cacheRoot, "ops-builds"),
       kind: "ops",
       plan: { module },
       generate: generateOpsModule,
@@ -23254,9 +24393,9 @@ async function buildOpsPack(c, sources, signal) {
       requiredExports: OPS_EXPORTS
     });
     if (dll.sourceSha256 !== module.sourceClosureSha256 || dll.engineBuildId !== c.engineBuildId || dll.machine !== "x64" || dll.delayImports !== false || !OPS_EXPORTS.every((name6) => dll.requiredExports?.includes(name6)))
-      fail8("ops_build_mismatch", "Compiled module differs from the official Ops closure");
+      fail("ops_build_mismatch", "Compiled module differs from the official Ops closure");
     const image = await readBytes(await localPath(dll.path), 128 * 1024 * 1024);
-    if (sha256(image) !== dll.sha256) fail8("ops_build_mismatch", "DLL changed after inspection");
+    if (sha256(image) !== dll.sha256) fail("ops_build_mismatch", "DLL changed after inspection");
     images.set(module.domain, image);
     const { files, ...declaration } = module;
     modules.push({
@@ -23270,7 +24409,7 @@ async function buildOpsPack(c, sources, signal) {
   }
   signal?.throwIfAborted();
   if (!modules.length) return null;
-  if ((await discoverOpsSources(c)).sourceClosureSha256 !== sources.sourceClosureSha256) fail8("source_changed", "Bundled Ops sources changed");
+  if ((await discoverOpsSources(c)).sourceClosureSha256 !== sources.sourceClosureSha256) fail("source_changed", "Bundled Ops sources changed");
   const manifest = { schema: "ue427-ops-pack-v1", ...identity(c), sourceClosureSha256: sources.sourceClosureSha256, modules };
   const expected = await publishOpsCandidate(c, manifest, images);
   return verifyOpsCandidate(c, sources, { expected });
@@ -23282,14 +24421,14 @@ function packMatches(c, pack) {
 }
 function generations(c, pack, candidate, previous) {
   const modules = candidate.manifest.modules;
-  if (!packMatches(c, pack) || pack.activeManifestSha256 !== candidate.candidateManifestSha256 || !pack.modules || Object.keys(pack.modules).length !== modules.length) fail8("ops_runtime_mismatch", "Active Ops manifest mismatch");
+  if (!packMatches(c, pack) || pack.activeManifestSha256 !== candidate.candidateManifestSha256 || !pack.modules || Object.keys(pack.modules).length !== modules.length) fail("ops_runtime_mismatch", "Active Ops manifest mismatch");
   return Object.fromEntries(modules.map((m) => {
     const live = pack.modules[m.domain];
     if (live?.dllSha256 !== m.dllSha256 || !Number.isSafeInteger(live.generation) || live.generation < 1)
-      fail8("ops_runtime_mismatch", "Missing or mismatched active Ops domain " + m.domain);
+      fail("ops_runtime_mismatch", "Missing or mismatched active Ops domain " + m.domain);
     const prior = previous?.modules?.[m.domain];
     if (prior && (!Number.isSafeInteger(prior.generation) || prior.generation < 1 || (prior.dllSha256 === live.dllSha256 ? live.generation !== prior.generation : live.generation <= prior.generation)))
-      fail8("ops_runtime_mismatch", "Unexpected activation generation for " + m.domain);
+      fail("ops_runtime_mismatch", "Unexpected activation generation for " + m.domain);
     return [m.domain, live.generation];
   }));
 }
@@ -23341,22 +24480,22 @@ async function inspectOps(c, { prepare, signal } = {}) {
   }
   return result;
 }
-async function liveStatus(c, session) {
-  const { report } = await c.editorRequest(statusRequest(c.project, session), { signal: c.signal });
-  if (report.session !== session || !isCompatibleBridge(report, "ops_reload") || assessRuntimeIdentity(report, { pluginPath: c.pluginPath }).state !== "matched" || !packMatches(c, report.ops_pack))
-    fail8("ops_runtime_mismatch", "Cannot verify target Editor session, kernel or engine identity");
+async function liveStatus(c, session2) {
+  const { report } = await c.editorRequest(statusRequest(c.project, session2), { signal: c.signal });
+  if (report.session !== session2 || !isCompatibleBridge(report, "ops_reload") || assessRuntimeIdentity(report, { pluginPath: c.pluginPath }).state !== "matched" || !packMatches(c, report.ops_pack))
+    fail("ops_runtime_mismatch", "Cannot verify target Editor session, kernel or engine identity");
   return report.ops_pack;
 }
 async function stagedEvidence(c, tx) {
   const candidate = await verifyOpsCandidate(c, await discoverOpsSources(c), { installed: tx.candidateManifestSha256 });
-  if (!same5(tx.approvedImports, candidate.approvedImports)) fail8("ops_provenance_invalid", "Staged imports changed");
+  if (!same5(tx.approvedImports, candidate.approvedImports)) fail("ops_provenance_invalid", "Staged imports changed");
   return candidate;
 }
 async function stageDeployment(c, args, runtime) {
   const candidate = await verifyOpsCandidate(c, await discoverOpsSources(c), { expected: args.candidateManifestSha256 });
   const trust = await readOpsTrust(c);
   const imports = args.approvedImports === void 0 ? trust?.approvedImports : normalizeImports(args.approvedImports);
-  if (!same5(candidate.approvedImports, imports)) fail8(CODES.approvalDenied, "Review and approve the exact Ops imports from prepare");
+  if (!same5(candidate.approvedImports, imports)) fail(CODES.approvalDenied, "Review and approve the exact Ops imports from prepare");
   const tx = await prepareOpsTransaction(c, {
     transactionId: c.transactionId,
     project: c.project,
@@ -23396,13 +24535,13 @@ async function deployLive(c, args, permission) {
   if (args.recoverTransactionId) {
     const tx2 = await readOpsTransaction(c, args.recoverTransactionId);
     if (!["activated_not_committed", "active"].includes(tx2.state) || tx2.project !== c.project || !tx2.session || args.session && args.session !== tx2.session)
-      fail8("ops_recovery_invalid", "Recovery requires a matching active or activated_not_committed transaction");
+      fail("ops_recovery_invalid", "Recovery requires a matching active or activated_not_committed transaction");
     if (((await readOpsTrust(c))?.activeManifestSha256 ?? "") !== tx2.expectedDiskManifestSha256)
-      fail8("ops_stale_transaction", "A newer OpsTrust deployment superseded this transaction");
+      fail("ops_stale_transaction", "A newer OpsTrust deployment superseded this transaction");
     const candidate = await stagedEvidence(c, tx2);
     const runtime2 = await liveStatus(c, tx2.session);
     if (runtime2.epoch !== tx2.activatedEpoch || !same5(generations(c, runtime2, candidate), tx2.activatedGenerations))
-      fail8("ops_recovery_invalid", "Activation epoch or generations changed");
+      fail("ops_recovery_invalid", "Activation epoch or generations changed");
     c.signal?.throwIfAborted();
     try {
       return await commitDeployment(c, tx2);
@@ -23421,7 +24560,7 @@ async function deployLive(c, args, permission) {
       };
     }
   }
-  if (typeof c.writeOpsGrant !== "function") fail8(CODES.approvalDenied, "Missing Ops grant authority");
+  if (typeof c.writeOpsGrant !== "function") fail(CODES.approvalDenied, "Missing Ops grant authority");
   const runtime = await liveStatus(c, args.session);
   let tx = await stageDeployment(c, args, runtime);
   let submitted = false, granted = false;
@@ -23442,18 +24581,18 @@ async function deployLive(c, args, permission) {
       manifestSha256: tx.candidateManifestSha256,
       expectedRuntimeManifestSha256: tx.expectedRuntimeManifestSha256
     });
-    tx = await transitionOpsTransaction(c, tx, "activating", { requestId: randomUUID4() });
+    tx = await transitionOpsTransaction(c, tx, "activating", { requestId: randomUUID6() });
     await permission("Activate the reviewed native Ops pack " + tx.candidateManifestSha256 + " in " + tx.session, "ops_reload", false, request);
     const candidate = await stagedEvidence(c, tx);
     const beforeOpsReloadPublish = async (requestId) => {
-      if (granted || requestId !== tx.requestId) fail8(CODES.approvalDenied, "Invalid or repeated Ops grant");
+      if (granted || requestId !== tx.requestId) fail(CODES.approvalDenied, "Invalid or repeated Ops grant");
       granted = true;
       await c.checkTarget();
       const sources = await discoverOpsSources(c);
       await verifyOpsCandidate(c, sources, { expected: tx.candidateManifestSha256 });
       await verifyOpsCandidate(c, sources, { installed: tx.candidateManifestSha256 });
       if (((await readOpsTrust(c))?.activeManifestSha256 ?? "") !== tx.expectedDiskManifestSha256)
-        fail8("ops_stale_transaction", "OpsTrust changed before activation");
+        fail("ops_stale_transaction", "OpsTrust changed before activation");
       c.signal?.throwIfAborted();
       return c.writeOpsGrant({
         project: wireProject(request.project),
@@ -23468,7 +24607,7 @@ async function deployLive(c, args, permission) {
     };
     submitted = true;
     const { report } = await c.editorRequest(request, { requestId: tx.requestId, signal: c.signal, beforeOpsReloadPublish });
-    if (!granted || report?.status !== "ok" || report.transaction_id !== tx.transactionId || report.session !== tx.session || report.request_id !== tx.requestId || report.ops_pack?.epoch === tx.epoch) fail8("ops_activation_unconfirmed", "Invalid activation receipt");
+    if (!granted || report?.status !== "ok" || report.transaction_id !== tx.transactionId || report.session !== tx.session || report.request_id !== tx.requestId || report.ops_pack?.epoch === tx.epoch) fail("ops_activation_unconfirmed", "Invalid activation receipt");
     const activatedGenerations = generations(c, report.ops_pack, candidate, runtime);
     tx = await transitionOpsTransaction(c, tx, "active", { activatedEpoch: report.ops_pack.epoch, activatedGenerations });
   } catch (error2) {
@@ -23506,43 +24645,11 @@ async function deployLive(c, args, permission) {
 }
 
 // src/bridge-manager.js
-import fs3 from "node:fs/promises";
-import path11 from "node:path";
+import fs4 from "node:fs/promises";
+import path12 from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash as createHash5, randomUUID as randomUUID5 } from "node:crypto";
-import { spawn as spawn2 } from "node:child_process";
-
-// src/editor-process.mjs
-import path10 from "node:path";
-import { execFile as execFile2, spawn } from "node:child_process";
-import { promisify as promisify3 } from "node:util";
-var exec = promisify3(execFile2);
-var psQuote = (value2) => "'" + String(value2).replaceAll("'", "''") + "'";
-var encoded = (script) => ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")];
-async function probe(script) {
-  const { stdout } = await exec("powershell.exe", encoded(`$ErrorActionPreference='Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`), { windowsHide: true, maxBuffer: 2 * 1024 * 1024, timeout: 15e3 });
-  return stdout.trim() ? JSON.parse(stdout.replace(/^\uFEFF/, "")) : null;
-}
-async function registryEngine(association) {
-  return probe(`$a=${psQuote(association)}; $p=Get-ItemProperty -LiteralPath 'HKCU:\\SOFTWARE\\Epic Games\\Unreal Engine\\Builds' -ErrorAction SilentlyContinue; $v=$null; if($p){$v=$p.PSObject.Properties[$a].Value}; if(!$v){$p=Get-ItemProperty -LiteralPath ('HKLM:\\SOFTWARE\\EpicGames\\Unreal Engine\\'+$a) -ErrorAction SilentlyContinue; $v=$p.InstalledDirectory}; if($v){ConvertTo-Json -InputObject ([string]$v) -Compress}`);
-}
-async function editors() {
-  const value2 = await probe(`$p=@(Get-CimInstance Win32_Process -Filter "Name = 'UE4Editor.exe'" | Select-Object ProcessId,CommandLine,ExecutablePath); ConvertTo-Json -InputObject $p -Compress`);
-  if (!Array.isArray(value2)) throw new Error("Editor process probe did not return a process list");
-  return value2;
-}
-async function reopen({ engineRoot: engineRoot2, project: project2 }) {
-  await new Promise((resolve10, reject) => {
-    const child = spawn(path10.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.exe"), [project2], { detached: true, stdio: "ignore" });
-    child.once("error", reject);
-    child.once("spawn", () => {
-      child.unref();
-      resolve10();
-    });
-  });
-}
-
-// src/bridge-manager.js
+import { createHash as createHash5, randomUUID as randomUUID7 } from "node:crypto";
+import { spawn as spawn3 } from "node:child_process";
 var NAME = "UE427EditorBridge";
 var OWNED_SOURCE = fileURLToPath(new URL("../native/UE427EditorBridge/", import.meta.url));
 var OWNED_SHARED = fileURLToPath(new URL("../native/Shared/", import.meta.url));
@@ -23571,31 +24678,31 @@ var abort2 = (signal) => {
 };
 var pathInfo = async (p) => {
   try {
-    return await fs3.lstat(p);
+    return await fs4.lstat(p);
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
 };
 var exists = async (p) => !!await pathInfo(p);
-var json2 = async (p) => JSON.parse(await fs3.readFile(p, "utf8"));
+var json2 = async (p) => JSON.parse(await fs4.readFile(p, "utf8"));
 async function safePath(p) {
-  return assertNoPathLinks(p, (cursor) => fail8(CODES.unsafePath, `Symbolic link or junction refused: ${cursor}`));
+  return assertNoPathLinks(p, (cursor) => fail(CODES.unsafePath, `Symbolic link or junction refused: ${cursor}`));
 }
 async function findPluginCopies(root) {
   if (!await exists(root)) return [];
   const found = [];
   async function visit(dir2) {
     dir2 = await safePath(dir2);
-    const entries = await fs3.readdir(dir2, { withFileTypes: true });
+    const entries = await fs4.readdir(dir2, { withFileTypes: true });
     const descriptors = entries.filter((entry2) => entry2.name.toLowerCase().endsWith(".uplugin"));
-    if (descriptors.some((entry2) => entry2.name.toLowerCase() === (NAME + ".uplugin").toLowerCase()) || path11.basename(dir2).toLowerCase() === NAME.toLowerCase()) {
+    if (descriptors.some((entry2) => entry2.name.toLowerCase() === (NAME + ".uplugin").toLowerCase()) || path12.basename(dir2).toLowerCase() === NAME.toLowerCase()) {
       found.push(dir2);
       return;
     }
     if (descriptors.length) return;
     for (const entry2 of entries) {
-      const p = path11.join(dir2, entry2.name);
-      if (entry2.isSymbolicLink()) fail8(CODES.unsafePath, `Link refused while scanning for duplicate plugins: ${p}`);
+      const p = path12.join(dir2, entry2.name);
+      if (entry2.isSymbolicLink()) fail(CODES.unsafePath, `Link refused while scanning for duplicate plugins: ${p}`);
       if (entry2.isDirectory()) await visit(p);
     }
   }
@@ -23607,14 +24714,14 @@ async function extensionPluginRoots(base) {
   async function directories(dir2) {
     if (!await exists(dir2)) return [];
     await safePath(dir2);
-    const entries = await fs3.readdir(dir2, { withFileTypes: true });
-    for (const entry2 of entries) if (entry2.isSymbolicLink()) fail8(CODES.unsafePath, `Link refused while scanning plugin roots: ${path11.join(dir2, entry2.name)}`);
-    return entries.filter((entry2) => entry2.isDirectory()).map((entry2) => path11.join(dir2, entry2.name));
+    const entries = await fs4.readdir(dir2, { withFileTypes: true });
+    for (const entry2 of entries) if (entry2.isSymbolicLink()) fail(CODES.unsafePath, `Link refused while scanning plugin roots: ${path12.join(dir2, entry2.name)}`);
+    return entries.filter((entry2) => entry2.isDirectory()).map((entry2) => path12.join(dir2, entry2.name));
   }
   async function visit(dir2) {
-    roots.push(path11.join(dir2, "Plugins"));
-    for (const platform of await directories(path11.join(dir2, "Platforms"))) roots.push(path11.join(platform, "Plugins"));
-    for (const restricted of await directories(path11.join(dir2, "Restricted"))) await visit(restricted);
+    roots.push(path12.join(dir2, "Plugins"));
+    for (const platform of await directories(path12.join(dir2, "Platforms"))) roots.push(path12.join(platform, "Plugins"));
+    for (const restricted of await directories(path12.join(dir2, "Restricted"))) await visit(restricted);
   }
   await visit(base);
   return roots;
@@ -23624,13 +24731,13 @@ async function tree(root) {
   await safePath(root);
   const files = {};
   async function visit(dir2) {
-    for (const entry2 of (await fs3.readdir(dir2, { withFileTypes: true })).sort((a, b) => compareCodeUnits(a.name, b.name))) {
-      const p = path11.join(dir2, entry2.name);
-      if (entry2.isSymbolicLink()) fail8(CODES.unsafePath, `Link refused: ${p}`);
+    for (const entry2 of (await fs4.readdir(dir2, { withFileTypes: true })).sort((a, b) => compareCodeUnits(a.name, b.name))) {
+      const p = path12.join(dir2, entry2.name);
+      if (entry2.isSymbolicLink()) fail(CODES.unsafePath, `Link refused: ${p}`);
       await safePath(p);
       if (entry2.isDirectory()) await visit(p);
-      else if (entry2.isFile()) files[path11.relative(root, p).split(path11.sep).join("/")] = hash2(await fs3.readFile(p));
-      else fail8(CODES.unsafePath, `Non-regular file refused: ${p}`);
+      else if (entry2.isFile()) files[path12.relative(root, p).split(path12.sep).join("/")] = hash2(await fs4.readFile(p));
+      else fail(CODES.unsafePath, `Non-regular file refused: ${p}`);
     }
   }
   await visit(root);
@@ -23640,51 +24747,51 @@ var treeHash = async (root) => await exists(root) ? hash2(JSON.stringify(await t
 async function bridgeSourceFiles(sourceRoot, sharedRoot) {
   const files = await tree(sourceRoot);
   if (sharedRoot !== void 0) {
-    if (await exists(path11.join(sourceRoot, sharedPrefix))) fail8(CODES.unsafePath, "Shared must be materialized only in the isolated snapshot");
+    if (await exists(path12.join(sourceRoot, sharedPrefix))) fail(CODES.unsafePath, "Shared must be materialized only in the isolated snapshot");
     for (const name6 of BRIDGE_SHARED_FILES) {
-      const file = await safePath(path11.join(sharedRoot, name6));
-      if (!(await fs3.lstat(file)).isFile()) fail8(CODES.unsafePath, `Non-regular file refused: ${file}`);
-      files[sharedPrefix + name6] = hash2(await fs3.readFile(file));
+      const file = await safePath(path12.join(sharedRoot, name6));
+      if (!(await fs4.lstat(file)).isFile()) fail(CODES.unsafePath, `Non-regular file refused: ${file}`);
+      files[sharedPrefix + name6] = hash2(await fs4.readFile(file));
     }
   }
   return files;
 }
 async function materializeBridgeSource(snapshot2, sourceRoot, sharedRoot, sourceFiles) {
-  await fs3.mkdir(snapshot2);
-  await fs3.cp(sourceRoot, snapshot2, { recursive: true, dereference: false, force: false });
+  await fs4.mkdir(snapshot2);
+  await fs4.cp(sourceRoot, snapshot2, { recursive: true, dereference: false, force: false });
   if (sharedRoot !== void 0) {
-    const dest = await safePath(path11.join(snapshot2, sharedPrefix));
-    await fs3.mkdir(dest, { recursive: true });
+    const dest = await safePath(path12.join(snapshot2, sharedPrefix));
+    await fs4.mkdir(dest, { recursive: true });
     for (const name6 of BRIDGE_SHARED_FILES) {
-      await fs3.copyFile(await safePath(path11.join(sharedRoot, name6)), path11.join(dest, name6), fs3.constants.COPYFILE_EXCL);
+      await fs4.copyFile(await safePath(path12.join(sharedRoot, name6)), path12.join(dest, name6), fs4.constants.COPYFILE_EXCL);
     }
   }
   const actual = await tree(snapshot2);
   if (Object.keys(actual).length !== Object.keys(sourceFiles).length || Object.entries(sourceFiles).some(([name6, digest5]) => actual[name6] !== digest5)) {
-    fail8(CODES.sourceChanged, "Native source changed during preparation");
+    fail(CODES.sourceChanged, "Native source changed during preparation");
   }
 }
 async function editorScope(processes, engineRoot2, project2, touchesProject) {
-  if (!Array.isArray(processes)) fail8(CODES.processProbeFailed, "Editor process probe did not return a process list");
+  if (!Array.isArray(processes)) fail(CODES.processProbeFailed, "Editor process probe did not return a process list");
   const counts2 = { sameEngine: 0, sameProject: 0, unknown: 0, unrelated: 0 };
-  const binary = path11.join("Engine", "Binaries", "Win64", "UE4Editor.exe");
+  const binary = path12.join("Engine", "Binaries", "Win64", "UE4Editor.exe");
   const sameFile = async (a, b) => {
-    const [left, right] = await Promise.all([a, b].map((file) => fs3.stat(file, { bigint: true })));
+    const [left, right] = await Promise.all([a, b].map((file) => fs4.stat(file, { bigint: true })));
     if (!left.ino || !right.ino) throw new Error("File identity unavailable");
     return left.dev === right.dev && left.ino === right.ino;
   };
   async function classify(process3) {
     const image = process3?.ExecutablePath;
     if (!isStrictAbsolute(image, { rejectC1: true })) return "unknown";
-    const root = path11.resolve(image, "../../../..");
-    if (path11.relative(root, image).toLowerCase() !== binary.toLowerCase()) return "unknown";
-    if (samePath(root, engineRoot2)) return "sameEngine";
+    const root = path12.resolve(image, "../../../..");
+    if (path12.relative(root, image).toLowerCase() !== binary.toLowerCase()) return "unknown";
+    if (samePath2(root, engineRoot2)) return "sameEngine";
     await safePath(image);
-    if (!(await fs3.stat(image)).isFile()) return "unknown";
-    if (await sameFile(root, engineRoot2) || await sameFile(image, path11.join(engineRoot2, binary))) return "sameEngine";
+    if (!(await fs4.stat(image)).isFile()) return "unknown";
+    if (await sameFile(root, engineRoot2) || await sameFile(image, path12.join(engineRoot2, binary))) return "sameEngine";
     const args = process3.CommandLine?.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
     const projects = args.map((arg) => arg.replaceAll('"', "").replace(/^-project=/i, "")).filter((arg) => /\.uproject$/i.test(arg));
-    if (projects.some((file) => samePath(file, project2))) return "sameProject";
+    if (projects.some((file) => samePath2(file, project2))) return "sameProject";
     if (touchesProject) {
       if (projects.length !== 1 || !isStrictAbsolute(projects[0], { rejectC1: true })) return "unknown";
       if (await sameFile(projects[0], project2)) return "sameProject";
@@ -23694,7 +24801,7 @@ async function editorScope(processes, engineRoot2, project2, touchesProject) {
   for (const process3 of processes) counts2[await classify(process3).catch(() => "unknown")]++;
   return { ...counts2, blocking: processes.length - counts2.unrelated };
 }
-var samePath = (a, b) => path11.resolve(a).toLowerCase() === path11.resolve(b).toLowerCase();
+var samePath2 = (a, b) => path12.resolve(a).toLowerCase() === path12.resolve(b).toLowerCase();
 function parseNativeIdentity(text40) {
   return {
     pluginVersion: /PluginVersionLiteral\s*=\s*TEXT\("([^"]+)"\)/.exec(text40)?.[1] ?? null,
@@ -23718,11 +24825,11 @@ var defaults = {
   // we drain rather than force-kill: killing cmd/PowerShell can orphan UBT descendants.
   async build({ engineRoot: engineRoot2, sourceRoot, output, logPath, signal }) {
     abort2(signal);
-    const log = await fs3.open(logPath, "a");
+    const log = await fs4.open(logPath, "a");
     try {
-      const script = `$ErrorActionPreference='Stop'; & ${psQuote(path11.join(engineRoot2, "Engine/Build/BatchFiles/RunUAT.bat"))} 'BuildPlugin' ${psQuote("-Plugin=" + path11.join(sourceRoot, NAME + ".uplugin"))} ${psQuote("-Package=" + output)} '-TargetPlatforms=Win64' '-VS2019'; exit $LASTEXITCODE`;
+      const script = `$ErrorActionPreference='Stop'; & ${psQuote(path12.join(engineRoot2, "Engine/Build/BatchFiles/RunUAT.bat"))} 'BuildPlugin' ${psQuote("-Plugin=" + path12.join(sourceRoot, NAME + ".uplugin"))} ${psQuote("-Package=" + output)} '-TargetPlatforms=Win64' '-VS2019'; exit $LASTEXITCODE`;
       await new Promise((resolve10, reject) => {
-        const child = spawn2("powershell.exe", encoded(script), { windowsHide: true, stdio: ["ignore", log.fd, log.fd] });
+        const child = spawn3("powershell.exe", encoded(script), { windowsHide: true, stdio: ["ignore", log.fd, log.fd] });
         child.once("error", reject);
         child.once("close", (code) => code === 0 ? resolve10() : reject(Object.assign(new Error(`BuildPlugin exited ${code}; see ${logPath}`), { code: CODES.buildFailed })));
       });
@@ -23731,23 +24838,23 @@ var defaults = {
       await log.close();
     }
   },
-  rename: (a, b) => fs3.rename(a, b),
-  unlinkDeployLock: (p) => fs3.unlink(p)
+  rename: (a, b) => fs4.rename(a, b),
+  unlinkDeployLock: (p) => fs4.unlink(p)
 };
 async function validatePackage(root, engine, sourceFiles, sourceDescriptor, checkedFiles) {
   const files = checkedFiles ?? await tree(root);
-  const descriptor = await json2(path11.join(root, NAME + ".uplugin"));
+  const descriptor = await json2(path12.join(root, NAME + ".uplugin"));
   for (const [key5, value2] of Object.entries(sourceDescriptor)) {
-    if (key5 !== "Installed" && JSON.stringify(descriptor[key5]) !== JSON.stringify(value2)) fail8(CODES.invalidPackage, `Native descriptor mismatch: ${key5}`);
+    if (key5 !== "Installed" && JSON.stringify(descriptor[key5]) !== JSON.stringify(value2)) fail(CODES.invalidPackage, `Native descriptor mismatch: ${key5}`);
   }
   for (const [name6, digest5] of Object.entries(sourceFiles)) {
-    if (name6.startsWith("Source/") && files[name6] !== digest5) fail8(CODES.invalidPackage, `Native source mismatch: ${name6}`);
+    if (name6.startsWith("Source/") && files[name6] !== digest5) fail(CODES.invalidPackage, `Native source mismatch: ${name6}`);
   }
-  const modules = await json2(path11.join(root, "Binaries/Win64/UE4Editor.modules"));
-  if (modules.BuildId !== engine.buildId) fail8(CODES.buildIdMismatch, "Bridge module BuildId does not equal engine BuildId; engine metadata will not be changed");
+  const modules = await json2(path12.join(root, "Binaries/Win64/UE4Editor.modules"));
+  if (modules.BuildId !== engine.buildId) fail(CODES.buildIdMismatch, "Bridge module BuildId does not equal engine BuildId; engine metadata will not be changed");
   const dll = modules.Modules?.[NAME];
-  if (typeof dll !== "string" || path11.basename(dll) !== dll || !dll.toLowerCase().endsWith(".dll")) fail8(CODES.invalidPackage, "Invalid bridge DLL mapping");
-  if (!files["Binaries/Win64/" + dll]) fail8(CODES.invalidPackage, "Bridge DLL missing");
+  if (typeof dll !== "string" || path12.basename(dll) !== dll || !dll.toLowerCase().endsWith(".dll")) fail(CODES.invalidPackage, "Invalid bridge DLL mapping");
+  if (!files["Binaries/Win64/" + dll]) fail(CODES.invalidPackage, "Bridge DLL missing");
   return { files, dllHash: files["Binaries/Win64/" + dll], buildId: modules.BuildId };
 }
 function createBridgeManager(overrides = {}) {
@@ -23766,82 +24873,84 @@ function createBridgeManager(overrides = {}) {
     let unlock;
     async function permission(reason, step, viewOnly = false, request) {
       abort2(signal);
-      if (typeof approve !== "function" || await approve(reason, step, viewOnly, request) !== true) fail8(CODES.approvalDenied, "Approval required: " + reason);
+      if (typeof approve !== "function" || await approve(reason, step, viewOnly, request) !== true) fail(CODES.approvalDenied, "Approval required: " + reason);
       abort2(signal);
     }
     try {
       validateOpsArgs(args);
-      if (!["check", "prepare", "deploy"].includes(action)) fail8(CODES.invalidArgs, "action must be check, prepare, or deploy");
-      if (typeof args.project !== "string" || !isStrictAbsolute(args.project, { rejectC1: true }) || path11.extname(args.project).toLowerCase() !== ".uproject") fail8(CODES.invalidArgs, "project must be an absolute .uproject path");
-      for (const key5 of ["engineRoot", "cacheRoot"]) if (args[key5] !== void 0 && (typeof args[key5] !== "string" || !isStrictAbsolute(args[key5], { rejectC1: true }))) fail8(CODES.invalidArgs, key5 + " must be absolute");
-      for (const key5 of ["closeEditor", "reopenEditor"]) if (args[key5] !== void 0 && typeof args[key5] !== "boolean") fail8(CODES.invalidArgs, key5 + " must be boolean");
+      if (!["check", "prepare", "deploy"].includes(action)) fail(CODES.invalidArgs, "action must be check, prepare, or deploy");
+      if (typeof args.project !== "string" || !isStrictAbsolute(args.project, { rejectC1: true }) || path12.extname(args.project).toLowerCase() !== ".uproject") fail(CODES.invalidArgs, "project must be an absolute .uproject path");
+      for (const key5 of ["engineRoot", "cacheRoot"]) if (args[key5] !== void 0 && (typeof args[key5] !== "string" || !isStrictAbsolute(args[key5], { rejectC1: true }))) fail(CODES.invalidArgs, key5 + " must be absolute");
+      if (Object.hasOwn(args, "closeEditor")) fail(CODES.invalidArgs, "Bridge deployment cannot close Editors (closeEditor is forbidden)");
+      for (const key5 of ["reopenEditor", "enableProject"]) if (args[key5] !== void 0 && typeof args[key5] !== "boolean") fail(CODES.invalidArgs, key5 + " must be boolean");
+      if (action !== "deploy" && (args.enableProject !== void 0 || args.reopenEditor !== void 0)) fail(CODES.invalidArgs, "enableProject and reopenEditor require action=deploy");
       abort2(signal);
       await safePath(args.project);
-      const project2 = await fs3.realpath(args.project);
-      const projectDir = path11.dirname(project2);
-      const originalProject = await fs3.readFile(project2, "utf8");
+      const project2 = await fs4.realpath(args.project);
+      const projectDir = path12.dirname(project2);
+      const originalProject = await fs4.readFile(project2, "utf8");
       const projectData = JSON.parse(originalProject);
       let detected;
       if (!args.engineRoot) detected = await ops.registryEngine(String(projectData.EngineAssociation ?? ""));
       const root = args.engineRoot || detected;
-      if (!root) fail8(CODES.engineNotFound, "EngineAssociation not found in registry; supply engineRoot");
-      if (!isStrictAbsolute(root, { rejectC1: true })) fail8(CODES.unsafePath, "Engine root must be an absolute local drive path");
+      if (!root) fail(CODES.engineNotFound, "EngineAssociation not found in registry; supply engineRoot");
+      if (!isStrictAbsolute(root, { rejectC1: true })) fail(CODES.unsafePath, "Engine root must be an absolute local drive path");
       await safePath(root);
-      const engineRoot2 = await fs3.realpath(root);
-      const version2 = await json2(path11.join(engineRoot2, "Engine/Build/Build.version"));
-      if (version2.MajorVersion !== 4 || version2.MinorVersion !== 27) fail8(CODES.unsupportedEngine, "Only Unreal Engine 4.27 is supported");
-      for (const name6 of ["Engine/Binaries/Win64/UE4Editor.exe", "Engine/Binaries/Win64/UE4Editor-Core.dll", "Engine/Build/BatchFiles/RunUAT.bat"]) if (!await exists(path11.join(engineRoot2, name6))) fail8(CODES.invalidEngine, "Missing engine binary/build entry: " + name6);
-      const buildId = (await json2(path11.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.modules"))).BuildId;
-      if (typeof buildId !== "string" || !buildId) fail8(CODES.invalidEngine, "Engine BuildId missing");
+      const engineRoot2 = await fs4.realpath(root);
+      const version2 = await json2(path12.join(engineRoot2, "Engine/Build/Build.version"));
+      if (version2.MajorVersion !== 4 || version2.MinorVersion !== 27) fail(CODES.unsupportedEngine, "Only Unreal Engine 4.27 is supported");
+      for (const name6 of ["Engine/Binaries/Win64/UE4Editor.exe", "Engine/Binaries/Win64/UE4Editor-Core.dll", "Engine/Build/BatchFiles/RunUAT.bat"]) if (!await exists(path12.join(engineRoot2, name6))) fail(CODES.invalidEngine, "Missing engine binary/build entry: " + name6);
+      const buildId = (await json2(path12.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.modules"))).BuildId;
+      if (typeof buildId !== "string" || !buildId) fail(CODES.invalidEngine, "Engine BuildId missing");
       const engine = { engineRoot: engineRoot2, version: version2, buildId };
       async function checkEngine() {
-        if ((await json2(path11.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.modules"))).BuildId !== buildId || JSON.stringify(await json2(path11.join(engineRoot2, "Engine/Build/Build.version"))) !== JSON.stringify(version2)) fail8(CODES.engineChanged, "Engine metadata changed; run check again");
+        if ((await json2(path12.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.modules"))).BuildId !== buildId || JSON.stringify(await json2(path12.join(engineRoot2, "Engine/Build/Build.version"))) !== JSON.stringify(version2)) fail(CODES.engineChanged, "Engine metadata changed; run check again");
       }
       await safePath(ops.sourceRoot);
-      const sourceRoot = await fs3.realpath(ops.sourceRoot);
+      const sourceRoot = await fs4.realpath(ops.sourceRoot);
       const sharedRoot = shared === void 0 ? void 0 : await safePath(shared);
       const sourceFiles = await bridgeSourceFiles(sourceRoot, sharedRoot);
-      const sourceDescriptor = await json2(path11.join(sourceRoot, NAME + ".uplugin"));
+      const sourceDescriptor = await json2(path12.join(sourceRoot, NAME + ".uplugin"));
       if (expectedBuildId !== null) {
-        const contractPath = path11.join(sourceRoot, "Source", NAME, "ViewContract.cpp");
+        const contractPath = path12.join(sourceRoot, "Source", NAME, "ViewContract.cpp");
         let nativeIdentity;
         try {
           await safePath(contractPath);
-          nativeIdentity = parseNativeIdentity(await fs3.readFile(contractPath, "utf8"));
+          nativeIdentity = parseNativeIdentity(await fs4.readFile(contractPath, "utf8"));
         } catch (e) {
           if (e.code === CODES.unsafePath) throw e;
           nativeIdentity = { pluginVersion: null, buildId: null };
         }
         state = { ...state, expectedBuildId, nativeVersion: sourceDescriptor.VersionName ?? null, nativeBuildId: nativeIdentity.buildId };
         if (typeof sourceDescriptor.VersionName !== "string" || !sourceDescriptor.VersionName || nativeIdentity.pluginVersion !== sourceDescriptor.VersionName || nativeIdentity.buildId !== expectedBuildId) {
-          fail8(CODES.serverBuildMismatch, `Running MCP server expects ${expectedBuildId}, but bundled native source on disk is ${nativeIdentity.buildId ?? "unknown"} (plugin version ${sourceDescriptor.VersionName ?? "unknown"}, ViewContract ${nativeIdentity.pluginVersion ?? "unknown"}). Restart or reconnect the ue427 MCP server in the host before running check, prepare, or deploy.`);
+          fail(CODES.serverBuildMismatch, `Running MCP server expects ${expectedBuildId}, but bundled native source on disk is ${nativeIdentity.buildId ?? "unknown"} (plugin version ${sourceDescriptor.VersionName ?? "unknown"}, ViewContract ${nativeIdentity.pluginVersion ?? "unknown"}). Restart or reconnect the ue427 MCP server in the host before running check, prepare, or deploy.`);
         }
       }
       const fingerprint = hash2(JSON.stringify({ sourceFiles, engineRoot: engineRoot2, buildId, version: version2 }));
-      const cacheRoot = await safePath(args.cacheRoot ?? path11.join(path11.parse(engineRoot2).root, "DSHBuilds/UE427BridgeCache"));
-      const cache = path11.join(cacheRoot, fingerprint);
-      const opsRoot = ops.opsRoot ?? (overrides.sourceRoot === void 0 ? OWNED_OPS : path11.join(path11.dirname(sourceRoot), "OpsModules"));
+      const cacheRoot = await safePath(args.cacheRoot ?? path12.join(path12.parse(engineRoot2).root, "DSHBuilds/UE427BridgeCache"));
+      const cache = path12.join(cacheRoot, fingerprint);
+      const opsRoot = ops.opsRoot ?? (overrides.sourceRoot === void 0 ? OWNED_OPS : path12.join(path12.dirname(sourceRoot), "OpsModules"));
       const userRoot = approvalBase ?? ops.userRoot ?? process.env.LOCALAPPDATA;
-      if (inside(opsRoot, cacheRoot) || userRoot && inside(path11.join(userRoot, NAME), cacheRoot))
-        fail8(CODES.unsafeCache, "Ops cache must be outside bundled Ops and user trust directories");
-      const plugin = path11.join(engineRoot2, "Engine", "Plugins", NAME);
-      const projectPlugin = path11.join(projectDir, "Plugins", NAME);
+      if (inside(opsRoot, cacheRoot) || userRoot && inside(path12.join(userRoot, NAME), cacheRoot))
+        fail(CODES.unsafeCache, "Ops cache must be outside bundled Ops and user trust directories");
+      const plugin = path12.join(engineRoot2, "Engine", "Plugins", NAME);
+      const projectPlugin = path12.join(projectDir, "Plugins", NAME);
       await safePath(plugin);
       await safePath(projectPlugin);
-      if (inside(engineRoot2, cacheRoot) || inside(sourceRoot, cacheRoot) || sharedRoot && inside(sharedRoot, cacheRoot) || inside(path11.join(projectDir, "Plugins"), cacheRoot) || inside(cacheRoot, plugin)) fail8(CODES.unsafeCache, "Cache must be outside engine, owned source, and project Plugins, and must not contain the deployment target");
-      if (inside(engineRoot2, projectDir)) fail8(CODES.engineTargetRefused, "Projects inside the engine installation cannot be deployed");
+      if (inside(engineRoot2, cacheRoot) || inside(sourceRoot, cacheRoot) || sharedRoot && inside(sharedRoot, cacheRoot) || inside(path12.join(projectDir, "Plugins"), cacheRoot) || inside(cacheRoot, plugin)) fail(CODES.unsafeCache, "Cache must be outside engine, owned source, and project Plugins, and must not contain the deployment target");
+      if (inside(engineRoot2, projectDir)) fail(CODES.engineTargetRefused, "Projects inside the engine installation cannot be deployed");
       const pluginBefore = action === "check" ? null : await treeHash(plugin);
       const projectPluginBefore = await treeHash(projectPlugin);
-      if (projectData.AdditionalPluginDirectories !== void 0 && (!Array.isArray(projectData.AdditionalPluginDirectories) || projectData.AdditionalPluginDirectories.some((p) => typeof p !== "string" || !p))) fail8(CODES.invalidProject, "AdditionalPluginDirectories must be an array of non-empty paths");
-      const additionalRoots = (projectData.AdditionalPluginDirectories || []).map((p) => path11.resolve(projectDir, p));
+      if (projectData.AdditionalPluginDirectories !== void 0 && (!Array.isArray(projectData.AdditionalPluginDirectories) || projectData.AdditionalPluginDirectories.some((p) => typeof p !== "string" || !p))) fail(CODES.invalidProject, "AdditionalPluginDirectories must be an array of non-empty paths");
+      const additionalRoots = (projectData.AdditionalPluginDirectories || []).map((p) => path12.resolve(projectDir, p));
       async function scanCopies({ includeProjectTarget = false } = {}) {
-        const engineRoots = [...await extensionPluginRoots(path11.join(engineRoot2, "Engine")), path11.join(engineRoot2, "Enterprise", "Plugins")];
-        const projectRoots = [...await extensionPluginRoots(projectDir), path11.join(projectDir, "Mods")];
+        const engineRoots = [...await extensionPluginRoots(path12.join(engineRoot2, "Engine")), path12.join(engineRoot2, "Enterprise", "Plugins")];
+        const projectRoots = [...await extensionPluginRoots(projectDir), path12.join(projectDir, "Mods")];
         const scan = async (roots) => [...new Set((await Promise.all(roots.map(findPluginCopies))).flat())];
         return {
-          engineCopies: (await scan(engineRoots)).filter((p) => !samePath(p, plugin)),
-          projectCopies: (await scan(projectRoots)).filter((p) => includeProjectTarget || !samePath(p, projectPlugin)),
-          additionalCopies: (await scan(additionalRoots)).filter((p) => !samePath(p, plugin))
+          engineCopies: (await scan(engineRoots)).filter((p) => !samePath2(p, plugin)),
+          projectCopies: (await scan(projectRoots)).filter((p) => includeProjectTarget || !samePath2(p, projectPlugin)),
+          additionalCopies: (await scan(additionalRoots)).filter((p) => !samePath2(p, plugin))
         };
       }
       const { engineCopies, projectCopies, additionalCopies } = await scanCopies();
@@ -23858,10 +24967,10 @@ function createBridgeManager(overrides = {}) {
       state = { ...state, outcome: "checked", conflicts, project: project2, engineRoot: engineRoot2, cacheRoot, cachePath: cache, pluginPath: plugin, projectPluginPath: projectPlugin, fingerprint, engineBuildId: buildId, nativeVersion: sourceDescriptor.VersionName, pluginScanScopeLimitations: ["All platform directories are scanned conservatively, including platforms not active in this Editor; dynamically added ExtraSearchPaths cannot be known offline."], pluginEnabled, pluginExplicitlyDisabled: explicitDisabled };
       async function readCache() {
         try {
-          await safePath(path11.join(cache, "manifest.json"));
-          const manifest = await json2(path11.join(cache, "manifest.json"));
+          await safePath(path12.join(cache, "manifest.json"));
+          const manifest = await json2(path12.join(cache, "manifest.json"));
           if (manifest.fingerprint !== fingerprint) throw new Error("Fingerprint mismatch");
-          const result = await validatePackage(path11.join(cache, "package"), engine, sourceFiles, sourceDescriptor);
+          const result = await validatePackage(path12.join(cache, "package"), engine, sourceFiles, sourceDescriptor);
           if (JSON.stringify(manifest.files) !== JSON.stringify(result.files) || manifest.dllHash !== result.dllHash) throw new Error("Cache hash mismatch");
           return result;
         } catch (e) {
@@ -23891,7 +25000,7 @@ function createBridgeManager(overrides = {}) {
       }
       state = { ...state, installed, cacheValid: !!validated };
       await probeEditors();
-      const transactionId = args.recoverTransactionId ?? randomUUID5();
+      const transactionId = args.recoverTransactionId ?? randomUUID7();
       const context = {
         engineRoot: engineRoot2,
         engineBuildId: buildId,
@@ -23912,14 +25021,14 @@ function createBridgeManager(overrides = {}) {
       };
       async function checkTarget() {
         await checkEngine();
-        if (await fs3.readFile(project2, "utf8") !== originalProject || await treeHash(plugin) !== pluginBefore || await treeHash(projectPlugin) !== projectPluginBefore) fail8(CODES.targetChanged, "Deployment target changed after approval");
+        if (await fs4.readFile(project2, "utf8") !== originalProject || await treeHash(plugin) !== pluginBefore || await treeHash(projectPlugin) !== projectPluginBefore) fail(CODES.targetChanged, "Deployment target changed after approval");
         const copies = await scanCopies({ includeProjectTarget: true });
         if (copies.engineCopies.length || copies.projectCopies.length || copies.additionalCopies.length)
-          fail8(CODES.targetChanged, "A conflicting plugin appeared after approval");
+          fail(CODES.targetChanged, "A conflicting plugin appeared after approval");
       }
       async function acquireLock() {
-        const lock = await safePath(path11.join(engineRoot2, ".dsh-bridge-deploy.lock"));
-        const handle = await fs3.open(lock, "wx").catch(async (error2) => {
+        const lock = await safePath(path12.join(engineRoot2, ".dsh-bridge-deploy.lock"));
+        const handle = await fs4.open(lock, "wx").catch(async (error2) => {
           if (error2.code !== "EEXIST") throw error2;
           state.lockOwner = null;
           try {
@@ -23928,7 +25037,7 @@ function createBridgeManager(overrides = {}) {
             state.lockOwner = { pid, startedAt, action: action2, transactionId: transactionId2 };
           } catch {
           }
-          fail8(CODES.deployBusy, "Engine-wide deployment lock exists; inspect it before retrying");
+          fail(CODES.deployBusy, "Engine-wide deployment lock exists; inspect it before retrying");
         });
         try {
           await handle.writeFile(JSON.stringify({ pid: process.pid, startedAt: (/* @__PURE__ */ new Date()).toISOString(), action, transactionId }));
@@ -23954,15 +25063,15 @@ function createBridgeManager(overrides = {}) {
           state.opsDeployment = "hot_update_available";
         if (action === "check") return { ...state, ...maintenancePlan(state) };
       }
-      if (action === "deploy" && projectPluginPresent) fail8(CODES.projectPluginConflict, `A project-local ${NAME} exists at ${projectPlugin}. Deployment is blocked: manually back it up and move it outside the project's Plugins directory, then retry. No files were moved or deleted.`);
-      if (action === "deploy" && engineCopies.length) fail8(CODES.duplicatePluginConflict, `Competing engine plugin copies exist: ${engineCopies.join(", ")}. Manually inspect and remove/relocate duplicates before retrying; no copies were changed.`);
-      if (action === "deploy" && projectCopies.length) fail8(CODES.duplicatePluginConflict, `Competing project plugin copies exist: ${projectCopies.join(", ")}. Manually inspect and remove/relocate duplicates before retrying; no copies were changed.`);
-      if (action === "deploy" && additionalCopies.length) fail8(CODES.duplicatePluginConflict, `Competing additional plugin copies exist: ${additionalCopies.join(", ")}. Manually inspect and relocate duplicates before retrying; no copies were changed.`);
+      if (action === "deploy" && projectPluginPresent) fail(CODES.projectPluginConflict, `A project-local ${NAME} exists at ${projectPlugin}. Deployment is blocked: manually back it up and move it outside the project's Plugins directory, then retry. No files were moved or deleted.`);
+      if (action === "deploy" && engineCopies.length) fail(CODES.duplicatePluginConflict, `Competing engine plugin copies exist: ${engineCopies.join(", ")}. Manually inspect and remove/relocate duplicates before retrying; no copies were changed.`);
+      if (action === "deploy" && projectCopies.length) fail(CODES.duplicatePluginConflict, `Competing project plugin copies exist: ${projectCopies.join(", ")}. Manually inspect and remove/relocate duplicates before retrying; no copies were changed.`);
+      if (action === "deploy" && additionalCopies.length) fail(CODES.duplicatePluginConflict, `Competing additional plugin copies exist: ${additionalCopies.join(", ")}. Manually inspect and relocate duplicates before retrying; no copies were changed.`);
       if (action === "deploy" && (args.reloadOps || args.recoverTransactionId)) {
         if (!current2 || !pluginEnabled || args.reloadOps && installed !== "cache_verified")
-          fail8("ops_kernel_not_current", "A current enabled kernel is required. No kernel replacement attempted.");
-        if (typeof editorRequest2 !== "function") fail8(CODES.approvalDenied, "Ops deployment requires live Editor verification");
-        if (!userRoot || !isStrictAbsolute(userRoot)) fail8(CODES.approvalDenied, "Ops deployment requires a local approval directory");
+          fail("ops_kernel_not_current", "A current enabled kernel is required. No kernel replacement attempted.");
+        if (typeof editorRequest2 !== "function") fail(CODES.approvalDenied, "Ops deployment requires live Editor verification");
+        if (!userRoot || !isStrictAbsolute(userRoot)) fail(CODES.approvalDenied, "Ops deployment requires a local approval directory");
         state.transactionId = transactionId;
         await permission(args.reloadOps ? "Stage reviewed Ops pack and commit trust on activation." : "Verify live Ops identity and commit existing activation only.", "deploy");
         await acquireLock();
@@ -23979,42 +25088,42 @@ function createBridgeManager(overrides = {}) {
         }
         return state;
       }
-      if (action === "deploy" && state.editorScope.blocking) fail8(CODES.editorBusy, "Deployment deferred: affected or unidentified Editor processes are running.");
+      if (action === "deploy" && state.editorScope.blocking) fail(CODES.editorBusy, "Deployment deferred: affected or unidentified Editor processes are running.");
       if (!validated) {
         if (action === "deploy")
-          fail8(CODES.approvalDenied, "Deploy requires a prepared kernel cache. Run prepare separately.");
+          fail(CODES.approvalDenied, "Deploy requires a prepared kernel cache. Run prepare separately.");
         await permission(`Prepare native bridge: write isolated cache under ${cacheRoot} and run Unreal BuildPlugin using ${engineRoot2}. Cancellation waits for UAT to exit; no force kill.`, "prepare");
         await safePath(cacheRoot);
-        await fs3.mkdir(cacheRoot, { recursive: true });
-        const work = path11.join(cacheRoot, "build-" + randomUUID5());
-        await fs3.mkdir(work);
+        await fs4.mkdir(cacheRoot, { recursive: true });
+        const work = path12.join(cacheRoot, "build-" + randomUUID7());
+        await fs4.mkdir(work);
         state.buildPath = work;
-        state.logPath = path11.join(work, "build.log");
-        const snapshot2 = path11.join(work, "source");
+        state.logPath = path12.join(work, "build.log");
+        const snapshot2 = path12.join(work, "source");
         await materializeBridgeSource(snapshot2, sourceRoot, sharedRoot, sourceFiles);
-        await ops.build({ engineRoot: engineRoot2, sourceRoot: snapshot2, output: path11.join(work, "package"), logPath: state.logPath, signal });
+        await ops.build({ engineRoot: engineRoot2, sourceRoot: snapshot2, output: path12.join(work, "package"), logPath: state.logPath, signal });
         abort2(signal);
-        const packagedDescriptorPath = path11.join(work, "package", NAME + ".uplugin");
+        const packagedDescriptorPath = path12.join(work, "package", NAME + ".uplugin");
         await safePath(packagedDescriptorPath);
         const packagedDescriptor = await json2(packagedDescriptorPath);
         if (!Object.hasOwn(packagedDescriptor, "EnabledByDefault") && Object.hasOwn(sourceDescriptor, "EnabledByDefault")) {
           packagedDescriptor.EnabledByDefault = sourceDescriptor.EnabledByDefault;
-          await fs3.writeFile(packagedDescriptorPath, JSON.stringify(packagedDescriptor, null, 2) + "\n");
+          await fs4.writeFile(packagedDescriptorPath, JSON.stringify(packagedDescriptor, null, 2) + "\n");
         }
         abort2(signal);
-        if ((await json2(path11.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.modules"))).BuildId !== buildId || JSON.stringify(await json2(path11.join(engineRoot2, "Engine/Build/Build.version"))) !== JSON.stringify(version2)) fail8(CODES.engineChanged, "Engine metadata changed during build; cache will not be published");
-        validated = await validatePackage(path11.join(work, "package"), engine, sourceFiles, sourceDescriptor);
-        await fs3.writeFile(path11.join(work, "manifest.json"), JSON.stringify({ fingerprint, ...validated }, null, 2));
-        const publicationLock = await safePath(path11.join(cacheRoot, fingerprint + ".lock"));
+        if ((await json2(path12.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.modules"))).BuildId !== buildId || JSON.stringify(await json2(path12.join(engineRoot2, "Engine/Build/Build.version"))) !== JSON.stringify(version2)) fail(CODES.engineChanged, "Engine metadata changed during build; cache will not be published");
+        validated = await validatePackage(path12.join(work, "package"), engine, sourceFiles, sourceDescriptor);
+        await fs4.writeFile(path12.join(work, "manifest.json"), JSON.stringify({ fingerprint, ...validated }, null, 2));
+        const publicationLock = await safePath(path12.join(cacheRoot, fingerprint + ".lock"));
         const deadline = Date.now() + 3e4;
         let handle;
         while (!handle) {
           abort2(signal);
           try {
-            handle = await fs3.open(await safePath(publicationLock), "wx");
+            handle = await fs4.open(await safePath(publicationLock), "wx");
           } catch (e) {
             if (e.code !== "EEXIST") throw e;
-            if (Date.now() >= deadline) fail8(CODES.cacheBusy, "Cache publication lock exists; inspect it before retrying");
+            if (Date.now() >= deadline) fail(CODES.cacheBusy, "Cache publication lock exists; inspect it before retrying");
             await new Promise((resolve10) => setTimeout(resolve10, 50));
           }
         }
@@ -24027,10 +25136,10 @@ function createBridgeManager(overrides = {}) {
           else {
             if (await exists(cache)) {
               abort2(signal);
-              await ops.rename(cache, path11.join(cacheRoot, "invalid-" + randomUUID5()));
+              await ops.rename(cache, path12.join(cacheRoot, "invalid-" + randomUUID7()));
             } else abort2(signal);
             await ops.rename(work, cache);
-            state.logPath = path11.join(cache, "build.log");
+            state.logPath = path12.join(cache, "build.log");
             state.buildPath = cache;
           }
         } catch (error2) {
@@ -24044,7 +25153,7 @@ function createBridgeManager(overrides = {}) {
             cleanupErr = error2;
           }
           try {
-            await fs3.unlink(await safePath(publicationLock));
+            await fs4.unlink(await safePath(publicationLock));
           } catch (error2) {
             if (error2.code !== "ENOENT") cleanupErr ??= error2;
           }
@@ -24056,34 +25165,37 @@ function createBridgeManager(overrides = {}) {
         const { candidateManifestSha256, approvedImports, addedImports } = state.ops;
         return { ...state, candidateManifestSha256, approvedImports, addedImports, outcome: "prepared", ...maintenancePlan(state) };
       }
-      const backupRoot = path11.join(engineRoot2, "DSHBridgeBackups");
+      const backupRoot = path12.join(engineRoot2, "DSHBridgeBackups");
       const enableProjectOverride = !state.pluginEnabled;
       await permission(`Deploy shared engine-level ${NAME} to ${plugin}, affecting ALL projects using this engine; preserve any prior engine plugin and project file outside Plugins in ${backupRoot}.`, "deploy");
-      if (enableProjectOverride) await permission(`Enable ${NAME} for ${project2} by writing an explicit project override, preserving all other project keys and backing up the original project file. This separately approved override is required because engine plugins are disabled by default or explicitly disabled here.`, "enable_project");
+      if (enableProjectOverride) {
+        if (args.enableProject !== true) fail(CODES.approvalDenied, "Explicit enableProject=true is required to modify the project descriptor");
+        await permission(`Enable ${NAME} for ${project2} by writing an explicit project override, preserving all other project keys and backing up the original project file. This separately approved override is required because engine plugins are disabled by default or explicitly disabled here.`, "enable_project");
+      }
       await safePath(project2);
       await safePath(plugin);
       await safePath(projectPlugin);
       await safePath(backupRoot);
       await acquireLock();
-      if (await fs3.readFile(project2, "utf8") !== originalProject || await treeHash(plugin) !== pluginBefore || await treeHash(projectPlugin) !== projectPluginBefore) fail8(CODES.targetChanged, "Project or plugin changed after approval; run check again");
-      if (await probeEditors()) fail8(CODES.editorBusy, "Deployment deferred: an affected or unidentified Editor appeared after approval.");
+      if (await fs4.readFile(project2, "utf8") !== originalProject || await treeHash(plugin) !== pluginBefore || await treeHash(projectPlugin) !== projectPluginBefore) fail(CODES.targetChanged, "Project or plugin changed after approval; run check again");
+      if (await probeEditors()) fail(CODES.editorBusy, "Deployment deferred: an affected or unidentified Editor appeared after approval.");
       await checkEngine();
-      const fresh = await validatePackage(path11.join(cache, "package"), engine, sourceFiles, sourceDescriptor);
-      if (JSON.stringify(fresh.files) !== JSON.stringify(validated.files)) fail8(CODES.cacheChanged, "Cache changed after approval");
-      await fs3.mkdir(backupRoot, { recursive: true });
-      const transaction = path11.join(backupRoot, transactionId);
-      await fs3.mkdir(transaction);
-      const stage = path11.join(transaction, "stage");
-      const backup = path11.join(transaction, "plugin");
-      await fs3.cp(path11.join(cache, "package"), stage, { recursive: true, dereference: false });
-      if (JSON.stringify((await validatePackage(stage, engine, sourceFiles, sourceDescriptor)).files) !== JSON.stringify(validated.files)) fail8(CODES.cacheChanged, "Staged files differ from approved cache");
-      await fs3.writeFile(path11.join(transaction, "project.original"), originalProject, { flag: "wx" });
+      const fresh = await validatePackage(path12.join(cache, "package"), engine, sourceFiles, sourceDescriptor);
+      if (JSON.stringify(fresh.files) !== JSON.stringify(validated.files)) fail(CODES.cacheChanged, "Cache changed after approval");
+      await fs4.mkdir(backupRoot, { recursive: true });
+      const transaction = path12.join(backupRoot, transactionId);
+      await fs4.mkdir(transaction);
+      const stage = path12.join(transaction, "stage");
+      const backup = path12.join(transaction, "plugin");
+      await fs4.cp(path12.join(cache, "package"), stage, { recursive: true, dereference: false });
+      if (JSON.stringify((await validatePackage(stage, engine, sourceFiles, sourceDescriptor)).files) !== JSON.stringify(validated.files)) fail(CODES.cacheChanged, "Staged files differ from approved cache");
+      await fs4.writeFile(path12.join(transaction, "project.original"), originalProject, { flag: "wx" });
       state.backupPath = transaction;
-      await fs3.mkdir(path11.dirname(plugin), { recursive: true });
+      await fs4.mkdir(path12.dirname(plugin), { recursive: true });
       await safePath(plugin);
-      if (await fs3.readFile(project2, "utf8") !== originalProject || await treeHash(plugin) !== pluginBefore || await treeHash(projectPlugin) !== projectPluginBefore) fail8(CODES.targetChanged, "Deployment target changed before replacement");
+      if (await fs4.readFile(project2, "utf8") !== originalProject || await treeHash(plugin) !== pluginBefore || await treeHash(projectPlugin) !== projectPluginBefore) fail(CODES.targetChanged, "Deployment target changed before replacement");
       const finalCopies = await scanCopies({ includeProjectTarget: true });
-      if (finalCopies.engineCopies.length || finalCopies.projectCopies.length || finalCopies.additionalCopies.length) fail8(CODES.targetChanged, "A conflicting plugin appeared after approval; manually back it up and move it outside plugin search paths, then run check again");
+      if (finalCopies.engineCopies.length || finalCopies.projectCopies.length || finalCopies.additionalCopies.length) fail(CODES.targetChanged, "A conflicting plugin appeared after approval; manually back it up and move it outside plugin search paths, then run check again");
       let moved = false, installedNew = false, projectReplaced = false, coldTx;
       try {
         if (args.candidateManifestSha256) {
@@ -24091,7 +25203,7 @@ function createBridgeManager(overrides = {}) {
           coldTx = await stageDeployment(context, args);
           await checkTarget();
         }
-        if (await probeEditors()) fail8(CODES.editorBusy, "Deployment deferred: an affected or unidentified Editor appeared before replacement.");
+        if (await probeEditors()) fail(CODES.editorBusy, "Deployment deferred: an affected or unidentified Editor appeared before replacement.");
         await checkEngine();
         abort2(signal);
         if (pluginBefore) {
@@ -24113,19 +25225,19 @@ function createBridgeManager(overrides = {}) {
         if (coldTx) await transitionOpsTransaction(context, coldTx, "failed").catch(() => {
         });
         try {
-          if (installedNew) await ops.rename(plugin, path11.join(transaction, "failed-new-plugin"));
+          if (installedNew) await ops.rename(plugin, path12.join(transaction, "failed-new-plugin"));
           if (moved) await ops.rename(backup, plugin);
           if (projectReplaced) await writeAtomic(await safePath(project2), originalProject, { root: projectDir, rename: ops.rename });
         } catch (rollback) {
-          fail8(CODES.rollbackFailed, `Deployment failed; rollback also failed: ${rollback.message}. Recover from ${transaction}`);
+          fail(CODES.rollbackFailed, `Deployment failed; rollback also failed: ${rollback.message}. Recover from ${transaction}`);
         }
         throw e;
       }
       state = { ...state, outcome: state.errorCode ? "failed" : "deployed", installed: "cache_verified", pluginEnabled: true, nextAction: "Open the project and run editor status for a live handshake. Disk verification is not live verification." };
       if (args.reopenEditor) {
         try {
-          await permission(`Launch ${path11.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.exe")} with project ${project2}; this does not verify the live bridge.`, "reopen");
-          if (await probeEditors()) fail8(CODES.editorBusy, "An affected or unidentified Editor is running; refusing automatic reopen");
+          await permission(`Launch ${path12.join(engineRoot2, "Engine/Binaries/Win64/UE4Editor.exe")} with project ${project2}; this does not verify the live bridge.`, "reopen");
+          if (await probeEditors()) fail(CODES.editorBusy, "An affected or unidentified Editor is running; refusing automatic reopen");
           abort2(signal);
           await ops.reopen({ engineRoot: engineRoot2, project: project2 });
           state.editorLaunched = true;
@@ -24174,12 +25286,12 @@ async function runtimePreflight(request, { editorRequest: editorRequest2 = edito
 // src/auto-maintenance.js
 var current = (value2) => ["current_unverified", "cache_verified"].includes(value2);
 var cancelled2 = (signal) => {
-  if (signal?.aborted) fail8(CODES.cancelled, "Auto-maintenance cancelled; no further request will be published");
+  if (signal?.aborted) fail(CODES.cancelled, "Auto-maintenance cancelled; no further request will be published");
 };
 function createAutoMaintenance({ manageBridge: manageBridge2 = manageBridge, editorRequest: editorRequest2 = editorRequest } = {}) {
   return async function autoMaintenance(request, { signal } = {}) {
     if (!["status", "query", "read", "inspect", "inspect_niagara"].includes(request.operation)) throw new TypeError("Read preflight does not accept write or discovery operations");
-    const { project: project2, session } = request;
+    const { project: project2, session: session2 } = request;
     cancelled2(signal);
     const started = Date.now();
     let receipt;
@@ -24216,7 +25328,7 @@ function createAutoMaintenance({ manageBridge: manageBridge2 = manageBridge, edi
         if (runtimeIdentity.state === "conflict") return wrap("runtime_identity_conflict", { check, runtimeIdentity }, "Resolve the disagreement between the loaded module, module record and checked plugin before reading. No inspection was published.");
         let result;
         try {
-          result = request.operation === "status" ? receipt : await editorRequest2(withSession(request, session ?? live.session), {
+          result = request.operation === "status" ? receipt : await editorRequest2(withSession(request, session2 ?? live.session), {
             signal,
             ...request.operation === "query" ? { queryRuntime: live } : {}
           });
@@ -24264,1116 +25376,6 @@ function createAutoMaintenance({ manageBridge: manageBridge2 = manageBridge, edi
       receipt && receipt.report.build_id !== BUILD_ID ? `Running Editor bridge (${receipt.report.build_id ?? "unknown"}) does not match the MCP server (${BUILD_ID}). Check whether the Editor needs a restart after plugin deployment or the host MCP server needs to be reconnected or restarted.` : receipt ? "Check the requested capability, session and artifact against the live bridge. Continue independent work. No read was retried or upgrade started." : check.nextAction ?? "Check that the current bridge is installed and enabled. Prepare a cache with approval if needed. Defer deployment until affected Editors exit."
     );
   };
-}
-
-// src/build/build-runner.mjs
-import fs4 from "node:fs/promises";
-import path12 from "node:path";
-import os from "node:os";
-import { execFile as execFile3, spawn as spawn3 } from "node:child_process";
-import { promisify as promisify4 } from "node:util";
-import { randomUUID as randomUUID7 } from "node:crypto";
-
-// src/build/ue427-static-check.mjs
-import { readdirSync, readFileSync, existsSync } from "node:fs";
-import { dirname as dirname6, extname as extname2, join as join5, relative as relative2, resolve as resolve7 } from "node:path";
-var UE5_FORBIDDEN_SYMBOLS = /\b(?:TObjectPtr\s*<|UWorldPartition|UMassEntitySubsystem|UNanite|FLumen|FIris|FTopLevelAssetPath|UAssetRegistrySubsystem|UE::Math::TVector)/;
-var EDITOR_ONLY_MODULES = Object.freeze(["UnrealEd", "UMGEditor", "BlueprintGraph", "EditorStyle", "Kismet", "AssetTools"]);
-var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", "Intermediate", "Binaries", "Saved", "DerivedDataCache", ".vs", ".idea"]);
-function walkFiles(dir2, pred, out = [], maxFiles = 5e3) {
-  if (!existsSync(dir2) || out.length >= maxFiles) return out;
-  for (const entry2 of readdirSync(dir2, { withFileTypes: true })) {
-    if (out.length >= maxFiles) break;
-    if (SKIP_DIRS.has(entry2.name)) continue;
-    const full = join5(dir2, entry2.name);
-    if (entry2.isDirectory()) walkFiles(full, pred, out, maxFiles);
-    else if (entry2.isFile() && pred(full)) out.push(full);
-  }
-  return out;
-}
-function stripCommentsPreserveLines(text40) {
-  let out = "";
-  let i = 0;
-  let inBlock = false;
-  let inLine = false;
-  let inString = false;
-  let quote = "";
-  while (i < text40.length) {
-    const ch = text40[i];
-    const next = text40[i + 1];
-    if (inLine) {
-      if (ch === "\n") {
-        inLine = false;
-        out += "\n";
-      } else out += " ";
-      i += 1;
-      continue;
-    }
-    if (inBlock) {
-      if (ch === "*" && next === "/") {
-        inBlock = false;
-        out += "  ";
-        i += 2;
-        continue;
-      }
-      out += ch === "\n" ? "\n" : " ";
-      i += 1;
-      continue;
-    }
-    if (inString) {
-      out += ch;
-      if (ch === "\\" && i + 1 < text40.length) {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === quote) inString = false;
-      i += 1;
-      continue;
-    }
-    if (ch === "/" && next === "/") {
-      inLine = true;
-      out += "  ";
-      i += 2;
-      continue;
-    }
-    if (ch === "/" && next === "*") {
-      inBlock = true;
-      out += "  ";
-      i += 2;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      inString = true;
-      quote = ch;
-      out += ch;
-      i += 1;
-      continue;
-    }
-    out += ch;
-    i += 1;
-  }
-  return out;
-}
-function lineNumberAt(text40, index) {
-  let line = 1;
-  for (let i = 0; i < index && i < text40.length; i += 1) {
-    if (text40[i] === "\n") line += 1;
-  }
-  return line;
-}
-function stripEditorGuardedBlocks(csText) {
-  const guardRe = /if\s*\([^)]*(?:Target\.bBuildEditor|Target\.Type\s*==\s*TargetType\.Editor)[^)]*\)/g;
-  let result = "";
-  let cursor = 0;
-  for (const match of csText.matchAll(guardRe)) {
-    const start = match.index;
-    if (start < cursor) continue;
-    result += csText.slice(cursor, start);
-    let i = start + match[0].length;
-    while (i < csText.length && /\s/.test(csText[i])) i += 1;
-    if (csText[i] === "{") {
-      let depth = 0;
-      while (i < csText.length) {
-        if (csText[i] === "{") depth += 1;
-        else if (csText[i] === "}") {
-          depth -= 1;
-          if (depth === 0) {
-            i += 1;
-            break;
-          }
-        }
-        i += 1;
-      }
-    } else {
-      const semi = csText.indexOf(";", i);
-      i = semi >= 0 ? semi + 1 : csText.length;
-    }
-    const skipped = csText.slice(start, i);
-    result += skipped.replace(/[^\n]/g, " ");
-    cursor = i;
-  }
-  result += csText.slice(cursor);
-  return result;
-}
-function checkUe427CppDirectory(rootDir, { baseDir = rootDir, maxFiles = 5e3, maxIssues = 200 } = {}) {
-  const files = walkFiles(rootDir, (p) => /\.(?:h|hpp|cpp|inl)$/i.test(p), [], maxFiles);
-  const issues = [];
-  let truncated = false;
-  const pushIssue = (issue2) => {
-    if (issues.length >= maxIssues) {
-      truncated = true;
-      return;
-    }
-    issues.push(issue2);
-  };
-  for (const file of files) {
-    const rel = relative2(baseDir, file).replace(/\\/g, "/");
-    const text40 = readFileSync(file, "utf8");
-    const stripped = stripCommentsPreserveLines(text40);
-    const lines = stripped.split(/\r?\n/);
-    const includeLines = [];
-    for (let idx = 0; idx < lines.length; idx += 1) {
-      if (/^\s*#include\s+/.test(lines[idx])) {
-        includeLines.push({ line: idx + 1, text: lines[idx] });
-      }
-    }
-    const genIdx = includeLines.findIndex((item) => item.text.includes(".generated.h"));
-    if (genIdx >= 0 && genIdx !== includeLines.length - 1) {
-      pushIssue({
-        rule: "generated_header_order",
-        severity: "error",
-        file: rel,
-        line: includeLines[genIdx].line,
-        message: `${rel}: *.generated.h must be the last #include`
-      });
-    }
-    const ue5Match = UE5_FORBIDDEN_SYMBOLS.exec(stripped);
-    if (ue5Match) {
-      pushIssue({
-        rule: "ue5_forbidden_symbol",
-        severity: "error",
-        file: rel,
-        line: lineNumberAt(stripped, ue5Match.index),
-        message: `${rel}: contains forbidden UE5-only symbol (${ue5Match[0].trim()})`
-      });
-    }
-    const fgcMatch = /\b(?:class|struct)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+){1,3}:[^{;]*\bFGCObject\b/.exec(stripped);
-    if (fgcMatch && !/\bAddReferencedObjects\s*\(/.test(stripped)) {
-      pushIssue({
-        rule: "fgcobject_missing_add_referenced_objects",
-        severity: "error",
-        file: rel,
-        line: lineNumberAt(stripped, fgcMatch.index),
-        message: `${rel}: FGCObject subclass must declare AddReferencedObjects`
-      });
-    }
-  }
-  return { checkedFiles: files.length, issues, truncated };
-}
-function checkUe427ModuleBoundaries(rootDir, { baseDir = rootDir, allowEditorGuards = true, maxIssues = 200 } = {}) {
-  const manifests = walkFiles(rootDir, (p) => p.endsWith(".uplugin") || p.endsWith(".uproject"));
-  const issues = [];
-  let checkedBuildFiles = 0;
-  let truncated = false;
-  const pushIssue = (issue2) => {
-    if (issues.length >= maxIssues) {
-      truncated = true;
-      return;
-    }
-    issues.push(issue2);
-  };
-  for (const manifestPath of manifests) {
-    let manifest;
-    try {
-      manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    } catch {
-      continue;
-    }
-    const manifestDir = dirname6(manifestPath);
-    for (const mod of manifest.Modules ?? []) {
-      if (mod?.Type !== "Runtime" || typeof mod.Name !== "string") continue;
-      const buildCs = join5(manifestDir, "Source", mod.Name, `${mod.Name}.Build.cs`);
-      if (!existsSync(buildCs)) continue;
-      checkedBuildFiles += 1;
-      const rel = relative2(baseDir, buildCs).replace(/\\/g, "/");
-      const raw2 = readFileSync(buildCs, "utf8");
-      let stripped = stripCommentsPreserveLines(raw2);
-      if (allowEditorGuards) stripped = stripEditorGuardedBlocks(stripped);
-      for (const edMod of EDITOR_ONLY_MODULES) {
-        const modMatch = new RegExp(`["']${edMod}["']`).exec(stripped);
-        if (modMatch) {
-          pushIssue({
-            rule: "runtime_depends_on_editor_module",
-            severity: "error",
-            file: rel,
-            line: lineNumberAt(stripped, modMatch.index),
-            message: `${rel}: Runtime module depends on Editor-only ${edMod}`
-          });
-        }
-      }
-    }
-  }
-  return { checkedManifests: manifests.length, checkedBuildFiles, issues, truncated };
-}
-function checkUe427Project(projectPath2, { maxFiles = 5e3, maxIssues = 200 } = {}) {
-  if (typeof projectPath2 !== "string" || !projectPath2 || extname2(projectPath2).toLowerCase() !== ".uproject") {
-    throw new TypeError("projectPath must point to a .uproject file");
-  }
-  const resolved = resolve7(projectPath2);
-  if (!existsSync(resolved)) {
-    throw new Error(`Project file not found: ${resolved}`);
-  }
-  const projectDir = dirname6(resolved);
-  const issues = [];
-  let checkedFiles = 0;
-  let truncated = false;
-  for (const sub of ["Source", "Plugins"]) {
-    const dir2 = join5(projectDir, sub);
-    if (!existsSync(dir2)) continue;
-    const remaining = Math.max(0, maxIssues - issues.length);
-    const res = checkUe427CppDirectory(dir2, { baseDir: projectDir, maxFiles, maxIssues: remaining });
-    checkedFiles += res.checkedFiles;
-    issues.push(...res.issues);
-    if (res.truncated) truncated = true;
-  }
-  const modRes = checkUe427ModuleBoundaries(projectDir, {
-    baseDir: projectDir,
-    allowEditorGuards: true,
-    maxIssues: Math.max(0, maxIssues - issues.length)
-  });
-  issues.push(...modRes.issues);
-  if (modRes.truncated) truncated = true;
-  return {
-    ok: issues.length === 0,
-    project: resolved,
-    checkedFiles,
-    checkedManifests: modRes.checkedManifests,
-    checkedBuildFiles: modRes.checkedBuildFiles,
-    issues,
-    truncated
-  };
-}
-
-// src/build/build-diagnostics.mjs
-import { closeSync, constants as fsConstants2, fstatSync, lstatSync, openSync, readSync } from "node:fs";
-import { isAbsolute as isAbsolute3, resolve as resolve8 } from "node:path";
-import { StringDecoder } from "node:string_decoder";
-var DEFAULT_MAX_DIAGNOSTICS = 100;
-var DEFAULT_MAX_LOG_BYTES = 64 * 1024 * 1024;
-var STREAM_CHUNK_BYTES = 64 * 1024;
-var SUCCESS_MARKER_RE = /Total execution time:|BUILD SUCCESS(?:FUL)?\b|AutomationTool exiting with ExitCode=0\b|Build succeeded/i;
-var SUMMARY_ONLY_PATTERNS = [
-  /^AutomationTool exiting with ExitCode=(?!0\b)/i,
-  /^UnrealHeaderTool failed\b/i,
-  /^BUILD FAILED\b/i,
-  /^RunUAT\.bat ERROR:/i,
-  /^LogInit: Display: Failure - /i,
-  /^LINK : fatal error LNK1120:/i
-];
-var MSVC_COMPILE_RE = /^(.+?)\((\d+)(?:,(\d+))?\)\s*:\s*(fatal error|error|warning)\s+([A-Z]+\d+)\s*:\s*(.+)$/;
-var UHT_FILE_ERROR_RE = /^(.+?\.h(?:pp)?)\((\d+)\)\s*:\s*(Error|Warning)\s*:\s*(.+)$/;
-var CLANG_COMPILE_RE = /^([A-Za-z]:[^:]+|[^:\s][^:]*\.(?:h|hpp|c|cc|cpp|cxx|mm|m)):(\d+):(\d+):\s*(fatal error|error|warning)\s*:\s*(.+)$/;
-var MSVC_LINK_RE = /^(.+?)\s*:\s*(fatal error|error|warning)\s+(LNK\d+)\s*:\s*(.+)$/;
-var LLD_LINK_RE = /^ld(?:\.lld)?\s*:\s*(error|warning)\s*:\s*(.+)$/i;
-var UE_LOG_RE = /^(?:\[[^\]]+\]\s*)*(Log[A-Za-z0-9_]+)\s*:\s*(Error|Warning)\s*:\s*(.+)$/;
-var UBT_ERROR_RE = /^(?:ERROR|Error)\s*:\s*(.+)$/;
-var GRADLE_TASK_FAIL_RE = /^>\s*Task\s+(:[^\s]+)\s+FAILED\b/;
-var GRADLE_FAILURE_RE = /^FAILURE:\s*Build failed with an exception\./;
-var KOTLIN_GRADLE_RE = /^e:\s*(.+?):\s*\((\d+),\s*(\d+)\):\s*(.+)$/;
-function isSummaryOnly(line) {
-  return SUMMARY_ONLY_PATTERNS.some((re) => re.test(line));
-}
-function classifyLogCategoryStage(category) {
-  if (/^LogCook/i.test(category) || /^LogPackage/i.test(category) || /^LogAsset/i.test(category)) return "cook";
-  if (/^LogLiveCoding/i.test(category)) return "live_coding";
-  if (/^LogBlueprint/i.test(category) || /^LogKismet/i.test(category)) return "cook";
-  return "uat";
-}
-function createBuildDiagnosticsParser({ exitCode = null, maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS } = {}) {
-  const diagnostics = [];
-  let truncated = false;
-  let firstCausalError = null;
-  let errorCount = 0;
-  let warningCount = 0;
-  let inUhtSection = false;
-  let sawLiveCoding = false;
-  let liveCodingSucceeded = false;
-  let sawSuccessMarker = false;
-  let lineNumber = 0;
-  const pushDiag = (entry2) => {
-    if (entry2.severity === "error") {
-      errorCount++;
-      if (!firstCausalError || firstCausalError.summaryOnly && !entry2.summaryOnly) firstCausalError = entry2;
-    } else if (entry2.severity === "warning") warningCount++;
-    if (diagnostics.length >= maxDiagnostics) {
-      truncated = true;
-      return;
-    }
-    diagnostics.push(entry2);
-  };
-  function feedLine(raw2) {
-    lineNumber += 1;
-    if (!sawSuccessMarker && SUCCESS_MARKER_RE.test(raw2)) sawSuccessMarker = true;
-    const line = raw2.trim();
-    if (!line) return;
-    if (/Parsing headers for\b|UnrealHeaderTool/i.test(line)) inUhtSection = true;
-    if (/Reflection code generated for\b|Building \d+ actions with/i.test(line)) inUhtSection = false;
-    if (/\bLive coding\b|LogLiveCoding/i.test(line)) {
-      sawLiveCoding = true;
-      if (/Live coding succeeded/i.test(line)) liveCodingSucceeded = true;
-    }
-    const summaryOnly = isSummaryOnly(line);
-    let m;
-    if (m = MSVC_LINK_RE.exec(line)) {
-      pushDiag({
-        stage: "link",
-        severity: m[2].includes("warning") ? "warning" : "error",
-        file: m[1].trim(),
-        line: null,
-        column: null,
-        code: m[3],
-        message: m[4].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = MSVC_COMPILE_RE.exec(line)) {
-      pushDiag({
-        stage: inUhtSection ? "uht" : "compile",
-        severity: m[4].includes("warning") ? "warning" : "error",
-        file: m[1].trim(),
-        line: Number.parseInt(m[2], 10),
-        column: m[3] ? Number.parseInt(m[3], 10) : null,
-        code: m[5],
-        message: m[6].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = UHT_FILE_ERROR_RE.exec(line)) {
-      pushDiag({
-        stage: "uht",
-        severity: m[3].toLowerCase() === "warning" ? "warning" : "error",
-        file: m[1].trim(),
-        line: Number.parseInt(m[2], 10),
-        column: null,
-        code: "UHT",
-        message: m[4].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = CLANG_COMPILE_RE.exec(line)) {
-      pushDiag({
-        stage: "compile",
-        severity: m[4].includes("warning") ? "warning" : "error",
-        file: m[1].trim(),
-        line: Number.parseInt(m[2], 10),
-        column: Number.parseInt(m[3], 10),
-        code: null,
-        message: m[5].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = LLD_LINK_RE.exec(line)) {
-      pushDiag({
-        stage: "link",
-        severity: m[1].toLowerCase() === "warning" ? "warning" : "error",
-        file: null,
-        line: null,
-        column: null,
-        code: "LLD",
-        message: m[2].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = KOTLIN_GRADLE_RE.exec(line)) {
-      pushDiag({
-        stage: "gradle",
-        severity: "error",
-        file: m[1].trim(),
-        line: Number.parseInt(m[2], 10),
-        column: Number.parseInt(m[3], 10),
-        code: "GRADLE",
-        message: m[4].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = GRADLE_TASK_FAIL_RE.exec(line)) {
-      pushDiag({
-        stage: "gradle",
-        severity: "error",
-        file: null,
-        line: null,
-        column: null,
-        code: "GRADLE_TASK",
-        message: `Task ${m[1]} FAILED`,
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (GRADLE_FAILURE_RE.test(line)) {
-      pushDiag({
-        stage: "gradle",
-        severity: "error",
-        file: null,
-        line: null,
-        column: null,
-        code: "GRADLE",
-        message: line,
-        rawLineNumber: lineNumber,
-        summaryOnly: true
-      });
-      return;
-    }
-    if (m = UE_LOG_RE.exec(line)) {
-      pushDiag({
-        stage: classifyLogCategoryStage(m[1]),
-        severity: m[2].toLowerCase() === "warning" ? "warning" : "error",
-        file: null,
-        line: null,
-        column: null,
-        code: m[1],
-        message: m[3].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (m = UBT_ERROR_RE.exec(line)) {
-      const stage = sawLiveCoding && /Live coding/i.test(line) ? "live_coding" : inUhtSection ? "uht" : "ubt";
-      pushDiag({
-        stage,
-        severity: "error",
-        file: null,
-        line: null,
-        column: null,
-        code: stage.toUpperCase(),
-        message: m[1].trim(),
-        rawLineNumber: lineNumber,
-        summaryOnly
-      });
-      return;
-    }
-    if (summaryOnly || /Live coding failed/i.test(line)) {
-      pushDiag({
-        stage: summaryOnly ? inUhtSection ? "uht" : "uat" : "live_coding",
-        severity: "error",
-        file: null,
-        line: null,
-        column: null,
-        code: summaryOnly ? null : "LIVE_CODING",
-        message: line,
-        rawLineNumber: lineNumber,
-        summaryOnly: true
-      });
-    }
-  }
-  function finish() {
-    const successMarker = liveCodingSucceeded || sawSuccessMarker;
-    const succeeded = errorCount === 0 && (exitCode == null ? successMarker : exitCode === 0);
-    const stage = firstCausalError ? firstCausalError.stage : succeeded ? "succeeded" : sawLiveCoding ? "live_coding" : "unknown";
-    const stripInternal = (d) => ({
-      stage: d.stage,
-      severity: d.severity,
-      file: d.file,
-      line: d.line,
-      column: d.column,
-      code: d.code,
-      message: d.message,
-      rawLineNumber: d.rawLineNumber
-    });
-    return {
-      stage,
-      succeeded,
-      exitCode,
-      firstCausalError: firstCausalError ? stripInternal(firstCausalError) : null,
-      errorCount,
-      warningCount,
-      diagnostics: diagnostics.map(stripInternal),
-      truncated
-    };
-  }
-  return { feedLine, finish };
-}
-function diagnoseBuildLogFile(logPath, { maxDiagnostics = DEFAULT_MAX_DIAGNOSTICS, maxBytes = DEFAULT_MAX_LOG_BYTES, exitCode = null } = {}) {
-  if (typeof logPath !== "string" || !logPath || !isAbsolute3(logPath)) {
-    throw new TypeError("logPath must be an absolute file path");
-  }
-  const resolved = resolve8(logPath);
-  const pre = lstatSync(resolved, { bigint: true });
-  if (pre.isSymbolicLink() || !pre.isFile()) {
-    throw new Error(`Log path is not a regular file: ${resolved}`);
-  }
-  const openFlags = fsConstants2.O_RDONLY | (process.platform !== "win32" && typeof fsConstants2.O_NOFOLLOW === "number" ? fsConstants2.O_NOFOLLOW : 0);
-  const fd = openSync(resolved, openFlags);
-  try {
-    const st = fstatSync(fd, { bigint: true });
-    if (!st.isFile() || !sameFileIdentity(pre, st)) {
-      throw new Error(`Log path is not a regular file: ${resolved}`);
-    }
-    const logBytes = Number(st.size);
-    const limit = Math.min(logBytes, maxBytes);
-    const parser = createBuildDiagnosticsParser({ exitCode, maxDiagnostics });
-    const decoder2 = new StringDecoder("utf8");
-    const chunk = Buffer.allocUnsafe(Math.min(STREAM_CHUNK_BYTES, Math.max(1, limit)));
-    let remaining = limit;
-    let carry = "";
-    while (remaining > 0) {
-      const n = readSync(fd, chunk, 0, Math.min(chunk.length, remaining), null);
-      if (!n) break;
-      remaining -= n;
-      const text40 = carry + decoder2.write(chunk.subarray(0, n));
-      const parts = text40.split(/\r?\n/);
-      carry = parts.pop() ?? "";
-      for (const line of parts) parser.feedLine(line);
-    }
-    const tail = carry + decoder2.end();
-    if (tail) parser.feedLine(tail);
-    const logTruncated = limit - remaining < logBytes;
-    const result = parser.finish();
-    if (logTruncated && result.succeeded) {
-      result.succeeded = false;
-      result.stage = "unknown";
-    }
-    return { logPath: resolved, logBytes, logTruncated, ...result };
-  } finally {
-    closeSync(fd);
-  }
-}
-
-// src/build/build-lock.mjs
-import { randomUUID as randomUUID6 } from "node:crypto";
-import { mkdir as mkdir4, rmdir } from "node:fs/promises";
-import { join as join6 } from "node:path";
-var guidance = "Check the owner, build processes and Live Coding receipt before manually clearing a stale lock. Do not retry automatically.";
-async function withBuildLock(project2, run2) {
-  const lockPath = `${project2}.ue427-build.lock`;
-  try {
-    await mkdir4(lockPath, { mode: 448 });
-  } catch (error2) {
-    if (error2.code !== "EEXIST") throw error2;
-    return {
-      action: "compile",
-      ok: false,
-      stage: "preflight",
-      errorCode: "build_in_progress",
-      lockPath,
-      message: `Project build lock exists at ${lockPath}. ${guidance}`
-    };
-  }
-  const owner = join6(lockPath, `pid-${process.pid}-${randomUUID6()}`);
-  await mkdir4(owner);
-  const lock = { owner, pending: false };
-  let result, failure3;
-  try {
-    result = await run2(lock);
-  } catch (error2) {
-    failure3 = error2 instanceof Error ? error2 : new Error(String(error2));
-  }
-  let warning;
-  if (lock.pending) {
-    warning = "Build completion is unknown.";
-  } else {
-    try {
-      await rmdir(owner);
-      await rmdir(lockPath);
-    } catch (error2) {
-      warning = `Could not release the original build lock (${error2.code}).`;
-    }
-  }
-  if (warning) {
-    const lockWarning = `${warning} Inspect ${lockPath}. ${guidance}`;
-    const details = { lockRetained: true, buildPending: lock.pending, lockPath, lockWarning };
-    if (failure3) throw Object.assign(
-      new Error(`${failure3.message} ${lockWarning}`, { cause: failure3 }),
-      failure3,
-      { name: failure3.name, code: failure3.code },
-      details
-    );
-    return { ...result, ...details };
-  }
-  if (failure3) throw failure3;
-  return result;
-}
-
-// src/build/build-runner.mjs
-var exec2 = promisify4(execFile3);
-var CONTROL_C04 = /[\x00-\x1f\x7f-\x9f]/;
-var ACTIONS2 = Object.freeze(["plan", "check", "compile", "diagnose_log"]);
-var PLATFORMS = Object.freeze(["Win64", "Android"]);
-var CONFIGURATIONS = Object.freeze(["Development", "DebugGame", "Shipping"]);
-var MODES = Object.freeze(["auto", "ubt", "live_coding"]);
-var BUILD_READ_ACTIONS = Object.freeze(["plan", "check", "diagnose_log"]);
-var buildToolSchema = Object.freeze({
-  type: "object",
-  properties: {
-    action: { type: "string", enum: [...ACTIONS2], default: "plan" },
-    project: { type: "string", description: "Absolute path to the active local .uproject (required for plan, check, compile)." },
-    session: { type: "string", description: "Optional Editor session id used to query or invoke Live Coding." },
-    target: { type: "string", minLength: 1, maxLength: 128, description: "Optional Unreal target name (auto-discovered from Source/*.Target.cs when omitted)." },
-    platform: { type: "string", enum: [...PLATFORMS], default: "Win64" },
-    configuration: { type: "string", enum: [...CONFIGURATIONS], default: "Development" },
-    mode: { type: "string", enum: [...MODES], default: "auto" },
-    headerChanged: { type: "boolean", description: "Set true when reflected headers (.h/UHT) changed; refuses Live Coding and requires UBT." },
-    skipStaticCheck: { type: "boolean", description: "Skip UE4.27 static C++ preflight before compile (default false)." },
-    closeEditor: { type: "boolean", description: "Explicit opt-in to close a running Editor before running UBT for an Editor target (default false)." },
-    reopenEditor: { type: "boolean", description: "Explicit opt-in to reopen the project Editor after UBT succeeds (default false)." },
-    engineRoot: { type: "string", description: "Optional absolute UE4.27 engine root override." },
-    logPath: { type: "string", description: "Absolute build/cook/UAT/Gradle log file path (required for action=diagnose_log)." },
-    timeoutMs: { type: "integer", minimum: 5e3, maximum: 18e5, default: 6e5 }
-  },
-  required: ["action"],
-  additionalProperties: false
-});
-function isSafeString(value2, max = 512) {
-  return typeof value2 === "string" && value2.length > 0 && value2.length <= max && !CONTROL_C04.test(value2);
-}
-async function safeEnginePath(p) {
-  if (!isStrictAbsolute(p, { rejectC1: true })) {
-    throw Object.assign(new Error(`Invalid local path: ${p}`), { code: CODES.unsafePath });
-  }
-  return assertNoPathLinks(p, (cursor) => {
-    throw Object.assign(new Error(`Symbolic link or junction refused: ${cursor}`), { code: CODES.unsafePath });
-  });
-}
-async function resolveBuildEngineRoot(args, deps = {}) {
-  const registry2 = deps.registryEngine ?? defaultRegistryEngine;
-  const projectData = JSON.parse(await fs4.readFile(args.project, "utf8"));
-  const raw2 = args.engineRoot ?? await registry2(String(projectData.EngineAssociation ?? ""));
-  if (!raw2) return { engineRoot: null, buildBat: null, error: null };
-  if (!isStrictAbsolute(raw2, { rejectC1: true })) {
-    return { engineRoot: null, buildBat: null, error: { code: CODES.unsafePath, message: `Engine root must be a local absolute drive path: ${raw2}` } };
-  }
-  try {
-    const engineRoot2 = await safeEnginePath(raw2);
-    let info;
-    try {
-      info = await fs4.lstat(engineRoot2);
-    } catch (error2) {
-      if (error2.code !== "ENOENT") throw error2;
-    }
-    if (info && !info.isDirectory()) fail8(CODES.invalidEngine, `Engine root must be a directory: ${raw2}`);
-    const batch = path12.join(engineRoot2, "Engine", "Build", "BatchFiles", "Build.bat");
-    const buildBat = args.action === "compile" ? await safeEnginePath(batch) : batch;
-    return { engineRoot: engineRoot2, buildBat, error: null };
-  } catch (error2) {
-    return { engineRoot: null, buildBat: null, error: { code: error2.code ?? CODES.unsafePath, message: error2.message } };
-  }
-}
-function parseBuildParams(input) {
-  const value2 = snapshot(input, 0, "build params", 16);
-  if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) throw new TypeError("invalid build arguments");
-  const allowed = new Set(Object.keys(buildToolSchema.properties));
-  for (const key5 of Object.keys(value2)) {
-    if (!allowed.has(key5)) throw new TypeError(`Unsupported build argument: ${key5}`);
-  }
-  const action = value2.action ?? "plan";
-  if (!ACTIONS2.includes(action)) throw new TypeError("invalid build action");
-  if (action === "diagnose_log") {
-    if (!isSafeString(value2.logPath, 1024) || !isStrictAbsolute(value2.logPath, { rejectC1: true })) {
-      throw new TypeError("diagnose_log requires an absolute logPath");
-    }
-    return { action, logPath: value2.logPath };
-  }
-  if (!isSafeString(value2.project, 1024) || !isStrictAbsolute(value2.project, { rejectC1: true }) || path12.extname(value2.project).toLowerCase() !== ".uproject") {
-    throw new TypeError("project must be an absolute .uproject path");
-  }
-  if (action === "check") {
-    return { action, project: value2.project };
-  }
-  const platform = value2.platform ?? "Win64";
-  const configuration = value2.configuration ?? "Development";
-  const mode = value2.mode ?? "auto";
-  if (!PLATFORMS.includes(platform)) throw new TypeError("invalid build platform");
-  if (!CONFIGURATIONS.includes(configuration)) throw new TypeError("invalid build configuration");
-  if (!MODES.includes(mode)) throw new TypeError("invalid build mode");
-  if (mode === "live_coding" && value2.headerChanged === true) throw new TypeError("Reflected header changes require UBT. Choose the build mode explicitly.");
-  if (value2.target !== void 0 && (!isSafeString(value2.target, 128) || !/^[A-Za-z0-9_]+$/.test(value2.target))) {
-    throw new TypeError("invalid build target");
-  }
-  if (value2.session !== void 0 && !isSafeString(value2.session, 128)) throw new TypeError("invalid build session");
-  if (value2.engineRoot !== void 0 && (!isSafeString(value2.engineRoot, 1024) || !isStrictAbsolute(value2.engineRoot, { rejectC1: true }))) {
-    throw new TypeError("engineRoot must be absolute");
-  }
-  for (const flag of ["headerChanged", "skipStaticCheck", "closeEditor", "reopenEditor"]) {
-    if (value2[flag] !== void 0 && typeof value2[flag] !== "boolean") throw new TypeError(`${flag} must be boolean`);
-  }
-  const timeoutMs = value2.timeoutMs ?? 6e5;
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 5e3 || timeoutMs > 18e5) throw new TypeError("invalid timeoutMs");
-  return {
-    action,
-    project: value2.project,
-    session: value2.session,
-    target: value2.target,
-    platform,
-    configuration,
-    mode,
-    headerChanged: value2.headerChanged === true,
-    skipStaticCheck: value2.skipStaticCheck === true,
-    closeEditor: value2.closeEditor === true,
-    reopenEditor: value2.reopenEditor === true,
-    engineRoot: value2.engineRoot,
-    timeoutMs
-  };
-}
-async function discoverTargets(projectPath2) {
-  const sourceDir = path12.join(path12.dirname(projectPath2), "Source");
-  let entries = [];
-  try {
-    entries = await fs4.readdir(sourceDir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const targets = [];
-  for (const entry2 of entries) {
-    if (!entry2.isFile() || !entry2.name.endsWith(".Target.cs")) continue;
-    const name6 = entry2.name.slice(0, -".Target.cs".length);
-    const content = await fs4.readFile(path12.join(sourceDir, entry2.name), "utf8").catch(() => "");
-    const typeMatch = /TargetType\.([A-Za-z]+)/.exec(content);
-    targets.push({ name: name6, type: typeMatch ? typeMatch[1] : name6.endsWith("Editor") ? "Editor" : "Game" });
-  }
-  return targets.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-}
-async function defaultRegistryEngine(association) {
-  if (!association || process.platform !== "win32") return null;
-  return registryEngine(association);
-}
-async function defaultFindEditorPids(projectPath2) {
-  if (process.platform !== "win32") return [];
-  const target2 = path12.resolve(projectPath2).toLowerCase();
-  const pids = [];
-  for (const { ProcessId, CommandLine } of await editors()) {
-    if (!CommandLine || !Number.isInteger(ProcessId)) throw new Error("Cannot determine which project is open in UE4Editor");
-    const args = CommandLine.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
-    if (args.some((arg) => path12.normalize(arg.replaceAll('"', "").replace(/^-project=/i, "")).toLowerCase() === target2)) pids.push(ProcessId);
-  }
-  return pids;
-}
-async function defaultCloseEditor(pids, signal) {
-  const script = [
-    "$ErrorActionPreference='Stop'",
-    `foreach ($id in @(${pids.join(",")})) {`,
-    "  $editor = Get-Process -Id $id",
-    `  if ($editor.ProcessName -ne 'UE4Editor' -or !$editor.CloseMainWindow() -or !$editor.WaitForExit(15000)) { throw 'Editor did not exit' }`,
-    "}"
-  ].join("\n");
-  await exec2("powershell.exe", encoded(script), { windowsHide: true, timeout: 2e4, signal });
-}
-async function defaultRunProcess(lock, command, args, { cwd, timeoutMs, signal, logPath }) {
-  const finished = path12.join(lock.owner, "finished");
-  const build = `/d /v:off /s /c "${[command, ...args].map((value2) => `"${value2}"`).join(" ")}"`;
-  const env = { ...process.env, UE427_BUILD_ARGS: build, UE427_BUILD_FINISHED: finished };
-  const script = `$ErrorActionPreference='Stop'; $job = Start-Process -Wait -PassThru -NoNewWindow -FilePath (Join-Path ([Environment]::SystemDirectory) 'cmd.exe') -ArgumentList $env:UE427_BUILD_ARGS; [IO.File]::Open($env:UE427_BUILD_FINISHED, 'CreateNew').Close(); exit $job.ExitCode`;
-  const log = await fs4.open(logPath, "wx");
-  try {
-    signal?.throwIfAborted();
-    const result = await new Promise((resolve10, reject) => {
-      const child = spawn3("powershell.exe", encoded(script), { cwd, env, signal, windowsHide: true, stdio: ["ignore", log.fd, log.fd] });
-      lock.pending = Boolean(child.pid);
-      let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        child.kill();
-      }, timeoutMs);
-      child.once("error", (error2) => {
-        clearTimeout(timer);
-        reject(error2);
-      });
-      child.once("close", (code) => {
-        clearTimeout(timer);
-        resolve10({ exitCode: timedOut ? 124 : code, timedOut });
-      });
-    });
-    result.confirmed = await fs4.unlink(finished).then(() => true, () => false);
-    return result;
-  } finally {
-    await log.close();
-  }
-}
-function blocked(action, { code, message }) {
-  return { action, ok: false, stage: "preflight", route: "blocked", errorCode: code, message };
-}
-function samePath2(a, b) {
-  return a === b || process.platform === "win32" && a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
-}
-async function runBuildTool(rawArgs, deps = {}, { signal, toolName = "ue427_build", assertWritable, authorize } = {}) {
-  const args = parseBuildParams(rawArgs);
-  const readOnly = BUILD_READ_ACTIONS.includes(args.action);
-  const context = { opId: `build.${args.action}`, toolName, operation: "build", action: args.action };
-  let approved;
-  if (!readOnly) {
-    signal?.throwIfAborted();
-    if (assertWritable !== void 0 && await assertWritable({ ...context }) !== true) {
-      fail8(CODES.approvalDenied, "UE4.27 build writes are unavailable");
-    }
-    signal?.throwIfAborted();
-    args.project = await fs4.realpath(args.project);
-    if (path12.extname(args.project).toLowerCase() !== ".uproject") throw new TypeError("Expected a real .uproject file");
-    approved = await resolveBuildEngineRoot(args, deps);
-    if (approved.error) return blocked(args.action, approved.error);
-  }
-  const approval = {
-    ...context,
-    viewOnly: readOnly,
-    signal,
-    ...approved && { resolvedEngineRoot: approved.engineRoot, buildBat: approved.buildBat },
-    denial: "UE4.27 build operation not approved",
-    reason: readOnly ? `Inspect UE4.27 build configuration, static C++ invariants, or build logs (${args.action}). Read-only.` : `Compile UE4.27 project ${args.project} (target=${args.target ?? "auto"}, platform=${args.platform}, config=${args.configuration}, engine=${approved.engineRoot ?? "unresolved"}).` + (args.closeEditor ? ` Request a normal Editor exit before UBT${args.reopenEditor ? " and reopen after success" : ""}.` : "")
-  };
-  if (authorize !== void 0 && await authorize(approval) !== true) fail8(CODES.approvalDenied, approval.denial);
-  if (args.action === "diagnose_log") {
-    return { action: "diagnose_log", ...diagnoseBuildLogFile(args.logPath) };
-  }
-  if (args.action === "check") {
-    return { action: "check", ...checkUe427Project(args.project) };
-  }
-  if (args.action === "plan") return runBuild(args, deps, signal);
-  signal?.throwIfAborted();
-  return withBuildLock(args.project, (lock) => runBuild(args, deps, signal, lock, approved));
-}
-async function runBuild(args, deps, signal, lock, approved) {
-  signal?.throwIfAborted();
-  const resolved = await resolveBuildEngineRoot(args, deps);
-  if (resolved.error) return blocked(args.action, resolved.error);
-  const { engineRoot: engineRoot2, buildBat } = resolved;
-  if (approved && (!samePath2(engineRoot2, approved.engineRoot) || !samePath2(buildBat, approved.buildBat))) {
-    return blocked(args.action, { code: CODES.engineChanged, message: "Engine root or Build.bat changed after approval. Check the engine selection before requesting a new build." });
-  }
-  const ops = {
-    findEditorPids: deps.findEditorPids ?? defaultFindEditorPids,
-    closeEditor: deps.closeEditor ?? defaultCloseEditor,
-    reopenEditor: deps.reopenEditor ?? ((engineRoot3, project2) => reopen({ engineRoot: engineRoot3, project: project2 })),
-    runProcess: deps.runProcess ?? defaultRunProcess.bind(null, lock),
-    editorRequest: deps.editorRequest,
-    logDir: deps.logDir ?? path12.join(os.tmpdir(), "ue427-build-logs")
-  };
-  const targets = await discoverTargets(args.project);
-  const projectBase = path12.basename(args.project, path12.extname(args.project));
-  let selectedTarget = args.target;
-  if (!selectedTarget) {
-    const preferred = args.platform === "Win64" && args.configuration !== "Shipping" ? targets.find((t) => t.type === "Editor") ?? targets[0] : targets.find((t) => t.type === "Game") ?? targets[0];
-    selectedTarget = preferred?.name ?? (args.configuration === "Shipping" ? projectBase : `${projectBase}Editor`);
-  }
-  const targetMeta = targets.find((t) => t.name === selectedTarget) ?? {
-    name: selectedTarget,
-    type: selectedTarget.endsWith("Editor") ? "Editor" : "Game"
-  };
-  const isEditorTarget = targetMeta.type === "Editor";
-  let editorPids;
-  try {
-    editorPids = await ops.findEditorPids(args.project);
-  } catch (error2) {
-    return { action: args.action, ok: false, stage: "preflight", route: "blocked", errorCode: CODES.processProbeFailed, message: error2.message };
-  }
-  const editorRunning = editorPids.length > 0;
-  const liveRequest = (action) => createRequest({ operation: "live_coding", project: args.project, session: args.session, liveCoding: { action } });
-  let liveCodingStatus = null;
-  if (editorRunning && isEditorTarget && args.session) {
-    const live = (await ops.editorRequest?.(statusRequest(args.project, args.session), { signal }))?.report;
-    if (!isCompatibleBridge(live) || live.session !== args.session) {
-      return {
-        action: args.action,
-        ok: false,
-        stage: "preflight",
-        route: "blocked",
-        errorCode: "runtime_mismatch",
-        message: "Cannot verify the selected Editor session. No close or build was requested."
-      };
-    }
-    if (live.capabilities.includes(OPERATION_CAPABILITIES.live_coding)) {
-      liveCodingStatus = (await ops.editorRequest(liveRequest("status"), { signal })).report;
-      if (liveCodingStatus?.status !== "ok") {
-        return {
-          action: args.action,
-          ok: false,
-          stage: "preflight",
-          route: "blocked",
-          errorCode: "live_coding_status_unavailable",
-          message: `Cannot verify Live Coding status (${liveCodingStatus?.error ?? liveCodingStatus?.status ?? "unavailable"}). No close or build was requested.`
-        };
-      }
-    }
-  }
-  let route = "ubt";
-  let blockedReason = null;
-  if (isEditorTarget && editorRunning) {
-    if (liveCodingStatus?.compiling) {
-      route = "blocked";
-      blockedReason = "live_coding_in_progress";
-    } else if (args.mode === "ubt") {
-      route = args.closeEditor ? "ubt_after_close_editor" : "blocked";
-      if (!args.closeEditor) blockedReason = "editor_running_requires_ubt";
-    } else if (args.headerChanged) {
-      route = args.closeEditor ? "ubt_after_close_editor" : "blocked";
-      if (!args.closeEditor) blockedReason = "header_change_requires_editor_restart";
-    } else if (liveCodingStatus?.enabled_for_session && liveCodingStatus?.has_started && !liveCodingStatus?.pie_active) {
-      if (liveCodingStatus.compile_supported === false) {
-        route = "blocked";
-        blockedReason = "live_coding_result_unavailable";
-      } else {
-        route = "live_coding";
-      }
-    } else if (args.mode === "live_coding") {
-      route = "blocked";
-      blockedReason = liveCodingStatus?.pie_active ? "live_coding_disabled_during_pie" : "live_coding_unavailable";
-    } else if (args.closeEditor) {
-      route = "ubt_after_close_editor";
-    } else {
-      route = "blocked";
-      blockedReason = "live_coding_unavailable";
-    }
-  } else if (args.mode === "live_coding") {
-    route = "blocked";
-    blockedReason = "live_coding_requires_running_editor_target";
-  }
-  const ubtArgs = [selectedTarget, args.platform, args.configuration, `-Project=${args.project}`, "-WaitMutex", "-FromMsBuild"];
-  const plan = {
-    project: args.project,
-    engineRoot: engineRoot2 ?? null,
-    targets,
-    target: selectedTarget,
-    targetType: targetMeta.type,
-    platform: args.platform,
-    configuration: args.configuration,
-    editorRunning,
-    editorPids,
-    liveCoding: liveCodingStatus,
-    route,
-    blockedReason,
-    hotReloadFallback: false,
-    command: buildBat ? { executable: buildBat, args: ubtArgs, cwd: path12.dirname(args.project) } : null
-  };
-  if (args.action === "plan") {
-    return { action: "plan", ...plan };
-  }
-  try {
-    signal?.throwIfAborted();
-    if (!args.skipStaticCheck) {
-      const staticCheck = checkUe427Project(args.project);
-      if (!staticCheck.ok) {
-        return {
-          action: "compile",
-          ok: false,
-          stage: "static_check",
-          errorCode: "static_check_failed",
-          staticCheck,
-          plan
-        };
-      }
-    }
-    if (route === "blocked") {
-      return {
-        action: "compile",
-        ok: false,
-        stage: "preflight",
-        errorCode: blockedReason,
-        hotReloadFallback: false,
-        message: {
-          live_coding_in_progress: "Live Coding is still compiling. Check the original result before starting another build.",
-          live_coding_result_unavailable: "This bridge cannot report the Live Coding result. Close Editor and run UBT, or explicitly select UBT with closeEditor: true."
-        }[blockedReason] ?? "Refused to run unsafe build while Editor is active. Enable Live Coding for .cpp edits or close Editor (or pass closeEditor: true) for UBT.",
-        plan
-      };
-    }
-    if (route === "live_coding") {
-      const request = liveRequest("compile");
-      lock.pending = true;
-      const { report, receiptPath } = await ops.editorRequest(request, { signal });
-      const complete = report?.action === "compile" && report.compiling === false && report.invoked === true && report.compile_supported !== false && ["success", "failed"].includes(report.compile_result);
-      const ok = complete && report.status === "ok" && report.compile_result === "success";
-      lock.pending = !complete && report?.invoked !== false;
-      return {
-        action: "compile",
-        ok,
-        ...lock.pending && { errorCode: "build_result_unknown" },
-        route: "live_coding",
-        stage: ok ? "succeeded" : "live_coding",
-        hotReloadFallback: false,
-        report,
-        receiptPath,
-        plan
-      };
-    }
-    if (!engineRoot2 || !buildBat) {
-      return {
-        action: "compile",
-        ok: false,
-        stage: "preflight",
-        errorCode: CODES.engineNotFound,
-        message: "UE4.27 EngineAssociation not found; supply engineRoot.",
-        plan
-      };
-    }
-    if ([buildBat, ...ubtArgs].some((value2) => CONTROL_C04.test(value2) || /["%!]/.test(value2))) {
-      return { ...blocked(args.action, { code: CODES.unsafePath, message: "Unsafe character in Build.bat command or arguments" }), plan };
-    }
-    if (!deps.runProcess) {
-      try {
-        await safeEnginePath(engineRoot2);
-        const rootInfo = await fs4.lstat(engineRoot2);
-        if (!rootInfo.isDirectory()) throw Object.assign(new Error(`Engine root must be a directory: ${engineRoot2}`), { code: CODES.invalidEngine });
-        await safeEnginePath(buildBat);
-        const batInfo = await fs4.lstat(buildBat);
-        if (!batInfo.isFile()) throw Object.assign(new Error(`Build.bat is not a regular file: ${buildBat}`), { code: CODES.invalidEngine });
-      } catch (error2) {
-        return {
-          action: "compile",
-          ok: false,
-          stage: "preflight",
-          errorCode: error2.code === CODES.unsafePath ? CODES.unsafePath : CODES.invalidEngine,
-          message: error2.code === "ENOENT" ? `Missing engine directory or Build.bat at ${buildBat}` : error2.message,
-          plan
-        };
-      }
-    }
-    signal?.throwIfAborted();
-    let closedEditor = false;
-    if (route === "ubt_after_close_editor") {
-      try {
-        const accepted = await ops.closeEditor(editorPids, signal);
-        signal?.throwIfAborted();
-        if (accepted === false || (await ops.findEditorPids(args.project)).length) throw new Error("Editor is still running");
-        closedEditor = true;
-      } catch (error2) {
-        signal?.throwIfAborted();
-        return { action: "compile", ok: false, stage: "preflight", errorCode: CODES.editorBusy, message: error2.message, plan };
-      }
-    }
-    await fs4.mkdir(ops.logDir, { recursive: true });
-    const logPath = path12.join(ops.logDir, `ue427-build-${randomUUID7()}.log`);
-    signal?.throwIfAborted();
-    lock.pending = Boolean(deps.runProcess);
-    const proc = await ops.runProcess(buildBat, ubtArgs, { cwd: path12.dirname(args.project), timeoutMs: args.timeoutMs, signal, logPath });
-    signal?.throwIfAborted();
-    lock.pending = !!proc.timedOut || !Number.isInteger(proc.exitCode) || proc.confirmed === false;
-    if (proc.output !== void 0) await fs4.writeFile(logPath, proc.output, "utf8");
-    signal?.throwIfAborted();
-    let parsed;
-    try {
-      parsed = diagnoseBuildLogFile(logPath, { exitCode: proc.exitCode });
-    } catch (error2) {
-      if (!lock.pending || error2.code !== "ENOENT") throw error2;
-      parsed = { logPath, exitCode: proc.exitCode };
-    }
-    if (lock.pending) {
-      parsed.succeeded = false;
-      parsed.stage = parsed.firstCausalError?.stage ?? "unknown";
-      parsed.errorCode = proc.timedOut ? CODES.timeout : "build_result_unknown";
-    }
-    let reopenedEditor = false;
-    if (parsed.succeeded && closedEditor && args.reopenEditor) {
-      await ops.reopenEditor(engineRoot2, args.project);
-      reopenedEditor = true;
-    }
-    return {
-      action: "compile",
-      ok: parsed.succeeded,
-      route,
-      timedOut: proc.timedOut,
-      closedEditor,
-      reopenedEditor,
-      ...parsed,
-      plan
-    };
-  } catch (error2) {
-    if (route === "live_coding") {
-      const recovery2 = error2?.recovery;
-      if (error2?.report?.invoked === false || recovery2?.publication === "not_published" || recovery2?.outcome === "rejected" && recovery2.mayHaveModifiedAsset === false) lock.pending = false;
-    }
-    throw error2;
-  }
 }
 
 // src/reading/registry.mjs
@@ -25815,18 +25817,18 @@ function assertBudgets(values) {
   for (const value2 of values) if (!Number.isSafeInteger(value2) || value2 < 0) throw new TypeError("invalid budget");
 }
 function readVerifiedBlueprintObservation(input, budgetKeys = []) {
-  const { project: project2, session, build, receipt, maxInputBytes } = input;
+  const { project: project2, session: session2, build, receipt, maxInputBytes } = input;
   const expectsAsset = Object.hasOwn(input, "asset");
   const asset = expectsAsset ? input.asset : void 0;
-  if (![project2, session, build].every(text16) || expectsAsset && !text16(asset) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
+  if (![project2, session2, build].every(text16) || expectsAsset && !text16(asset) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
   assertBudgets([maxInputBytes, ...budgetKeys.map((key5) => input[key5])]);
   const input_bytes = receiptBytes(receipt);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
   const value2 = readOfflineObservation(receipt, (r) => {
-    if (!object17(r) || r.project !== project2 || r.session !== session || r.build_id !== build || r.status !== "ok" || r.view !== "full" || r.report_version !== BLUEPRINT_REPORT_VERSION || r.scope !== BLUEPRINT_FULL_SCOPE || !Array.isArray(r.capabilities) || !text16(r.request_id) || !text16(r.asset) || expectsAsset && r.asset !== asset || typeof r.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
-    return { request: { operation: "inspect", view: "full", asset: r.asset, project: project2, session }, requestId: r.request_id, build };
+    if (!object17(r) || r.project !== project2 || r.session !== session2 || r.build_id !== build || r.status !== "ok" || r.view !== "full" || r.report_version !== BLUEPRINT_REPORT_VERSION || r.scope !== BLUEPRINT_FULL_SCOPE || !Array.isArray(r.capabilities) || !text16(r.request_id) || !text16(r.asset) || expectsAsset && r.asset !== asset || typeof r.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
+    return { request: { operation: "inspect", view: "full", asset: r.asset, project: project2, session: session2 }, requestId: r.request_id, build };
   }, object17(input.source) ? input.source : input.observationSource);
-  return { project: project2, session, build, receipt: value2, input_bytes };
+  return { project: project2, session: session2, build, receipt: value2, input_bytes };
 }
 
 // src/reading/recipes/offline/graph-link-index-internal.mjs
@@ -25842,7 +25844,7 @@ var add = (map, k, v) => {
   map.set(k, a);
 };
 var identity2 = (graph, node2, pin3) => ({ graph_path: graph?.path ?? null, graph_guid: graph?.guid ?? null, node_guid: node2?.guid ?? null, pin_id: pin3?.id ?? null, pin_name: pin3?.name ?? null, direction: pin3?.direction ?? null });
-function indexGraphLinksFromObservation({ project: project2, session, build, receipt: r, input_bytes }, { maxGraphs, maxNodes, maxPins, maxLinks }) {
+function indexGraphLinksFromObservation({ project: project2, session: session2, build, receipt: r, input_bytes }, { maxGraphs, maxNodes, maxPins, maxLinks }) {
   const reasons = /* @__PURE__ */ new Set();
   const nodeSlots = r.capabilities.includes(BLUEPRINT_GRAPH_NODE_SLOTS_CAPABILITY);
   const pinSlots = r.capabilities.includes(BLUEPRINT_PIN_RAW_FACTS_CAPABILITY);
@@ -26043,7 +26045,7 @@ function indexGraphLinksFromObservation({ project: project2, session, build, rec
       }
     }
   }
-  return { project: project2, session, build, asset: r.asset, complete: reasons.size === 0, reasons: [...reasons], graphs: output, input_bytes, emitted_graphs: ng, emitted_nodes: nn, emitted_pins: np, emitted_links: nl, limitations: [
+  return { project: project2, session: session2, build, asset: r.asset, complete: reasons.size === 0, reasons: [...reasons], graphs: output, input_bytes, emitted_graphs: ng, emitted_nodes: nn, emitted_pins: np, emitted_links: nl, limitations: [
     OFFLINE_TRUST_LIMITATION,
     "Directed identities are observations within the containing graph, not proof of execution, schema validity, runtime behavior, or that cross-graph links are illegal. Missing targets are snapshot observations, not proof of a broken link.",
     "Missing capabilities, null slots and incomplete receipts prevent negative conclusions. Raw identities and paths are retained without inventing target graph identity.",
@@ -26052,8 +26054,8 @@ function indexGraphLinksFromObservation({ project: project2, session, build, rec
 }
 
 // src/reading/recipes/offline/graph-link-index.mjs
-function indexGraphLinks({ project: project2, session, build, receipt, maxInputBytes, maxGraphs, maxNodes, maxPins, maxLinks }) {
-  const input = { project: project2, session, build, receipt, maxInputBytes, maxGraphs, maxNodes, maxPins, maxLinks };
+function indexGraphLinks({ project: project2, session: session2, build, receipt, maxInputBytes, maxGraphs, maxNodes, maxPins, maxLinks }) {
+  const input = { project: project2, session: session2, build, receipt, maxInputBytes, maxGraphs, maxNodes, maxPins, maxLinks };
   return indexGraphLinksFromObservation(readVerifiedBlueprintObservation(input, ["maxGraphs", "maxNodes", "maxPins", "maxLinks"]), { maxGraphs, maxNodes, maxPins, maxLinks });
 }
 var recipe = defineOfflineRecipe({
@@ -26074,9 +26076,9 @@ var raw = (o, k) => object18(o) && Object.hasOwn(o, k) ? o[k] : null;
 function indexWidgetTree(input) {
   return observeWidgetTree(input).result;
 }
-function observeWidgetTree({ project: project2, session, build, receipt, maxInputBytes, maxWidgets, maxEdges }) {
+function observeWidgetTree({ project: project2, session: session2, build, receipt, maxInputBytes, maxWidgets, maxEdges }) {
   const { receipt: r, input_bytes } = readVerifiedBlueprintObservation(
-    { project: project2, session, build, receipt, maxInputBytes, maxWidgets, maxEdges },
+    { project: project2, session: session2, build, receipt, maxInputBytes, maxWidgets, maxEdges },
     ["maxWidgets", "maxEdges"]
   );
   const reasons = /* @__PURE__ */ new Set();
@@ -26206,7 +26208,7 @@ function observeWidgetTree({ project: project2, session, build, receipt, maxInpu
     widgets.push(output);
   }
   if (hasTruncation && source2.length <= maxWidgets) reasons.add("budget_edges");
-  const result = { project: project2, session, build, asset: r.asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], widgets, emitted_edges, limitations: [
+  const result = { project: project2, session: session2, build, asset: r.asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], widgets, emitted_edges, limitations: [
     OFFLINE_TRUST_LIMITATION,
     "Only raw same-receipt name declarations are compared; cross-component references remain raw. panel_parent is the traversal parent name, not an independent GetParent or Slot parent check. Report field consistency does not establish runtime layout, visibility, event binding, or lifecycle.",
     "Missing, unmatched, unavailable, incomplete, or truncated data does not prove absence. Duplicate names, paths, or child declarations are ambiguous. Native traversal skips null children and revisited widgets; unreachable widgets and slot completeness are unknown, even with a complete report. Missing children arrays make coverage unknown, including for non-panel classes.",
@@ -26230,7 +26232,7 @@ var object19 = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 var name4 = (x) => text19(x) && x !== "None";
 var guid15 = (x) => typeof x === "string" && /^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{8}){3})$/i.test(x) && /[1-9a-f]/i.test(x);
 var direction = (x) => x === "input" || x === "output";
-function indexWidgetEventsFromObservation({ project: project2, session, build, receipt: r, input_bytes }, { maxWidgets, maxNodes, maxEdges }) {
+function indexWidgetEventsFromObservation({ project: project2, session: session2, build, receipt: r, input_bytes }, { maxWidgets, maxNodes, maxEdges }) {
   const reasons = /* @__PURE__ */ new Set();
   if (!r.complete_for_scope) reasons.add("incomplete");
   const tree2 = r.umg_applicable === true && r.tree_available === true && Array.isArray(r.widgets);
@@ -26341,7 +26343,7 @@ function indexWidgetEventsFromObservation({ project: project2, session, build, r
     unmatched.push({ status, node: v.entry });
     reasons.add(status);
   }
-  return { project: project2, session, build, asset: r.asset, complete: reasons.size === 0, reasons: [...reasons], widgets: result, unmatched_nodes: unmatched, input_bytes, emitted_nodes: nodeCount, emitted_edges: edgeCount, limitations: [
+  return { project: project2, session: session2, build, asset: r.asset, complete: reasons.size === 0, reasons: [...reasons], widgets: result, unmatched_nodes: unmatched, input_bytes, emitted_nodes: nodeCount, emitted_edges: edgeCount, limitations: [
     OFFLINE_TRUST_LIMITATION,
     "Exact case-sensitive name equality is an observation, not binding resolution, runtime behavior, execution order, or proof of no binding or event.",
     "There is no dedicated component-bound-event reporting capability; absent fields and unmatched entries do not prove absence. Missing graph node slot coverage, incomplete receipts and unavailable trees cannot establish coverage.",
@@ -26351,8 +26353,8 @@ function indexWidgetEventsFromObservation({ project: project2, session, build, r
 }
 
 // src/reading/recipes/offline/widget-event-index.mjs
-function indexWidgetEvents({ project: project2, session, build, receipt, maxInputBytes, maxWidgets, maxNodes, maxEdges }) {
-  const input = { project: project2, session, build, receipt, maxInputBytes, maxWidgets, maxNodes, maxEdges };
+function indexWidgetEvents({ project: project2, session: session2, build, receipt, maxInputBytes, maxWidgets, maxNodes, maxEdges }) {
+  const input = { project: project2, session: session2, build, receipt, maxInputBytes, maxWidgets, maxNodes, maxEdges };
   return indexWidgetEventsFromObservation(readVerifiedBlueprintObservation(input, ["maxWidgets", "maxNodes", "maxEdges"]), { maxWidgets, maxNodes, maxEdges });
 }
 var recipe3 = defineOfflineRecipe({
@@ -26387,8 +26389,8 @@ function graphIndex(graphs, pathField, guidField, nodeGuidField) {
   }
   return paths;
 }
-function indexWidgetFirstHop({ project: project2, session, build, receipt, maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxEdges, maxPins, maxLinks }) {
-  const input = { project: project2, session, build, receipt, maxInputBytes };
+function indexWidgetFirstHop({ project: project2, session: session2, build, receipt, maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxEdges, maxPins, maxLinks }) {
+  const input = { project: project2, session: session2, build, receipt, maxInputBytes };
   assertBudgets([maxInputBytes, maxWidgets, maxGraphs, maxNodes, maxEdges, maxPins, maxLinks]);
   const observation2 = readVerifiedBlueprintObservation(input);
   const events = indexWidgetEventsFromObservation(observation2, { maxWidgets, maxNodes, maxEdges });
@@ -26623,9 +26625,9 @@ var counts = (xs) => {
 function indexBlueprintVariables(input) {
   return observeBlueprintVariables(input).result;
 }
-function observeBlueprintVariables({ project: project2, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes }) {
+function observeBlueprintVariables({ project: project2, session: session2, build, asset, receipt, maxInputBytes, maxVariables, maxNodes }) {
   const { receipt: r, input_bytes } = readVerifiedBlueprintObservation(
-    { project: project2, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes },
+    { project: project2, session: session2, build, asset, receipt, maxInputBytes, maxVariables, maxNodes },
     ["maxVariables", "maxNodes"]
   );
   const reasons = /* @__PURE__ */ new Set();
@@ -26680,7 +26682,7 @@ function observeBlueprintVariables({ project: project2, session, build, asset, r
     if (status === "unknown") reasons.add("unknown");
     output.push({ graph_path: graph.path ?? null, graph_guid: graph.guid ?? null, node_path: obj3(node2) && typeof node2.path === "string" ? node2.path : null, node_guid: obj3(node2) && typeof node2.guid === "string" ? node2.guid : null, observed_class, reference_name: referenceName, reference_guid: ref && typeof ref.member_guid === "string" ? ref.member_guid : null, reported_native_resolution: res ? { state: typeof res.state === "string" ? res.state : null, method: typeof res.method === "string" ? res.method : null, reason: typeof res.reason === "string" ? res.reason : null } : null, reported_native_declaration: decl ? { name: typeof decl.name === "string" ? decl.name : null, guid: typeof decl.guid === "string" ? decl.guid : null, owner_blueprint_path: typeof decl.owner_blueprint_path === "string" ? decl.owner_blueprint_path : null } : null, status });
   }
-  const result = { project: project2, session, build, asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], declarations, nodes: output, limitations: [
+  const result = { project: project2, session: session2, build, asset, input_bytes, complete: reasons.size === 0, reasons: [...reasons], declarations, nodes: output, limitations: [
     OFFLINE_TRUST_LIMITATION,
     "Observed authored-self matches only; unknown is not evidence of an unused variable, deletion safety, compiler resolution or runtime behavior.",
     "Reported native resolution and declaration are selected fields from an unauthenticated receipt, not independently verified, compiler resolution or runtime facts. Native resolution reports a name and GUID pair, not independent name uniqueness. Any non-ASCII declaration makes name uniqueness unknown; this does not assert a Unicode collision in UE.",
@@ -26712,7 +26714,7 @@ function diffBlueprintVariables({ project: project2, build, asset, beforeSession
   if (!isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("receipts must be strings");
   const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const index = (receipt, session) => observeBlueprintVariables({ project: project2, session, build, asset, receipt, maxInputBytes, maxVariables, maxNodes });
+  const index = (receipt, session2) => observeBlueprintVariables({ project: project2, session: session2, build, asset, receipt, maxInputBytes, maxVariables, maxNodes });
   const { result: left, requestId: beforeId } = index(before, beforeSession);
   const { result: right, requestId: afterId } = index(after, afterSession);
   const provenance = (result, requestId) => ({ project: result.project, session: result.session, build: result.build, asset: result.asset, request_id: requestId, input_bytes: result.input_bytes, complete: result.complete, reasons: result.reasons });
@@ -26809,7 +26811,7 @@ function diffWidgetTrees({ project: project2, asset, build, beforeSession, after
   if (!text22(asset) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid asset or receipts");
   const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const index = (receipt, session) => observeWidgetTree({ project: project2, session, build, receipt, maxInputBytes, maxWidgets, maxEdges });
+  const index = (receipt, session2) => observeWidgetTree({ project: project2, session: session2, build, receipt, maxInputBytes, maxWidgets, maxEdges });
   const { result: left, requestId: beforeId } = index(before, beforeSession);
   const { result: right, requestId: afterId } = index(after, afterSession);
   if (left.asset !== asset || right.asset !== asset) throw new TypeError("asset mismatch");
@@ -26894,12 +26896,12 @@ var sameNames = (a, b) => a.length === b.length && dense(a) && dense(b) && new S
 var object21 = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 var text23 = (x) => typeof x === "string" && x.trim().length > 0;
 var ascii = (x) => text23(x) && /^[\x20-\x7e]+$/.test(x);
-function indexDataAssetFields({ text: input, project: project2, session, asset, build, requestId, maxInputBytes, maxFields }) {
-  if (![project2, session, asset, build, requestId].every(text23) || !isReceiptInput(input)) throw new TypeError("invalid identity or receipt");
+function indexDataAssetFields({ text: input, project: project2, session: session2, asset, build, requestId, maxInputBytes, maxFields }) {
+  if (![project2, session2, asset, build, requestId].every(text23) || !isReceiptInput(input)) throw new TypeError("invalid identity or receipt");
   if (![maxInputBytes, maxFields].every((n) => Number.isSafeInteger(n) && n >= 0)) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(input);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const request = { operation: "inspect", view: "data", project: project2, session, asset };
+  const request = { operation: "inspect", view: "data", project: project2, session: session2, asset };
   const r = readOfflineObservation(input, (envelope) => {
     if (object21(envelope) && Object.hasOwn(envelope, "requested_property_names")) request.propertyNames = envelope.requested_property_names;
     return { request, requestId, build };
@@ -26922,7 +26924,7 @@ function indexDataAssetFields({ text: input, project: project2, session, asset, 
   });
   return {
     project: project2,
-    session,
+    session: session2,
     asset,
     build,
     request_id: requestId,
@@ -26952,12 +26954,12 @@ var object22 = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 var text24 = (x) => typeof x === "string" && x.trim().length > 0;
 var guid17 = (x) => typeof x === "string" && /^[0-9a-f]{32}$/.test(x) && x !== "0".repeat(32);
 var supported = /* @__PURE__ */ new Set(["BoolProperty", "ByteProperty", "Int8Property", "Int16Property", "IntProperty", "Int64Property", "UInt16Property", "UInt32Property", "UInt64Property", "FloatProperty", "DoubleProperty", "NameProperty", "StrProperty", "EnumProperty", "ObjectProperty", "SoftObjectProperty"]);
-function indexDataTableFields({ text: input, project: project2, session, asset, build, requestId, rowName, maxInputBytes, maxFields }) {
-  if (![project2, session, asset, build, requestId, rowName].every(text24) || !isReceiptInput(input)) throw new TypeError("invalid identity or receipt");
+function indexDataTableFields({ text: input, project: project2, session: session2, asset, build, requestId, rowName, maxInputBytes, maxFields }) {
+  if (![project2, session2, asset, build, requestId, rowName].every(text24) || !isReceiptInput(input)) throw new TypeError("invalid identity or receipt");
   if (![maxInputBytes, maxFields].every((n) => Number.isSafeInteger(n) && n >= 0)) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(input);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const request = { operation: "inspect", view: "data", project: project2, session, asset };
+  const request = { operation: "inspect", view: "data", project: project2, session: session2, asset };
   const r = readOfflineObservation(input, (envelope) => {
     if (object22(envelope) && Object.hasOwn(envelope, "requested_property_names")) request.propertyNames = envelope.requested_property_names;
     if (object22(envelope) && Object.hasOwn(envelope, "requested_row_names")) request.rowNames = envelope.requested_row_names;
@@ -27003,7 +27005,7 @@ function indexDataTableFields({ text: input, project: project2, session, asset, 
   });
   return {
     project: project2,
-    session,
+    session: session2,
     asset,
     build,
     request_id: requestId,
@@ -27035,19 +27037,19 @@ var recipe10 = defineOfflineRecipe({
 var object23 = (value2) => value2 !== null && typeof value2 === "object" && !Array.isArray(value2);
 var text25 = (value2) => typeof value2 === "string" && value2.trim().length > 0;
 var bytes2 = (value2) => Buffer.byteLength(JSON.stringify(value2), "utf8");
-function indexNiagaraStructure({ project: project2, session, build, asset, requestId, sections, objectPaths, receipt, maxInputBytes, maxRecords, maxOutputBytes, maxTruncatedOutputBytes = maxOutputBytes }) {
-  if (![project2, session, asset, requestId].every(text25) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
+function indexNiagaraStructure({ project: project2, session: session2, build, asset, requestId, sections, objectPaths, receipt, maxInputBytes, maxRecords, maxOutputBytes, maxTruncatedOutputBytes = maxOutputBytes }) {
+  if (![project2, session2, asset, requestId].every(text25) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
   for (const n of [maxInputBytes, maxRecords, maxOutputBytes, maxTruncatedOutputBytes]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
-  const request = createRequest({ operation: "inspect_niagara", project: project2, session, asset, sections, objectPaths });
+  const request = createRequest({ operation: "inspect_niagara", project: project2, session: session2, asset, sections, objectPaths });
   const inputBytes = receiptBytes(receipt);
   if (inputBytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
   const r = readOfflineObservation(receipt, (header) => {
-    if (!object23(header) || header.status !== "ok" || header.project !== project2 || header.session !== session || header.build_id !== build || header.view !== "full" || !text25(header.asset) || ![asset, `${asset}.${asset.slice(asset.lastIndexOf("/") + 1)}`].includes(header.asset)) throw new TypeError("receipt identity mismatch");
+    if (!object23(header) || header.status !== "ok" || header.project !== project2 || header.session !== session2 || header.build_id !== build || header.view !== "full" || !text25(header.asset) || ![asset, `${asset}.${asset.slice(asset.lastIndexOf("/") + 1)}`].includes(header.asset)) throw new TypeError("receipt identity mismatch");
     return { request: { ...request, loadIfNeeded: void 0 }, requestId, build };
   });
   const requested = r.requested_sections;
   const sectionResults = Object.fromEntries(NIAGARA_SECTIONS.map((section) => [section, { status: "unknown", reasons: requested.includes(section) ? [] : ["not_requested"] }]));
-  const output = { project: project2, session, build, asset: r.asset, request_id: r.request_id, requested_sections: requested, requested_object_paths: r.requested_object_paths, unmatched_object_paths: r.unmatched_object_paths, receipt_scope: r.scope, receipt_limitations: r.limitations, complete_for_scope: r.complete_for_scope, input_bytes: inputBytes, sections: sectionResults, records: [], limitations: [
+  const output = { project: project2, session: session2, build, asset: r.asset, request_id: r.request_id, requested_sections: requested, requested_object_paths: r.requested_object_paths, unmatched_object_paths: r.unmatched_object_paths, receipt_scope: r.scope, receipt_limitations: r.limitations, complete_for_scope: r.complete_for_scope, input_bytes: inputBytes, sections: sectionResults, records: [], limitations: [
     OFFLINE_TRUST_LIMITATION,
     "Records are reported structural observations, not execution order, simulation or runtime effects; shared graphs are deduplicated by the native reader and their reference counts cannot be inferred.",
     "Section status concerns this requested scope only, not the whole UE asset. Native traversal silently skips null sources, graphs, nodes and other objects; partial=false does not prove structural coverage. System emitter-handle availability is not reported when system is unrequested.",
@@ -27288,8 +27290,8 @@ function uncertain(value2) {
   }
   return false;
 }
-function collectMaterialParentEvidence({ project: project2, session, build, startAsset, receipts, maxInputBytes, maxDepth, maxRecords }) {
-  if (![project2, session, build].every(text26) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(receipts)) throw new TypeError("invalid identity or receipts");
+function collectMaterialParentEvidence({ project: project2, session: session2, build, startAsset, receipts, maxInputBytes, maxDepth, maxRecords }) {
+  if (![project2, session2, build].every(text26) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(receipts)) throw new TypeError("invalid identity or receipts");
   for (const n of [maxInputBytes, maxDepth, maxRecords]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   if (typeof startAsset !== "string") throw new TypeError("invalid start asset");
   const start = packagePattern.test(startAsset) ? objectForPackage(startAsset) : startAsset;
@@ -27300,7 +27302,7 @@ function collectMaterialParentEvidence({ project: project2, session, build, star
     "Input byte budget counts UTF-8 text, not preallocated strings, JSON.parse heap or nesting; record and depth budgets do not bound the size of a raw field or UE collection.",
     "Only exact case-sensitive same-named top-level package/object paths are joined; paths do not prove identity across time."
   ];
-  const result = { project: project2, session, build, start_asset: startAsset, status: "unknown", reasons: [], layers: [], records: [], input_bytes: 0, limitations: limitations2 };
+  const result = { project: project2, session: session2, build, start_asset: startAsset, status: "unknown", reasons: [], layers: [], records: [], input_bytes: 0, limitations: limitations2 };
   const reason = (code) => {
     if (!result.reasons.includes(code)) result.reasons.push(code);
   };
@@ -27320,8 +27322,8 @@ function collectMaterialParentEvidence({ project: project2, session, build, star
   const requestIds = /* @__PURE__ */ new Set();
   for (const input of receipts) {
     const r = readOfflineObservation(input, (header) => {
-      if (!header || typeof header !== "object" || Array.isArray(header) || header.status !== "ok" || header.project !== project2 || header.session !== session || header.build_id !== build || header.view !== "material" || header.scope !== scope || !text26(header.request_id)) throw new TypeError("receipt identity or scope mismatch");
-      return { request: { operation: "inspect", view: "material", asset: header.asset, project: project2, session }, requestId: header.request_id, build };
+      if (!header || typeof header !== "object" || Array.isArray(header) || header.status !== "ok" || header.project !== project2 || header.session !== session2 || header.build_id !== build || header.view !== "material" || header.scope !== scope || !text26(header.request_id)) throw new TypeError("receipt identity or scope mismatch");
+      return { request: { operation: "inspect", view: "material", asset: header.asset, project: project2, session: session2 }, requestId: header.request_id, build };
     });
     if (requestIds.has(r.request_id)) throw new TypeError("duplicate request id");
     requestIds.add(r.request_id);
@@ -27459,14 +27461,14 @@ function cycles(items) {
   }
   return found;
 }
-function indexWorldRelationships({ project: project2, session, build, asset, receipt, maxInputBytes, maxActors, maxComponents }) {
-  if (![project2, session, build, asset].every(text27) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
+function indexWorldRelationships({ project: project2, session: session2, build, asset, receipt, maxInputBytes, maxActors, maxComponents }) {
+  if (![project2, session2, build, asset].every(text27) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
   for (const n of [maxInputBytes, maxActors, maxComponents]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(receipt);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
   const r = readOfflineObservation(receipt, (r2) => {
-    if (!r2 || typeof r2 !== "object" || r2.project !== project2 || r2.session !== session || r2.build_id !== build || r2.asset !== asset || r2.status !== "ok" || r2.view !== "world" || r2.scope !== scope2 || r2.report_version !== "ue427-world-report-v1" || !text27(r2.request_id) || !Array.isArray(r2.capabilities) || typeof r2.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
-    return { request: { operation: "inspect", view: "world", asset, project: project2, session }, requestId: r2.request_id, build };
+    if (!r2 || typeof r2 !== "object" || r2.project !== project2 || r2.session !== session2 || r2.build_id !== build || r2.asset !== asset || r2.status !== "ok" || r2.view !== "world" || r2.scope !== scope2 || r2.report_version !== "ue427-world-report-v1" || !text27(r2.request_id) || !Array.isArray(r2.capabilities) || typeof r2.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
+    return { request: { operation: "inspect", view: "world", asset, project: project2, session: session2 }, requestId: r2.request_id, build };
   });
   const hasOwner = r.capabilities.includes(WORLD_ACTOR_OWNER_CAPABILITY);
   const hasComponents = r.capabilities.includes(WORLD_COMPONENTS_CAPABILITY);
@@ -27539,7 +27541,7 @@ function indexWorldRelationships({ project: project2, session, build, asset, rec
   }
   return {
     project: project2,
-    session,
+    session: session2,
     build,
     asset,
     input_bytes,
@@ -27595,21 +27597,21 @@ var primitiveEvidence = [
   ["world_primitive_decals_v1", "primitive_receives_decals"]
 ];
 var text28 = (value2) => typeof value2 === "string" && value2.trim().length > 0;
-function indexWorldCollision({ project: project2, session, build, asset, receipt, maxInputBytes, maxActors, maxComponents }) {
-  if (![project2, session, build, asset].every(text28) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
+function indexWorldCollision({ project: project2, session: session2, build, asset, receipt, maxInputBytes, maxActors, maxComponents }) {
+  if (![project2, session2, build, asset].every(text28) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(receipt)) throw new TypeError("invalid identity or receipt");
   for (const n of [maxInputBytes, maxActors, maxComponents]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(receipt);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
   const r = readOfflineObservation(receipt, (r2) => {
-    if (!r2 || typeof r2 !== "object" || r2.project !== project2 || r2.session !== session || r2.build_id !== build || r2.asset !== asset || r2.status !== "ok" || r2.view !== "world" || r2.scope !== scope3 || r2.report_version !== "ue427-world-report-v1" || !text28(r2.request_id) || !Array.isArray(r2.capabilities) || typeof r2.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
-    return { request: { operation: "inspect", view: "world", asset, project: project2, session }, requestId: r2.request_id, build };
+    if (!r2 || typeof r2 !== "object" || r2.project !== project2 || r2.session !== session2 || r2.build_id !== build || r2.asset !== asset || r2.status !== "ok" || r2.view !== "world" || r2.scope !== scope3 || r2.report_version !== "ue427-world-report-v1" || !text28(r2.request_id) || !Array.isArray(r2.capabilities) || typeof r2.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
+    return { request: { operation: "inspect", view: "world", asset, project: project2, session: session2 }, requestId: r2.request_id, build };
   });
   const capabilities = new Set(r.capabilities);
   const hasComponents = capabilities.has(WORLD_COMPONENTS_CAPABILITY);
   const evidence = primitiveEvidence.find(([cap]) => capabilities.has(cap));
   const paths = /* @__PURE__ */ new Set();
   const identityMaps = { object_path: /* @__PURE__ */ new Map(), package_name: /* @__PURE__ */ new Map(), class_path: /* @__PURE__ */ new Map() };
-  let nonAsciiIdentity = [project2, session, build, asset].some((value2) => /[^\x00-\x7f]/.test(value2));
+  let nonAsciiIdentity = [project2, session2, build, asset].some((value2) => /[^\x00-\x7f]/.test(value2));
   const identity3 = (kind, value2) => {
     if (/[^\x00-\x7f]/.test(value2)) {
       nonAsciiIdentity = true;
@@ -27670,7 +27672,7 @@ function indexWorldCollision({ project: project2, session, build, asset, receipt
   if (actorCount > maxActors) reasons.push("budget_actors");
   if (componentCount > emittedComponents) reasons.push("budget_components");
   const result = {
-    provenance: { project: project2, session, build, asset, request_id: r.request_id, world_path: r.world.object_path, scope: r.scope, report_version: r.report_version, complete_for_scope: r.complete_for_scope, capabilities: r.capabilities, limitations: r.limitations },
+    provenance: { project: project2, session: session2, build, asset, request_id: r.request_id, world_path: r.world.object_path, scope: r.scope, report_version: r.report_version, complete_for_scope: r.complete_for_scope, capabilities: r.capabilities, limitations: r.limitations },
     input_bytes,
     actors,
     non_ascii_identity: nonAsciiIdentity,
@@ -27699,14 +27701,14 @@ var recipe14 = defineOfflineRecipe({
 
 // src/reading/recipes/offline/world-collision-diff.mjs
 var fields2 = ["primitive_collision_enabled", "primitive_collision_object_type", "primitive_collision_responses", "primitive_notify_rigid_body_collision", "primitive_body_physics"];
-function diffWorldCollision({ project: project2, session, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
+function diffWorldCollision({ project: project2, session: session2, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
   for (const n of [maxInputBytes, maxActors, maxComponents, maxChanges]) {
     if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   }
   if (!isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("receipts must be strings");
   const bytes6 = receiptBytes(before) + receiptBytes(after);
   if (bytes6 > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const index = (receipt) => indexWorldCollision({ project: project2, session, build, asset, receipt, maxInputBytes, maxActors, maxComponents });
+  const index = (receipt) => indexWorldCollision({ project: project2, session: session2, build, asset, receipt, maxInputBytes, maxActors, maxComponents });
   const left = index(before), right = index(after);
   const leftIdentities = getWorldCollisionIdentities(left), rightIdentities = getWorldCollisionIdentities(right);
   const sameReceiptAlias = [leftIdentities, rightIdentities].some((identity3) => Object.values(identity3).some((entries) => entries.some(([, names2]) => names2.length > 1)));
@@ -27855,13 +27857,13 @@ function compareWorldIdentity(left, right) {
 // src/reading/recipes/offline/world-diff-preparation-internal.mjs
 var scope4 = "current-editor-world-attached-levels-streaming-levels-valid-actors-owned-components-and-cached-world-transforms";
 var text29 = (v) => typeof v === "string" && v.trim().length > 0;
-function prepareWorldSide(receipt, { project: project2, session, build, asset, maxActors, maxComponents }) {
+function prepareWorldSide(receipt, { project: project2, session: session2, build, asset, maxActors, maxComponents }) {
   const r = readOfflineObservation(receipt, (r2) => {
-    if (!r2 || typeof r2 !== "object" || r2.project !== project2 || r2.session !== session || r2.build_id !== build || r2.asset !== asset || r2.status !== "ok" || r2.view !== "world" || r2.scope !== scope4 || r2.report_version !== "ue427-world-report-v1" || !text29(r2.request_id) || !Array.isArray(r2.capabilities) || typeof r2.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
-    return { request: { operation: "inspect", view: "world", asset, project: project2, session }, requestId: r2.request_id, build };
+    if (!r2 || typeof r2 !== "object" || r2.project !== project2 || r2.session !== session2 || r2.build_id !== build || r2.asset !== asset || r2.status !== "ok" || r2.view !== "world" || r2.scope !== scope4 || r2.report_version !== "ue427-world-report-v1" || !text29(r2.request_id) || !Array.isArray(r2.capabilities) || typeof r2.complete_for_scope !== "boolean") throw new TypeError("receipt identity or scope mismatch");
+    return { request: { operation: "inspect", view: "world", asset, project: project2, session: session2 }, requestId: r2.request_id, build };
   });
   const caps = new Set(r.capabilities), actors = [];
-  const { identityIssues, spellings } = scanWorldIdentity(r, caps, [project2, session, build, asset]);
+  const { identityIssues, spellings } = scanWorldIdentity(r, caps, [project2, session2, build, asset]);
   let actorCount = 0, componentCount = 0, eligibleComponents = 0, includedComponents = 0;
   for (const level2 of r.world.levels) for (const actor of level2.actors) {
     actorCount++;
@@ -27878,7 +27880,7 @@ function prepareWorldSide(receipt, { project: project2, session, build, asset, m
       entry2.components.push(component);
     }
   }
-  return { r, caps, actors, actorCount, componentCount, eligibleComponents, includedComponents, identityIssues, spellings, provenance: { project: project2, session, build, asset, request_id: r.request_id, world_path: r.world.object_path, scope: r.scope, report_version: r.report_version, complete_for_scope: r.complete_for_scope, capabilities: r.capabilities, limitations: r.limitations } };
+  return { r, caps, actors, actorCount, componentCount, eligibleComponents, includedComponents, identityIssues, spellings, provenance: { project: project2, session: session2, build, asset, request_id: r.request_id, world_path: r.world.object_path, scope: r.scope, report_version: r.report_version, complete_for_scope: r.complete_for_scope, capabilities: r.capabilities, limitations: r.limitations } };
 }
 function matchExact(a, b, key5, loc, visit, emit) {
   const peers = new Map(b.map((v) => [key5(v), v])), seen = /* @__PURE__ */ new Set();
@@ -27903,12 +27905,12 @@ var fields3 = [
   ["world_primitive_decals_v1", "primitive_receives_decals"]
 ];
 var text30 = (v) => typeof v === "string" && v.trim().length > 0;
-function diffWorldRender({ project: project2, session, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
-  if (![project2, session, build, asset].every(text30) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid identity or receipt");
+function diffWorldRender({ project: project2, session: session2, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
+  if (![project2, session2, build, asset].every(text30) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid identity or receipt");
   for (const n of [maxInputBytes, maxActors, maxComponents, maxChanges]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const options = { project: project2, session, build, asset, maxActors, maxComponents };
+  const options = { project: project2, session: session2, build, asset, maxActors, maxComponents };
   const left = prepareWorldSide(before, options), right = prepareWorldSide(after, options), changes = [], reasons = /* @__PURE__ */ new Set(["non_atomic_scope"]);
   let omitted2 = false;
   const emit = (v) => {
@@ -27974,12 +27976,12 @@ var recipe16 = defineOfflineRecipe({
 // src/reading/recipes/offline/world-scene-visibility-diff.mjs
 var fields4 = ["visible_flag", "hidden_in_game"];
 var text31 = (v) => typeof v === "string" && v.trim().length > 0;
-function diffWorldSceneVisibility({ project: project2, session, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
-  if (![project2, session, build, asset].every(text31) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid identity or receipt");
+function diffWorldSceneVisibility({ project: project2, session: session2, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
+  if (![project2, session2, build, asset].every(text31) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid identity or receipt");
   for (const n of [maxInputBytes, maxActors, maxComponents, maxChanges]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const options = { project: project2, session, build, asset, maxActors, maxComponents };
+  const options = { project: project2, session: session2, build, asset, maxActors, maxComponents };
   const left = prepareWorldSide(before, options), right = prepareWorldSide(after, options), changes = [], reasons = /* @__PURE__ */ new Set(["non_atomic_scope"]);
   let omitted2 = false;
   const emit = (v) => {
@@ -28043,12 +28045,12 @@ var recipe17 = defineOfflineRecipe({
 // src/reading/recipes/offline/world-relative-transform-diff.mjs
 var fields5 = ["location", "rotation", "scale"].flatMap((key5) => [0, 1, 2].map((index) => [key5, index]));
 var text32 = (v) => typeof v === "string" && v.trim().length > 0;
-function diffWorldRelativeTransform({ project: project2, session, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
-  if (![project2, session, build, asset].every(text32) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid identity or receipt");
+function diffWorldRelativeTransform({ project: project2, session: session2, build, asset, before, after, maxInputBytes, maxActors, maxComponents, maxChanges }) {
+  if (![project2, session2, build, asset].every(text32) || !OFFLINE_READ_BUILDS.includes(build) || !isReceiptInput(before) || !isReceiptInput(after)) throw new TypeError("invalid identity or receipt");
   for (const n of [maxInputBytes, maxActors, maxComponents, maxChanges]) if (!Number.isSafeInteger(n) || n < 0) throw new TypeError("invalid budget");
   const input_bytes = receiptBytes(before) + receiptBytes(after);
   if (input_bytes > maxInputBytes) throw new RangeError("input byte budget exceeded");
-  const options = { project: project2, session, build, asset, maxActors, maxComponents };
+  const options = { project: project2, session: session2, build, asset, maxActors, maxComponents };
   const left = prepareWorldSide(before, options), right = prepareWorldSide(after, options), changes = [], reasons = /* @__PURE__ */ new Set(["non_atomic_scope"]);
   let omitted2 = false;
   const emit = (v) => {
@@ -28118,8 +28120,8 @@ var text33 = (value2) => typeof value2 === "string" && value2.trim().length > 0;
 var invalid = (message) => {
   throw new TypeError(message);
 };
-function joinWorldDirectDependencies({ project: project2, session, build, worldReceipt, registryReceipts, maxInputBytes, maxReceipts, maxComponents, maxEdges }) {
-  if (![project2, session, build].every(text33) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(registryReceipts)) invalid("invalid identity or receipts");
+function joinWorldDirectDependencies({ project: project2, session: session2, build, worldReceipt, registryReceipts, maxInputBytes, maxReceipts, maxComponents, maxEdges }) {
+  if (![project2, session2, build].every(text33) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(registryReceipts)) invalid("invalid identity or receipts");
   for (const n of [maxInputBytes, maxReceipts, maxComponents, maxEdges]) if (!Number.isSafeInteger(n) || n < 0) invalid("budgets must be nonnegative safe integers");
   const inputs = worldReceipt == null ? [...registryReceipts] : [worldReceipt, ...registryReceipts];
   if (inputs.length > maxReceipts) throw new RangeError("receipt budget exceeded");
@@ -28138,8 +28140,8 @@ function joinWorldDirectDependencies({ project: project2, session, build, worldR
   }
   function receipt(input, view, scope6, caps) {
     const r = readOfflineObservation(input, (r2) => {
-      if (!r2 || typeof r2 !== "object" || Array.isArray(r2) || r2.project !== project2 || r2.session !== session || r2.build_id !== build || r2.status !== "ok" || r2.view !== view || r2.scope !== scope6 || !text33(r2.request_id) || !Array.isArray(r2.capabilities) || !caps.every((c) => r2.capabilities.includes(c)) || typeof r2.complete_for_scope !== "boolean") invalid("receipt identity, scope or capability mismatch");
-      return { request: { operation: "inspect", view, asset: r2.asset, project: project2, session }, requestId: r2.request_id, build };
+      if (!r2 || typeof r2 !== "object" || Array.isArray(r2) || r2.project !== project2 || r2.session !== session2 || r2.build_id !== build || r2.status !== "ok" || r2.view !== view || r2.scope !== scope6 || !text33(r2.request_id) || !Array.isArray(r2.capabilities) || !caps.every((c) => r2.capabilities.includes(c)) || typeof r2.complete_for_scope !== "boolean") invalid("receipt identity, scope or capability mismatch");
+      return { request: { operation: "inspect", view, asset: r2.asset, project: project2, session: session2 }, requestId: r2.request_id, build };
     });
     path19(r.asset, packagePath2);
     return r;
@@ -28209,7 +28211,7 @@ function joinWorldDirectDependencies({ project: project2, session, build, worldR
     if (item.status !== "ok") reasons.add(item.status);
   }
   if (componentsTruncated) reasons.add("budget_components");
-  return { project: project2, session, build, world_status: world ? "ok" : "missing_receipt", complete: reasons.size === 0, reasons: [...reasons], components_truncated: componentsTruncated, components, emitted_edges: edgeCount, input_bytes: bytes6, limitations: [
+  return { project: project2, session: session2, build, world_status: world ? "ok" : "missing_receipt", complete: reasons.size === 0, reasons: [...reasons], components_truncated: componentsTruncated, components, emitted_edges: edgeCount, input_bytes: bytes6, limitations: [
     OFFLINE_TRUST_LIMITATION,
     "Receipts are observations, not an atomic snapshot; project/session/build identity does not establish unchanged objects.",
     "Only supplied current EditorWorld mounted levels and owned components are observed; unmounted levels and runtime state are not covered.",
@@ -28237,8 +28239,8 @@ var cmp2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var fail9 = (message) => {
   throw new TypeError(message);
 };
-function analyzeRegistryConsistency({ project: project2, session, build, registryReceipts, expectedPackages, maxInputBytes, maxPairs, maxEdges }) {
-  if (![project2, session, build].every((x) => typeof x === "string" && x.trim()) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(registryReceipts) || !registryReceipts.every(isReceiptInput) || !Array.isArray(expectedPackages)) fail9("invalid input identity or receipts");
+function analyzeRegistryConsistency({ project: project2, session: session2, build, registryReceipts, expectedPackages, maxInputBytes, maxPairs, maxEdges }) {
+  if (![project2, session2, build].every((x) => typeof x === "string" && x.trim()) || !OFFLINE_READ_BUILDS.includes(build) || !Array.isArray(registryReceipts) || !registryReceipts.every(isReceiptInput) || !Array.isArray(expectedPackages)) fail9("invalid input identity or receipts");
   for (const n of [maxInputBytes, maxPairs, maxEdges]) if (!Number.isSafeInteger(n) || n < 0) fail9("invalid budget");
   const names2 = /* @__PURE__ */ new Map();
   function identity3(name6) {
@@ -28254,7 +28256,7 @@ function analyzeRegistryConsistency({ project: project2, session, build, registr
     expected.add(name6);
   }
   const limitations2 = [OFFLINE_TRUST_LIMITATION, "Same-session receipts are not an atomic snapshot; differences are observations, not proof of an error.", "External edges are observations only; no consistency claim is made outside expectedPackages.", "Budgets limit offline input UTF-8 bytes, candidate pairs, and evidence edges; they do not limit UE queries, JSON heap usage, or receipt parsing and validation before edge and pair budget checks.", "has_observed_mismatch=false means no mismatch was observed, not that none exists, especially when status is unknown or a budget truncated analysis."];
-  const base = { project: project2, session, build, expected_packages: [...expected].sort(cmp2), limitations: limitations2 };
+  const base = { project: project2, session: session2, build, expected_packages: [...expected].sort(cmp2), limitations: limitations2 };
   const unknown2 = (reason, counts2) => ({ ...base, status: "unknown", has_observed_mismatch: false, reasons: [reason], pairs: [], external_edges: [], ...counts2 });
   let bytes6 = 0;
   for (const input of registryReceipts) {
@@ -28267,8 +28269,8 @@ function analyzeRegistryConsistency({ project: project2, session, build, registr
   let edgeCount = 0;
   for (const input of registryReceipts) {
     const r = readOfflineObservation(input, (r2) => {
-      if (!r2 || typeof r2 !== "object" || Array.isArray(r2) || r2.schema !== "ue427-editor-receipt-v1" || r2.status !== "ok" || r2.project !== project2 || r2.session !== session || r2.build_id !== build || r2.view !== "registry" || r2.scope !== scope5 || r2.report_version !== "ue427-registry-report-v1" || typeof r2.complete_for_scope !== "boolean" || typeof r2.request_id !== "string" || !r2.request_id.trim()) fail9("receipt identity or scope mismatch");
-      return { request: { operation: "inspect", view: "registry", asset: r2.asset, project: project2, session }, requestId: r2.request_id, build };
+      if (!r2 || typeof r2 !== "object" || Array.isArray(r2) || r2.schema !== "ue427-editor-receipt-v1" || r2.status !== "ok" || r2.project !== project2 || r2.session !== session2 || r2.build_id !== build || r2.view !== "registry" || r2.scope !== scope5 || r2.report_version !== "ue427-registry-report-v1" || typeof r2.complete_for_scope !== "boolean" || typeof r2.request_id !== "string" || !r2.request_id.trim()) fail9("receipt identity or scope mismatch");
+      return { request: { operation: "inspect", view: "registry", asset: r2.asset, project: project2, session: session2 }, requestId: r2.request_id, build };
     });
     identity3(r.asset);
     if (!expected.has(r.asset) || receipts.has(r.asset) || requests.has(r.request_id)) fail9("unexpected or duplicate receipt identity");
@@ -28368,10 +28370,10 @@ function diffRegistryMetadata({ project: project2, build, asset, beforeSession, 
   const base = { project: project2, build, asset, before_session: beforeSession, after_session: afterSession, input_bytes, limitations: [...limitations] };
   const unknown2 = (reason) => ({ ...base, status: "unknown", complete: false, reasons: [reason], fields: [] });
   if (input_bytes > maxInputBytes) return unknown2("maxInputBytes");
-  function parse4(text40, session) {
+  function parse4(text40, session2) {
     return readOfflineObservation(text40, (raw2) => {
-      if (!raw2 || typeof raw2 !== "object" || typeof raw2.request_id !== "string" || !raw2.request_id.trim() || raw2.status !== "ok" || raw2.project !== project2 || raw2.session !== session || raw2.build_id !== build || raw2.asset !== asset || raw2.scope !== SCOPE || raw2.complete_for_scope !== true) throw new TypeError("receipt identity or scope mismatch");
-      return { request: { operation: "inspect", view: "registry", asset, project: project2, session }, requestId: raw2.request_id, build };
+      if (!raw2 || typeof raw2 !== "object" || typeof raw2.request_id !== "string" || !raw2.request_id.trim() || raw2.status !== "ok" || raw2.project !== project2 || raw2.session !== session2 || raw2.build_id !== build || raw2.asset !== asset || raw2.scope !== SCOPE || raw2.complete_for_scope !== true) throw new TypeError("receipt identity or scope mismatch");
+      return { request: { operation: "inspect", view: "registry", asset, project: project2, session: session2 }, requestId: raw2.request_id, build };
     });
   }
   const left = parse4(before, beforeSession), right = parse4(after, afterSession);
@@ -28450,8 +28452,8 @@ var invalid2 = (message) => {
   throw new TypeError(message);
 };
 var text34 = (x) => typeof x === "string" && x.length > 0;
-function analyzeImpactGraph({ project: project2, session, build, root, registryReceipts, worldReceipt, maxQueries, maxDepth, maxEdges, maxQueuedNodes }) {
-  if (![project2, session, build].every(text34) || !OFFLINE_READ_BUILDS.includes(build) || !packagePattern2.test(root) || !Array.isArray(registryReceipts)) invalid2("invalid identity, root, or registry receipts");
+function analyzeImpactGraph({ project: project2, session: session2, build, root, registryReceipts, worldReceipt, maxQueries, maxDepth, maxEdges, maxQueuedNodes }) {
+  if (![project2, session2, build].every(text34) || !OFFLINE_READ_BUILDS.includes(build) || !packagePattern2.test(root) || !Array.isArray(registryReceipts)) invalid2("invalid identity, root, or registry receipts");
   for (const n of [maxQueries, maxDepth, maxEdges, maxQueuedNodes]) if (!Number.isSafeInteger(n) || n < 0) invalid2("budgets must be nonnegative safe integers");
   const identities2 = /* @__PURE__ */ new Map();
   function identity3(path19, pattern) {
@@ -28462,10 +28464,10 @@ function analyzeImpactGraph({ project: project2, session, build, root, registryR
   }
   identity3(root, packagePattern2);
   function header(r, view, scope6, version2, caps) {
-    if (!r || typeof r !== "object" || Array.isArray(r) || r.schema !== "ue427-editor-receipt-v1" || r.status !== "ok" || r.project !== project2 || r.session !== session || r.build_id !== build || r.view !== view || r.scope !== scope6 || r.report_version !== version2 || !text34(r.request_id) || !Array.isArray(r.capabilities) || !caps.every((c) => r.capabilities.includes(c)) || typeof r.complete_for_scope !== "boolean") invalid2("receipt identity, scope, or capability mismatch");
+    if (!r || typeof r !== "object" || Array.isArray(r) || r.schema !== "ue427-editor-receipt-v1" || r.status !== "ok" || r.project !== project2 || r.session !== session2 || r.build_id !== build || r.view !== view || r.scope !== scope6 || r.report_version !== version2 || !text34(r.request_id) || !Array.isArray(r.capabilities) || !caps.every((c) => r.capabilities.includes(c)) || typeof r.complete_for_scope !== "boolean") invalid2("receipt identity, scope, or capability mismatch");
   }
   function expectation(r, view) {
-    return { request: { operation: "inspect", view, asset: r.asset, project: project2, session }, requestId: r.request_id, build };
+    return { request: { operation: "inspect", view, asset: r.asset, project: project2, session: session2 }, requestId: r.request_id, build };
   }
   function receipt(input, view, scope6, version2, caps) {
     if (isReceiptInput(input)) return readOfflineObservation(input, (r) => {
@@ -28600,7 +28602,7 @@ function analyzeImpactGraph({ project: project2, session, build, root, registryR
       if (path19 && objects.has(path19)) matches2.push({ package_name: objects.get(path19), asset_path: path19, level_path: l.object_path, actor_path: a.object_path, component_path: c.object_path });
     }
   }
-  return { project: project2, session, build, root, scope: "observed registry subgraph and supplied mounted-world components; not a safe-delete assessment", complete: reasons.length === 0, reasons, queries, nodes, edges, world_matches: matches2, limitations: ["Paths describe only the observed subgraph; registry and world receipts are not an atomic snapshot.", "World matches cover only supplied mounted-world components and observed registry assets.", "Budgets bound traversal and receipt visits, not input parsing, validation, memory use, or original native queries.", OFFLINE_TRUST_LIMITATION] };
+  return { project: project2, session: session2, build, root, scope: "observed registry subgraph and supplied mounted-world components; not a safe-delete assessment", complete: reasons.length === 0, reasons, queries, nodes, edges, world_matches: matches2, limitations: ["Paths describe only the observed subgraph; registry and world receipts are not an atomic snapshot.", "World matches cover only supplied mounted-world components and observed registry assets.", "Budgets bound traversal and receipt visits, not input parsing, validation, memory use, or original native queries.", OFFLINE_TRUST_LIMITATION] };
 }
 var recipe22 = defineOfflineRecipe({
   id: "analysis.impact",
@@ -28887,21 +28889,15 @@ var queryGapGuidance = Object.freeze({
   kind: "reading.capability_gap",
   guidance: "For a reading capability gap, preserve the task checkpoint, missing facts, source and original authorization. Classify the gap and discover and reuse existing queries or recipes first. If needed, make the smallest new query or recipe within the original authorization, verify it, obtain the facts and resume the task. If required capability or configuration is unavailable, report a configuration gap. Compilation and deployment require separate authorization."
 });
-var readToolDefinition = Object.freeze({
-  name: "ue427_read",
-  effect: "read",
-  description: `Discover and run approved UE4.27 C++ query recipes over resident objects, or submit a constrained scalar C++ query. Discover without target returns an offline index. Set content to see its schema and examples. Fixed Blueprint structure reads can load the target and dependencies. Data and material structure reads can do the same. All three can run PostLoad and callbacks and require load authorization even for resident assets. Other live reads run a compiled native query DLL approved for the session or by static manifest. Returns typed facts, bounded output, diagnostics and the complete expected source. Pass source unchanged for offline analysis, selection and pagination. Does not compile code, deploy the bridge, save assets or retry. Registry and StaticMesh live reads remain disabled. ${queryGapGuidance.guidance}`,
-  parameters: object26({
-    ...readParameters.properties,
-    content: { type: "string", enum: Object.keys(catalogContents), default: "properties" },
-    asset: { type: "string", description: "Asset long package path for data.structure or material.structure (alias for target)." },
-    row: { type: "string", minLength: 1, maxLength: 256, description: "Optional DataTable row name for content=data.structure." },
-    name: { type: "string", minLength: 1, maxLength: 128, description: "Parameter name for content=material.structure." },
-    kind: { type: "string", enum: ["scalar", "vector", "static_switch", "texture"], description: "Parameter kind for content=material.structure." },
-    association: { type: "string", enum: ["global", "layer"], description: "Global takes index -1. Layers take 0..3 and cannot use static_switch." },
-    index: { type: "integer", enum: [-1, 0, 1, 2, 3], description: "Parameter layer index (-1 for global) for content=material.structure." }
-  }),
-  output: { schema: { type: "object", additionalProperties: true } }
+var readCatalogParameters = Object.freeze({
+  ...readParameters.properties,
+  content: { type: "string", enum: Object.keys(catalogContents), default: "properties" },
+  asset: { type: "string", description: "Asset long package path for data.structure or material.structure (alias for target)." },
+  row: { type: "string", minLength: 1, maxLength: 256, description: "Optional DataTable row name for content=data.structure." },
+  name: { type: "string", minLength: 1, maxLength: 128, description: "Parameter name for content=material.structure." },
+  kind: { type: "string", enum: ["scalar", "vector", "static_switch", "texture"], description: "Parameter kind for content=material.structure." },
+  association: { type: "string", enum: ["global", "layer"], description: "Global takes index -1. Layers take 0..3 and cannot use static_switch." },
+  index: { type: "integer", enum: [-1, 0, 1, 2, 3], description: "Parameter layer index (-1 for global) for content=material.structure." }
 });
 function canonical(value2) {
   if (Array.isArray(value2)) return value2.map(canonical);
@@ -29102,13 +29098,13 @@ function isOfflineRead(args) {
   return ["validate_edit", "validate_query"].includes(args.action) || args.source !== void 0 || args.action === "discover" && args.target === void 0;
 }
 function readCatalog(content) {
-  const common2 = content === void 0 ? readToolDefinition.parameters.properties : {};
+  const common2 = content === void 0 ? { ...readCatalogParameters } : {};
   const selectedRecipes = content === void 0 ? recipes : Object.fromEntries(Object.entries(recipes).filter(([, recipe23]) => recipe23.content === content));
   return { action: "discover", freshness: "offline_catalog", common: common2, contents: Object.entries(catalogContents).filter(([id]) => content === void 0 || content === id).map(([id, spec]) => {
     if (Object.hasOwn(structures, id)) {
       const required2 = ["content", "project", "session", ...spec.required];
       const keys2 = [...required2, ...spec.optional, "target", "asset"];
-      const fields8 = Object.fromEntries(keys2.map((k) => [k, readToolDefinition.parameters.properties[k]]));
+      const fields8 = Object.fromEntries(keys2.map((k) => [k, readCatalogParameters[k]]));
       const parameters = object26({ ...fields8, content: { const: id }, action: { const: "read" } });
       const example = { project: "C:/Demo/Demo.uproject", session: "demo", content: id, ...spec.example };
       return {
@@ -29157,8 +29153,8 @@ function widgetQueryArguments(args) {
 }
 function queryWidgetReceipt(args, receipt) {
   const input = widgetQueryArguments(args);
-  const { project: project2, asset, session, build, requestId, receiptPath, widgetPath, maxOutputBytes } = input;
-  const observation2 = { project: project2, asset, session, build, receipt, maxInputBytes: WIDGET_QUERY_LIMITS.maxInputBytes };
+  const { project: project2, asset, session: session2, build, requestId, receiptPath, widgetPath, maxOutputBytes } = input;
+  const observation2 = { project: project2, asset, session: session2, build, receipt, maxInputBytes: WIDGET_QUERY_LIMITS.maxInputBytes };
   const { receipt: report } = readVerifiedBlueprintObservation(observation2);
   if (report.request_id !== requestId) throw new TypeError("Receipt request identity mismatch");
   const widgets = report.umg_applicable === true && report.tree_available === true && Array.isArray(report.widgets) ? report.widgets : [];
@@ -29178,7 +29174,7 @@ function queryWidgetReceipt(args, receipt) {
   }
   const selected = status === "found" ? tree2.widgets.find((widget) => widget.path === widgetPath) : void 0;
   const result = {
-    identity: { project: project2, asset, session, build, requestId },
+    identity: { project: project2, asset, session: session2, build, requestId },
     receiptRef: { receiptPath, requestId },
     requestedScope: { widgetPath, view: "full" },
     status,
@@ -29334,10 +29330,10 @@ function nativeSelection(request) {
 function planRead(input) {
   const args = readArguments(input);
   if (args.source?.operation === "read_blueprint_structure") {
-    const { project: project2, operation: operation2, asset, session } = args.source;
+    const { project: project2, operation: operation2, asset, session: session2 } = args.source;
     const [target2] = asset.split(".");
     if (asset !== `${target2}.${target2.split("/").at(-1)}`) throw new TypeError("Invalid Blueprint source object path");
-    return { args, offline: true, request: createRequest({ operation: operation2, project: project2, asset: target2, session }) };
+    return { args, offline: true, request: createRequest({ operation: operation2, project: project2, asset: target2, session: session2 }) };
   }
   if (isStructureContent(args.content)) return { args, offline: false, params: args.params };
   const offline = isOfflineRead(args);
@@ -29688,7 +29684,7 @@ function projectRead(args, report, source2, text40, historical = false, payloadO
   return pageResult(result, args, selected);
 }
 function blueprintStructure(args, report, source2, historical) {
-  const { project: project2, asset, session, build, requestId, receiptPath } = source2;
+  const { project: project2, asset, session: session2, build, requestId, receiptPath } = source2;
   const {
     scope: scope6,
     asset_kind,
@@ -29708,7 +29704,7 @@ function blueprintStructure(args, report, source2, historical) {
     widget_animations,
     component_templates
   } = report;
-  const identity3 = { project: project2, asset, session, build, requestId };
+  const identity3 = { project: project2, asset, session: session2, build, requestId };
   const summary2 = {
     scope: scope6,
     asset_kind,
@@ -29780,7 +29776,7 @@ function boundedFailure(result, args) {
   const unknownOutcome = explicitOutcome !== void 0 ? explicitOutcome === "unknown" : innerRecovery?.publication === "published" || innerRecovery?.publication === "uncertain";
   const disallowReplay = unknownOutcome || innerRecovery?.replayAllowed === false || innerRecovery?.publication === "published" || innerRecovery?.mayHaveModifiedAsset === true;
   const requestId = result.error?.requestId ?? result.requestId ?? result.source?.requestId;
-  const session = result.error?.session ?? result.session ?? result.source?.session ?? args.session;
+  const session2 = result.error?.session ?? result.session ?? result.source?.session ?? args.session;
   const project2 = result.error?.project ?? result.source?.project ?? args.project;
   const receiptPath = result.error?.receiptPath ?? result.receiptPath ?? result.source?.receiptPath;
   const nonReplayNextAction = truncateUtf8(
@@ -29837,7 +29833,7 @@ function boundedFailure(result, args) {
     if (bytes5(compact) > args.maxOutputBytes) delete compact.error[key5];
   };
   attach("requestId", requestId);
-  attach("session", session);
+  attach("session", session2);
   attach("project", project2);
   if (typeof receiptPath === "string") {
     compact.error.receiptPath = receiptPath;
@@ -29983,146 +29979,6 @@ async function executeRead(plan, { acquire, readReceipt, prepareQuery }, { signa
     return boundedFailure(recovery(args, error2, plan.queryPlan), args);
   }
 }
-
-// src/core/tools.js
-var project = { type: "string", description: "Absolute path to the active local .uproject." };
-var reportOutput = {
-  schema: { type: "object", properties: { report: { type: "object", additionalProperties: true }, receiptPath: { type: "string" }, elapsedMs: { type: "number" } }, required: ["report", "receiptPath", "elapsedMs"], additionalProperties: false }
-};
-var jsonOutput = { schema: { type: "object", additionalProperties: true } };
-var rawToolDefinitions = [
-  {
-    name: "ue427_search",
-    effect: "read",
-    description: "Search the bounded AssetRegistry disk index (action=assets), discover callable functions and getter nodes for a Blueprint graph (action=graph; may load target/owner/dependencies), or enumerate offline .uasset/.umap inventory under explicit content roots with optional receipt matching (action=inventory; offline, no Editor IPC).",
-    parameters: {
-      type: "object",
-      properties: {
-        action: { type: "string", enum: ["assets", "graph", "inventory"] },
-        project,
-        session: { type: "string" },
-        packagePath: { type: "string" },
-        recursive: { type: "boolean" },
-        asset: { type: "string" },
-        graph: { oneOf: [{ type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false }, { type: "object", properties: { guid: { type: "string" } }, required: ["guid"], additionalProperties: false }] },
-        owner: { type: "string", description: "Optional exact reflected class path for action=graph." },
-        query: { type: "string", maxLength: 100 },
-        limit: { type: "integer", minimum: 1, maximum: 100 },
-        roots: { type: "array", minItems: 1, maxItems: INVENTORY_LIMITS.maxRoots, items: { type: "object", properties: { directory: { type: "string" }, mountPath: { type: "string" } }, required: ["directory", "mountPath"], additionalProperties: false } },
-        receipts: { type: "array", maxItems: INVENTORY_LIMITS.maxReceipts, items: { type: "object", properties: { receiptPath: { type: "string" }, asset: { type: "string" }, session: { type: "string" }, build: { type: "string" }, requestId: { type: "string" }, view: { type: "string", enum: ["full", "defaults", "data", "material", "world", "niagara", "properties"] }, source: readParameters.properties.source }, required: ["receiptPath", "asset", "session", "build", "requestId", "view"], additionalProperties: false } },
-        maxDepth: { type: "integer", minimum: 1, maximum: INVENTORY_LIMITS.maxDepth },
-        maxEntries: { type: "integer", minimum: 1, maximum: INVENTORY_LIMITS.maxEntries },
-        maxCandidates: { type: "integer", minimum: 1, maximum: INVENTORY_LIMITS.maxCandidates },
-        maxOutputBytes: { type: "integer", minimum: INVENTORY_LIMITS.minOutputBytes, maximum: INVENTORY_LIMITS.maxOutputBytesCap }
-      },
-      required: ["project"],
-      additionalProperties: false
-    },
-    output: jsonOutput
-  },
-  readToolDefinition,
-  {
-    name: "ue427_inspect_runtime",
-    effect: "read",
-    description: "Read bounded Editor log entries with an explicit sequence cursor and byte/entry limits (action=logs), read current Editor runtime state, dirty_packages summary, and existing in-memory Blueprint compile diagnostics (action=state), or capture an Editor/PIE PNG screenshot to an explicit absolute output_path and return its path in the receipt (action=screenshot; disk write side effect, unavailable under -NullRHI). Never implicitly compiles Blueprints, loads assets, or starts PIE. Safe to call while PIE is active.",
-    parameters: {
-      type: "object",
-      properties: {
-        project,
-        session: { type: "string" },
-        ...runtimeInspectSchema.properties
-      },
-      required: ["project", "session", "action"],
-      additionalProperties: false
-    },
-    output: reportOutput
-  },
-  {
-    name: "ue427_edit",
-    effect: "write",
-    description: "Create a Blueprint, apply one ordered undo group (batch for Blueprint/UMG, data_batch, material_batch or actor_batch), or save explicit packages outside PIE. Inspect first and copy exact expected values including raw binary32 floats. Blueprint compilation updates the CDO. Loading and compilation may run callbacks. Failure stops later operations and may leave changes. No automatic save or retry. Use ue427_read action=validate_edit with edit set to these arguments for offline checks.",
-    parameters: {
-      type: "object",
-      properties: {
-        action: { type: "string", enum: ["create_blueprint", "batch", "data_batch", "material_batch", "actor_batch", "save"] },
-        project,
-        session: { type: "string" },
-        asset: { type: "string", description: "Required for create_blueprint, batch, data_batch, material_batch, and actor_batch (omit for action=save)." },
-        parentClass: { type: "string" },
-        kind: { type: "string", enum: ["blueprint", "widget_blueprint"], default: "blueprint" },
-        batch: batchParameters,
-        packages: { type: "array", minItems: 1, maxItems: 64, items: { type: "string", minLength: 7, maxLength: 512 }, description: "Explicit /Game/... long package paths to save for action=save (no blind save_all)." }
-      },
-      required: ["action", "project", "session"],
-      additionalProperties: false
-    },
-    output: reportOutput
-  },
-  {
-    name: "ue427_play",
-    effect: "write",
-    description: "Control Play-In-Editor (PIE) sessions and in-editor Automation tests. Tracks bridge-owned PIE handles and refuses to start over or stop an existing user-owned PIE session. Stop/cancel requests report stop_requested and stopped honestly without claiming completion while PIE or Automation is still running. Automation completion is reported from real IAutomationControllerModule (OnTestsComplete and GetTestState) results, never inferred from process existence.",
-    parameters: {
-      type: "object",
-      properties: {
-        project,
-        session: { type: "string" },
-        ...playControlSchema.properties
-      },
-      required: ["project", "session", "action"],
-      additionalProperties: false
-    },
-    output: reportOutput
-  },
-  {
-    name: "ue427_python",
-    effect: "write",
-    description: "Optional in-editor Python execution via IPythonScriptPlugin::ExecPythonCommandEx. Requires PythonScriptPlugin to be enabled in the target project; returns python_plugin_unavailable when disabled. Arbitrary code execution boundary with NO security sandbox: scripts may modify assets, write files, or cause external side effects. Wraps execution in one Editor Undo transaction by default (undo_group=true), which does NOT guarantee full rollback. Disabled while PIE is active. Timeout or cancellation does NOT prove the script stopped.",
-    parameters: {
-      type: "object",
-      properties: {
-        project,
-        session: { type: "string" },
-        ...pythonExecSchema.properties
-      },
-      required: ["project", "session", "code"],
-      additionalProperties: false
-    },
-    output: reportOutput
-  },
-  {
-    name: "ue427_bridge",
-    effect: "write",
-    description: "Inspect or maintain the UE4.27 Editor bridge with per-action authorization: status (live Editor handshake), preflight (live runtime identity/capability check without disk checks), check (disk and Editor scope), verify (live compatibility check), prepare (cache only, Editor may stay open), or deploy (engine-wide shared plugin affecting all projects using this engine). Keep working when deployment is deferred. Recheck after affected Editors exit naturally. Status/preflight/check/verify never authorize prepare or deploy.",
-    parameters: {
-      type: "object",
-      properties: {
-        project,
-        action: { type: "string", enum: ["status", "preflight", "check", "verify", "prepare", "deploy"], default: "status" },
-        session: { type: "string", description: "Expected Editor session for preflight or Ops reload." },
-        reloadOps: { type: "boolean", description: "Activate a reviewed Ops pack in this session without replacing the kernel." },
-        candidateManifestSha256: { type: "string", pattern: "^[0-9a-f]{64}$", description: "Exact Ops candidate returned by prepare or check." },
-        approvedImports: { type: "object", additionalProperties: { type: "array", items: { type: "string" } }, description: "Reviewed full import lists by Ops domain." },
-        recoverTransactionId: { type: "string", description: "Commit OpsTrust for a verified activated_not_committed transaction. Never resubmits." },
-        expectedPluginPath: { type: "string", description: "Optional absolute plugin root for action=preflight path comparison." },
-        engineRoot: { type: "string", description: "Optional absolute UE4.27 engine root override for check/prepare/deploy." },
-        cacheRoot: { type: "string", description: "Optional absolute build cache directory for prepare/deploy." },
-        closeEditor: { type: "boolean", description: "Allow deploy to close the running Editor for this project." },
-        reopenEditor: { type: "boolean", description: "Allow deploy to reopen the project Editor after replacing the engine plugin." }
-      },
-      required: ["project"],
-      additionalProperties: false
-    },
-    output: jsonOutput
-  },
-  {
-    name: "ue427_build",
-    effect: "write",
-    description: "Plan, statically check, compile, or diagnose UE4.27 C++ builds: action=plan (read-only target/engine/Live Coding discovery), action=check (fast UE4.27 static C++ & Runtime module boundary preflight on project source), action=compile (project-locked UBT or native ILiveCodingModule build; refuses unsafe Hot Reload fallback; requires explicit closeEditor/reopenEditor to close a running Editor), or action=diagnose_log (offline structured first-causal-error extraction for UHT/UBT/MSVC/Clang/Linker/Cook/UAT/Gradle logs).",
-    parameters: buildToolSchema,
-    output: jsonOutput
-  }
-];
 
 // src/core/index.js
 function pythonExecution() {
@@ -30280,7 +30136,7 @@ function structure(content, describe2) {
     const args = { ...bindAction(input, opId3, "read"), content };
     if (!describe2) return read2(args, { opId: opId3, signal });
     const { params } = planRead(args);
-    const spec = OPERATIONS[opId3];
+    const spec = OPERATIONS2[opId3];
     const target2 = createRequest({ ...params, operation: spec.wireOperation });
     return executeLiveOperation({ opId: opId3, toolName: spec.mcpTool, request: target2, signal, ...describe2(target2) });
   };
@@ -30297,10 +30153,10 @@ function nativeQuery({ read: read2 }, input, options) {
   return read2(input, options);
 }
 function bridgeOperation({ bridge }, input, { opId: opId3, signal }) {
-  return bridge(bindAction(input, opId3), { signal, toolName: OPERATIONS[opId3].mcpTool });
+  return bridge(bindAction(input, opId3), { signal, toolName: OPERATIONS2[opId3].mcpTool });
 }
 function buildOperation({ build }, input, { opId: opId3, signal }) {
-  return build(bindAction(input, opId3), { signal, toolName: OPERATIONS[opId3].mcpTool });
+  return build(bindAction(input, opId3), { signal, toolName: OPERATIONS2[opId3].mcpTool });
 }
 function inventoryOperation({ inventory }, input, { opId: opId3, signal }) {
   const { action, ...args } = bindAction(input, opId3);
@@ -30308,14 +30164,14 @@ function inventoryOperation({ inventory }, input, { opId: opId3, signal }) {
 }
 function liveOperation(describe2, { action, payload } = {}) {
   return ({ executeLiveOperation }, input, { opId: opId3, signal }) => {
-    const spec = OPERATIONS[opId3];
+    const spec = OPERATIONS2[opId3];
     if (Object.hasOwn(input, "operation")) throw new TypeError("Unexpected operation argument");
     const bound = bindAction(input, opId3, action);
     const operation2 = spec.wireOperation;
     let request;
     if (payload) {
-      const { project: project2, session, ...params } = bound;
-      request = createRequest({ project: project2, session, operation: operation2, [payload]: params });
+      const { project: project2, session: session2, ...params } = bound;
+      request = createRequest({ project: project2, session: session2, operation: operation2, [payload]: params });
     } else {
       const { action: _action, ...params } = bound;
       request = createRequest({ operation: operation2, ...params });
@@ -30387,21 +30243,29 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
   async function maintain(args, { signal, toolName }) {
     args = snapshot(args);
     if (!args || typeof args !== "object" || Array.isArray(args)) throw new TypeError("invalid maintenance arguments");
-    for (const key5 of Object.keys(args)) {
-      if (!["project", "action", "engineRoot", "cacheRoot", "closeEditor", "reopenEditor", "enableProject", ...opsArgs].includes(key5)) throw new TypeError(`Unsupported argument: ${key5}`);
-    }
-    validateOpsArgs(args);
+    const ALLOWED_BRIDGE_KEYS = Object.freeze({
+      verify: /* @__PURE__ */ new Set(["project", "action"]),
+      check: /* @__PURE__ */ new Set(["project", "action", "engineRoot", "cacheRoot"]),
+      prepare: /* @__PURE__ */ new Set(["project", "action", "engineRoot", "cacheRoot"]),
+      deploy: /* @__PURE__ */ new Set(["project", "action", "engineRoot", "cacheRoot", "reopenEditor", "enableProject", ...opsArgs])
+    });
     const action = args.action ?? "check";
     let error2;
     if (!["check", "prepare", "deploy", "verify"].includes(action)) error2 = "action must be check, prepare, deploy, or verify";
-    else if (!isStrictAbsolute(args.project, { rejectC1: true }) || path18.extname(args.project).toLowerCase() !== ".uproject") error2 = "project must be an absolute .uproject path";
-    else for (const key5 of ["engineRoot", "cacheRoot"]) {
+    else {
+      validateOpsArgs(args);
+      for (const key5 of Object.keys(args)) {
+        if (!ALLOWED_BRIDGE_KEYS[action].has(key5)) throw new TypeError(`Unsupported argument: ${key5}`);
+      }
+    }
+    if (!error2 && (!isStrictAbsolute(args.project, { rejectC1: true }) || path18.extname(args.project).toLowerCase() !== ".uproject")) error2 = "project must be an absolute .uproject path";
+    if (!error2) for (const key5 of ["engineRoot", "cacheRoot"]) {
       if (args[key5] !== void 0 && !isStrictAbsolute(args[key5], { rejectC1: true })) {
         error2 = key5 + " must be absolute";
         break;
       }
     }
-    if (!error2) for (const key5 of ["closeEditor", "reopenEditor", "enableProject"]) {
+    if (!error2) for (const key5 of ["reopenEditor", "enableProject"]) {
       if (args[key5] !== void 0 && typeof args[key5] !== "boolean") {
         error2 = key5 + " must be boolean";
         break;
@@ -30418,6 +30282,10 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
     const approve = (reason, step, viewOnly = false, request) => {
       if (step === "ops_reload" && (!args.reloadOps || request?.project !== args.project || request?.session !== args.session || request?.manifestSha256 !== args.candidateManifestSha256 || viewOnly))
         throw Object.assign(new Error("Ops reload identity mismatch"), { code: CODES.approvalDenied });
+      if (step === "enable_project" && args.enableProject !== true)
+        throw Object.assign(new Error("enableProject=true is required to modify the project descriptor"), { code: CODES.approvalDenied });
+      if (step === "reopen" && args.reopenEditor !== true)
+        throw Object.assign(new Error("reopenEditor=true is required to reopen the Editor"), { code: CODES.approvalDenied });
       if (typeof step !== "string" || !ALLOWED_BRIDGE_STEPS[action]?.has(step)) {
         throw Object.assign(new Error(`Invalid bridge approval step ${JSON.stringify(step)} for action ${action}`), { code: CODES.approvalDenied });
       }
@@ -30452,8 +30320,7 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
         nextAction: compatible ? "inspect" : "check"
       };
     }
-    const { enableProject: _enableProject, ...bridgeArgs } = args;
-    return manageBridge2(bridgeArgs, { signal, approve, editorRequest: editorRequest2, approvalBase, writeOpsGrant });
+    return manageBridge2(args, { signal, approve, editorRequest: editorRequest2, approvalBase, writeOpsGrant });
   }
   async function runStatus(args, { signal }) {
     const request = statusRequest(args.project);
@@ -30513,7 +30380,7 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
     const { report: live } = await editorRequest2(statusRequest(request.project, request.session), { signal });
     assertOpsDomainActive(live, request);
     if (!isCompatibleBridge(live) || live.session !== request.session || !capabilities.every((capability2) => live.capabilities.includes(capability2))) {
-      fail8(CODES.runtimeMismatch, mismatchMessage);
+      fail(CODES.runtimeMismatch, mismatchMessage);
     }
     if (signal?.aborted) throw Object.assign(new Error(cancelMessage), { code: CODES.cancelled });
     return editorRequest2(request, { signal });
@@ -30562,7 +30429,7 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
     return executeRead(plan, { readReceipt, prepareQuery: resolveQuery, async acquire(request) {
       const id = plan.native ? "load.blueprint_structure" : "native.query";
       if (opId3 !== id) throw new TypeError("Read plan conflicts with the requested domain operation");
-      const toolName = OPERATIONS[id].mcpTool;
+      const toolName = OPERATIONS2[id].mcpTool;
       await authorize({
         opId: id,
         toolName,
@@ -30587,7 +30454,7 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
   }
   const domain2 = { read: read2, inventory, build, bridge, executeLiveOperation };
   async function run2(opId3, args, { signal } = {}) {
-    if (typeof opId3 !== "string" || !Object.hasOwn(CORE_HANDLERS, opId3) || OPERATIONS[opId3]?.layer !== "core") {
+    if (typeof opId3 !== "string" || !Object.hasOwn(CORE_HANDLERS, opId3) || OPERATIONS2[opId3]?.layer !== "core") {
       throw new TypeError(`Unsupported domain operation: ${String(opId3)}`);
     }
     let depth = 32;
@@ -30599,13 +30466,75 @@ function createUE427Service({ editorRequest: editorRequest2 = editorRequest, man
     }
     const input = snapshot(args, 0, "operation arguments", depth);
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Expected operation arguments object");
-    if (OPERATIONS[opId3].requiresSession && (typeof input.session !== "string" || !input.session.trim())) {
+    if (OPERATIONS2[opId3].requiresSession && (typeof input.session !== "string" || !input.session.trim())) {
       throw new TypeError(`${opId3} requires a non-empty session`);
     }
     return CORE_HANDLERS[opId3](domain2, input, { opId: opId3, signal });
   }
   return { run: run2 };
 }
+
+// src/core/tools.js
+var project = Object.freeze({ type: "string", description: "Absolute path to the active local .uproject." });
+var session = Object.freeze({ type: "string" });
+var coreParameterSchemas = Object.freeze({
+  search: Object.freeze({
+    project,
+    session,
+    packagePath: { type: "string" },
+    recursive: { type: "boolean" },
+    asset: { type: "string" },
+    graph: { oneOf: [{ type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false }, { type: "object", properties: { guid: { type: "string" } }, required: ["guid"], additionalProperties: false }] },
+    owner: { type: "string", description: "Optional exact reflected class path for action=graph." },
+    query: { type: "string", maxLength: 100 },
+    limit: { type: "integer", minimum: 1, maximum: 100 },
+    roots: { type: "array", minItems: 1, maxItems: INVENTORY_LIMITS.maxRoots, items: { type: "object", properties: { directory: { type: "string" }, mountPath: { type: "string" } }, required: ["directory", "mountPath"], additionalProperties: false } },
+    receipts: { type: "array", maxItems: INVENTORY_LIMITS.maxReceipts, items: { type: "object", properties: { receiptPath: { type: "string" }, asset: { type: "string" }, session: { type: "string" }, build: { type: "string" }, requestId: { type: "string" }, view: { type: "string", enum: ["full", "defaults", "data", "material", "world", "niagara", "properties"] }, source: readParameters.properties.source }, required: ["receiptPath", "asset", "session", "build", "requestId", "view"], additionalProperties: false } },
+    maxDepth: { type: "integer", minimum: 1, maximum: INVENTORY_LIMITS.maxDepth },
+    maxEntries: { type: "integer", minimum: 1, maximum: INVENTORY_LIMITS.maxEntries },
+    maxCandidates: { type: "integer", minimum: 1, maximum: INVENTORY_LIMITS.maxCandidates },
+    maxOutputBytes: { type: "integer", minimum: INVENTORY_LIMITS.minOutputBytes, maximum: INVENTORY_LIMITS.maxOutputBytesCap }
+  }),
+  read: readCatalogParameters,
+  inspect_runtime: Object.freeze({
+    project,
+    session,
+    ...runtimeInspectSchema.properties
+  }),
+  edit: Object.freeze({
+    project,
+    session,
+    asset: { type: "string", description: "Target asset long package path." },
+    parentClass: { type: "string" },
+    kind: { type: "string", enum: ["blueprint", "widget_blueprint"], default: "blueprint" },
+    batch: batchParameters,
+    packages: { type: "array", minItems: 1, maxItems: 64, items: { type: "string", minLength: 7, maxLength: 512 }, description: "Explicit /Game/... long package paths to save (no blind save_all)." }
+  }),
+  play: Object.freeze({
+    project,
+    session,
+    ...playControlSchema.properties
+  }),
+  python: Object.freeze({
+    project,
+    session,
+    ...pythonExecSchema.properties
+  }),
+  pythonDescription: "Optional in-editor Python execution via IPythonScriptPlugin::ExecPythonCommandEx. Requires PythonScriptPlugin to be enabled in the target project; returns python_plugin_unavailable when disabled. Arbitrary code execution boundary with NO security sandbox: scripts may modify assets, write files, or cause external side effects. Wraps execution in one Editor Undo transaction by default (undo_group=true), which does NOT guarantee full rollback. Disabled while PIE is active. Timeout or cancellation does NOT prove the script stopped.",
+  bridge: Object.freeze({
+    project,
+    session: { type: "string", description: "Expected Editor session for preflight or Ops reload." },
+    reloadOps: { type: "boolean", description: "Activate a reviewed Ops pack in this session without replacing the kernel." },
+    candidateManifestSha256: { type: "string", pattern: "^[0-9a-f]{64}$", description: "Exact Ops candidate returned by prepare or check." },
+    approvedImports: { type: "object", additionalProperties: { type: "array", items: { type: "string" } }, description: "Reviewed full import lists by Ops domain." },
+    recoverTransactionId: { type: "string", description: "Commit OpsTrust for a verified activated_not_committed transaction. Never resubmits." },
+    expectedPluginPath: { type: "string", description: "Optional absolute plugin root for action=preflight path comparison." },
+    engineRoot: { type: "string", description: "Optional absolute UE4.27 engine root override for check/prepare/deploy." },
+    cacheRoot: { type: "string", description: "Optional absolute build cache directory for prepare/deploy." },
+    reopenEditor: { type: "boolean", description: "Allow deploy to reopen the project Editor after replacing the engine plugin." }
+  }),
+  build: buildToolSchema.properties
+});
 
 // mcp/ue427/host-grant.mjs
 import { mkdir as mkdir5, unlink as unlink2 } from "node:fs/promises";
@@ -30619,11 +30548,11 @@ async function writeGrant(base, grant, signal, kind = "query") {
   }
   resolveLocal(grant.project);
   if (kind === "ops") {
-    const { project: project2, session, requestId, transactionId, epoch, expectedRuntimeManifestSha256, candidateManifestSha256, approvedImports } = grant;
+    const { project: project2, session: session2, requestId, transactionId, epoch, expectedRuntimeManifestSha256, candidateManifestSha256, approvedImports } = grant;
     if (!isUuid(transactionId) || !isEpoch(epoch) || !isSha(candidateManifestSha256) || !(expectedRuntimeManifestSha256 === "" || isSha(expectedRuntimeManifestSha256))) throw new TypeError("Invalid Ops grant");
     grant = {
       project: project2,
-      session,
+      session: session2,
       requestId,
       transactionId,
       epoch,
@@ -30667,15 +30596,15 @@ import { dirname as dirname7, join as join8, relative as relative3, resolve as r
 function parseManifest(text40) {
   return parseStrictJson(text40, { maxBytes: 1024 * 1024, maxDepth: 32, label: "Query manifest" });
 }
-function sessionQueryRoot(project2, session) {
-  return sessionModuleRoot(project2, session, "Queries");
+function sessionQueryRoot(project2, session2) {
+  return sessionModuleRoot(project2, session2, "Queries");
 }
-function sessionModuleRoot(project2, session, folder) {
-  if (!project2 || typeof session !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session)) return;
-  return join8(dirname7(resolveLocal(project2)), "Saved", "UE427EditorBridge", folder, session);
+function sessionModuleRoot(project2, session2, folder) {
+  if (!project2 || typeof session2 !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(session2)) return;
+  return join8(dirname7(resolveLocal(project2)), "Saved", "UE427EditorBridge", folder, session2);
 }
-function queryResolver(options, session, project2, onSession) {
-  const sessionRoot = !options.manifest && sessionQueryRoot(project2, session);
+function queryResolver(options, session2, project2, onSession) {
+  const sessionRoot = !options.manifest && sessionQueryRoot(project2, session2);
   if (!options.manifest && !sessionRoot) return createQueryArtifactResolver();
   return async (plan, { signal }) => {
     let entry2, manifestSha256, engineBuildId;
@@ -30696,7 +30625,7 @@ function queryResolver(options, session, project2, onSession) {
       } });
       const artifact = await resolver(plan, { signal });
       if (sessionRoot && relative3(join8(sessionRoot, artifact.sha256 + ".dll"), artifact.path)) throw new Error("Unexpected session DLL path");
-      if (entry2.session !== session || !/^4\.27\.\d+[^|]*\|.+$/.test(entry2.engine)) throw new Error("Query session or engine mismatch");
+      if (entry2.session !== session2 || !/^4\.27\.\d+[^|]*\|.+$/.test(entry2.engine)) throw new Error("Query session or engine mismatch");
       if (!Number.isInteger(entry2.maxOutputBytes) || entry2.maxOutputBytes < 1024 || entry2.maxOutputBytes > 16777216 || !(typeof entry2.maxDurationMs === "number" && entry2.maxDurationMs >= 1 && entry2.maxDurationMs <= 3e4) || !Array.isArray(entry2.approvedImports) || !entry2.approvedImports.every((name6) => typeof name6 === "string" && name6)) {
         throw new Error("Invalid query budget or imports");
       }
@@ -30729,9 +30658,9 @@ function checkCandidate(candidate) {
     throw new TypeError("Expected verified build evidence from prepare:query");
   }
 }
-async function planCandidate({ project: project2, session, candidate, replace = false, plan, signal }, request = editorRequest) {
+async function planCandidate({ project: project2, session: session2, candidate, replace = false, plan, signal }, request = editorRequest) {
   project2 = await projectPath(project2);
-  const root = sessionQueryRoot(project2, session);
+  const root = sessionQueryRoot(project2, session2);
   if (!root) throw new TypeError("Specify the active Editor session GUID");
   if (!isStrictAbsolute(candidate)) throw new TypeError("Expected an absolute query candidate JSON path");
   const evidence = parseManifest(utf8(await readBytes(await localPath(candidate), manifestLimit, signal)));
@@ -30742,9 +30671,9 @@ async function planCandidate({ project: project2, session, candidate, replace = 
   const sourcePath = await localPath(evidence.path);
   const image = await readBytes(sourcePath, imageLimit, signal);
   if (!image.length || digest2(image) !== sha2563) throw new Error("Candidate DLL digest mismatch");
-  const { report } = await request(createRequest({ operation: "status", project: project2, session }), { signal });
+  const { report } = await request(createRequest({ operation: "status", project: project2, session: session2 }), { signal });
   const trust = report.query_trust;
-  if (report.status !== "ready" || report.session !== session || report.build_id !== bridge || !report.capabilities?.includes("cpp_query_v1") || trust?.version !== "ue427-session-query-v2" || !engineBuildId || trust.engineBuildId !== engineBuildId || !isStrictAbsolute(trust.root) || relative4(resolveLocal(trust.root), root) || !/^4\.27\.\d+[^|]*\|.+$/.test(trust.engine) || !trust.engine.startsWith(evidence.engineVersion + "-")) {
+  if (report.status !== "ready" || report.session !== session2 || report.build_id !== bridge || !report.capabilities?.includes("cpp_query_v1") || trust?.version !== "ue427-session-query-v2" || !engineBuildId || trust.engineBuildId !== engineBuildId || !isStrictAbsolute(trust.root) || relative4(resolveLocal(trust.root), root) || !/^4\.27\.\d+[^|]*\|.+$/.test(trust.engine) || !trust.engine.startsWith(evidence.engineVersion + "-")) {
     throw Object.assign(new Error("Session query trust unavailable or runtime mismatch. Verify the loaded bridge and engine before staging."), { code: "runtime_mismatch" });
   }
   await localPath(root, void 0, { allowMissing: true });
@@ -30754,7 +30683,7 @@ async function planCandidate({ project: project2, session, candidate, replace = 
     recipeId,
     queryHash,
     bridge,
-    session,
+    session: session2,
     engine: trust.engine,
     toolchain,
     policy,
@@ -30895,16 +30824,16 @@ function deny(message) {
   throw Object.assign(new Error(message), { code: "approval_denied" });
 }
 function sessionQueries(args, options) {
-  const { project: project2, session } = args;
+  const { project: project2, session: session2 } = args;
   const send = options.editorRequest ?? editorRequest;
-  const root = sessionQueryRoot(project2, session);
+  const root = sessionQueryRoot(project2, session2);
   let offer;
-  const resolve10 = queryResolver(options, session, project2, (value2) => {
+  const resolve10 = queryResolver(options, session2, project2, (value2) => {
     offer = value2;
   });
   async function prepareQuery(plan, { signal }) {
     if (!options.queryCandidate) return resolve10(plan, { signal });
-    offer = await planCandidate({ project: project2, session, plan, candidate: options.queryCandidate, replace: true, signal }, send);
+    offer = await planCandidate({ project: project2, session: session2, plan, candidate: options.queryCandidate, replace: true, signal }, send);
     return queryArtifact(Object.fromEntries(["path", "sha256", "engine", "bridge", "toolchain", "policy"].map((key5) => [key5, offer.entry[key5]])));
   }
   async function editorRequest2(request, context) {
@@ -30912,17 +30841,17 @@ function sessionQueries(args, options) {
     const { signal, queryRuntime } = context;
     const { entry: entry2, manifestSha256, engineBuildId } = offer;
     const { queryHash, recipeId } = entry2;
-    const status = async () => (await send(createRequest({ operation: "status", project: project2, session }), { signal })).report;
+    const status = async () => (await send(createRequest({ operation: "status", project: project2, session: session2 }), { signal })).report;
     function verify(report) {
       const trust = report?.query_trust;
-      if (report?.status !== "ready" || report.session !== session || report.build_id !== entry2.bridge || trust?.version !== "ue427-session-query-v2" || !/^[0-9a-f]{32}$/i.test(trust.epoch) || !engineBuildId || trust.engineBuildId !== engineBuildId || trust.engine !== entry2.engine || !trust.pins || typeof trust.pins !== "object" || Array.isArray(trust.pins) || !isStrictAbsolute(trust.root) || relative6(resolveLocal(trust.root), root)) {
+      if (report?.status !== "ready" || report.session !== session2 || report.build_id !== entry2.bridge || trust?.version !== "ue427-session-query-v2" || !/^[0-9a-f]{32}$/i.test(trust.epoch) || !engineBuildId || trust.engineBuildId !== engineBuildId || trust.engine !== entry2.engine || !trust.pins || typeof trust.pins !== "object" || Array.isArray(trust.pins) || !isStrictAbsolute(trust.root) || relative6(resolveLocal(trust.root), root)) {
         deny("Session query trust unavailable. Check the Editor session and query_trust version before loading native code.");
       }
       return { epoch: trust.epoch, previousPin: trust.pins[queryHash] ?? "" };
     }
     async function stagedPin() {
       let pin3;
-      await queryResolver(options, session, project2, (value2) => {
+      await queryResolver(options, session2, project2, (value2) => {
         pin3 = value2.manifestSha256;
       })({ recipeId, queryHash }, { signal });
       signal?.throwIfAborted();
@@ -30964,7 +30893,7 @@ function sessionQueries(args, options) {
       if (await stagedPin() !== manifestSha256) deny("Query manifest changed during staging.");
       return send(request, { ...context, beforeQueryPublish: (requestId) => writeGrant(
         base,
-        { ...initial, project: project2, session, queryHash, manifestSha256, requestId },
+        { ...initial, project: project2, session: session2, queryHash, manifestSha256, requestId },
         signal
       ) });
     }
@@ -31000,9 +30929,9 @@ function actionInput(args) {
   if (Buffer.byteLength(input) > 8192) throw new RangeError("Native action input exceeds 8 KiB");
   return input;
 }
-function verifyRuntime(report, session, root, slot) {
+function verifyRuntime(report, session2, root, slot) {
   const trust = report?.action_trust;
-  if (!isCompatibleBridge(report, "native_action") || report.session !== session || assessRuntimeIdentity(report, { pluginPath: report.runtime_identity?.plugin_root }).state !== "matched" || trust?.version !== ACTION_VERSION || !/^[0-9a-f]{32}$/i.test(trust.epoch) || !trust.engineBuildId || !/^4\.27\.\d+[^|]*\|.+$/.test(trust.engine) || !isStrictAbsolute(trust.root) || relative7(resolveLocal(trust.root), root) || !trust.pins || typeof trust.pins !== "object" || Array.isArray(trust.pins)) {
+  if (!isCompatibleBridge(report, "native_action") || report.session !== session2 || assessRuntimeIdentity(report, { pluginPath: report.runtime_identity?.plugin_root }).state !== "matched" || trust?.version !== ACTION_VERSION || !/^[0-9a-f]{32}$/i.test(trust.epoch) || !trust.engineBuildId || !/^4\.27\.\d+[^|]*\|.+$/.test(trust.engine) || !isStrictAbsolute(trust.root) || relative7(resolveLocal(trust.root), root) || !trust.pins || typeof trust.pins !== "object" || Array.isArray(trust.pins)) {
     throw Object.assign(new Error("Verify the loaded bridge, action_trust and Editor session before running native actions"), { code: "runtime_mismatch" });
   }
   const previousPin = trust.pins[slot] ?? "";
@@ -31011,7 +30940,7 @@ function verifyRuntime(report, session, root, slot) {
   return { epoch: trust.epoch, previousPin, engine: trust.engine, engineBuildId: trust.engineBuildId };
 }
 async function planAction(root, args, runtime, signal) {
-  const { slot, session, actionCandidate } = args;
+  const { slot, session: session2, actionCandidate } = args;
   const { engine, engineBuildId, previousPin } = runtime;
   const adding = actionCandidate !== void 0;
   if (!adding && !previousPin) deny2("No active pin. Supply actionCandidate from prepare:action to stage and execute this native action.");
@@ -31021,8 +30950,8 @@ async function planAction(root, args, runtime, signal) {
   if (!adding && digest3(bytes6) !== previousPin) deny2("Pinned action manifest changed");
   const record3 = parseManifest(utf8(bytes6));
   const { version: version2, bridge, sha256: sha2563, toolchain, imports, sourceSha256, codeSha256 } = record3;
-  if (version2 !== ACTION_VERSION || bridge !== BUILD_ID || record3.slot !== slot || record3.engineBuildId !== engineBuildId || ![sha2563, sourceSha256, codeSha256].every(hash4) || typeof toolchain !== "string" || !toolchain.trim() || toolchain.length > 4096 || !Array.isArray(imports) || !imports.length || imports.length > 4096 || !imports.every((name6) => typeof name6 === "string" && /^[\w.-]{1,255}\.dll$/i.test(name6)) || (adding ? record3.status !== "compiled" || record3.entry !== "UE427ActionRun" || record3.machine !== "x64" || record3.delayImports !== false || !engine.startsWith(record3.engineVersion + "-") || typeof record3.path !== "string" || !record3.path.toLowerCase().endsWith(".dll") : record3.session !== session || record3.engine !== engine)) throw new TypeError("Action evidence or runtime mismatch");
-  const data2 = JSON.stringify({ version: version2, slot, session, engine, engineBuildId, bridge, sha256: sha2563, toolchain, imports, sourceSha256, codeSha256 });
+  if (version2 !== ACTION_VERSION || bridge !== BUILD_ID || record3.slot !== slot || record3.engineBuildId !== engineBuildId || ![sha2563, sourceSha256, codeSha256].every(hash4) || typeof toolchain !== "string" || !toolchain.trim() || toolchain.length > 4096 || !Array.isArray(imports) || !imports.length || imports.length > 4096 || !imports.every((name6) => typeof name6 === "string" && /^[\w.-]{1,255}\.dll$/i.test(name6)) || (adding ? record3.status !== "compiled" || record3.entry !== "UE427ActionRun" || record3.machine !== "x64" || record3.delayImports !== false || !engine.startsWith(record3.engineVersion + "-") || typeof record3.path !== "string" || !record3.path.toLowerCase().endsWith(".dll") : record3.session !== session2 || record3.engine !== engine)) throw new TypeError("Action evidence or runtime mismatch");
+  const data2 = JSON.stringify({ version: version2, slot, session: session2, engine, engineBuildId, bridge, sha256: sha2563, toolchain, imports, sourceSha256, codeSha256 });
   const manifest = digest3(data2);
   if (!adding && manifest !== previousPin) deny2("Noncanonical action manifest");
   const dll = join10(root, sha2563 + ".dll");
@@ -31044,18 +30973,18 @@ async function planAction(root, args, runtime, signal) {
   return { stage, manifest, sha256: sha2563 };
 }
 async function executeAction(args, signal, options) {
-  const { project: project2, session, slot } = args;
-  const root = sessionModuleRoot(project2, session, "Actions");
+  const { project: project2, session: session2, slot } = args;
+  const root = sessionModuleRoot(project2, session2, "Actions");
   if (!root) throw new TypeError("Specify the active session GUID");
   const input = actionInput(args);
   const base = options.approvalBase ?? process.env.LOCALAPPDATA;
   if (!base) deny2("Native actions require a local approval directory");
   const send = options.editorRequest ?? editorRequest;
-  const status = async () => verifyRuntime((await send(createRequest({ operation: "status", project: project2, session }), { signal })).report, session, root, slot);
+  const status = async () => verifyRuntime((await send(createRequest({ operation: "status", project: project2, session: session2 }), { signal })).report, session2, root, slot);
   const initial = await status();
   const { previousPin, epoch } = initial;
   const { stage, manifest, sha256: sha2563 } = await planAction(root, args, initial, signal);
-  const request = createRequest({ operation: "native_action", project: project2, session, slot, input, manifest, sha256: sha2563 });
+  const request = createRequest({ operation: "native_action", project: project2, session: session2, slot, input, manifest, sha256: sha2563 });
   const fresh = await status();
   if (Object.keys(initial).some((key5) => initial[key5] !== fresh[key5])) deny2("Session or action pin changed during staging");
   await stage();
@@ -31064,7 +30993,7 @@ async function executeAction(args, signal, options) {
   return send(request, { signal, beforeActionPublish(requestId) {
     if (issued) deny2("Native action already published");
     issued = true;
-    return writeGrant(base, { project: project2, session, requestId, epoch, previousPin, slot, manifest, input }, signal, "action");
+    return writeGrant(base, { project: project2, session: session2, requestId, epoch, previousPin, slot, manifest, input }, signal, "action");
   } });
 }
 
@@ -31944,7 +31873,6 @@ function formatResult(context, status, result, maxBytes = 1048576, media = []) {
 }
 
 // mcp/ue427/run.mjs
-var core = new Map(rawToolDefinitions.map((def) => [def.name, def]));
 var string4 = { type: "string" };
 var integer5 = { type: "integer" };
 var projectProp = (description) => ({ type: "string", description });
@@ -31953,19 +31881,20 @@ var structureContents = ["blueprint.structure", "data.structure", "material.stru
 var loadContents = [...structureContents, "graph"];
 var nativeQueryContents = Object.keys(contents).filter((id) => !contents[id].disabled && !contents[id].native && !contents[id].analysis);
 var nativeQueryRecipes = Object.keys(recipes).filter((id) => recipes[id].executor === "cpp_module");
-var searchProps = core.get("ue427_search").parameters.properties;
-var readProps = core.get("ue427_read").parameters.properties;
-var inspectProps = core.get("ue427_inspect_runtime").parameters.properties;
-var editProps = core.get("ue427_edit").parameters.properties;
-var playProps = core.get("ue427_play").parameters.properties;
-var pythonProps = core.get("ue427_python").parameters.properties;
-var bridgeProps = core.get("ue427_bridge").parameters.properties;
-var buildProps = core.get("ue427_build").parameters.properties;
+var searchProps = coreParameterSchemas.search;
+var readProps = coreParameterSchemas.read;
+var inspectProps = coreParameterSchemas.inspect_runtime;
+var editProps = coreParameterSchemas.edit;
+var playProps = coreParameterSchemas.play;
+var pythonProps = coreParameterSchemas.python;
+var bridgeProps = coreParameterSchemas.bridge;
+var buildProps = coreParameterSchemas.build;
+var buildPlanKeys = BUILD_ACTION_ARGS.plan.filter((key5) => !["action", "project"].includes(key5));
 var rawMcpToolDefinitions = [
   // 7 read-only / offline observation tools
   {
     name: "ue427_read",
-    description: "Pure offline UE4.27 read catalog discovery (action=discover without target), edit schema lookup (editAction/op), offline edit/query preflight (validate_edit/validate_query), and historical receipt expansion/analysis/projection (source). Does not access the Editor or execute native DLLs. Use ue427_load for fixed structure reads and ue427_native mode=query for live resident queries.",
+    description: "Pure offline UE4.27 read catalog discovery (action=discover without target), edit schema lookup (editAction/op), offline edit/query preflight (validate_edit/validate_query), and historical receipt expansion/analysis/projection (source). Does not access the Editor or execute native DLLs. Use ue427_load for fixed structure reads and ue427_native mode=query for live resident queries. Registry and StaticMesh live reads remain disabled.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -32043,20 +31972,32 @@ var rawMcpToolDefinitions = [
   },
   {
     name: "ue427_build",
-    description: "Read-only UE4.27 build helpers: action=plan (offline target/engine/Live Coding discovery), action=check (fast static C++ and Runtime module boundary preflight on project source), or action=diagnose_log (offline structured first-causal-error extraction for UHT/UBT/MSVC/Clang/Linker/Cook/UAT/Gradle logs). Use ue427_compile to run a build.",
+    description: "Read-only UE4.27 build helpers. Use action=plan for offline target, engine and local Editor process discovery. It rejects session and does not query Live Coding status. Use action=check with project only for static C++ and Runtime module checks. Use action=diagnose_log with logPath only to extract the first causal error from UHT/UBT/MSVC/Clang/Linker/Cook/UAT/Gradle logs. Run builds with ue427_compile.",
     parameters: {
       type: "object",
       additionalProperties: false,
       required: ["action"],
       properties: {
-        ...pick2(buildProps, ["project", "target", "platform", "configuration", "mode", "headerChanged", "skipStaticCheck", "closeEditor", "reopenEditor", "engineRoot", "logPath", "timeoutMs"]),
+        ...pick2(buildProps, ["project", ...buildPlanKeys, "logPath"]),
         action: { type: "string", enum: ["plan", "check", "diagnose_log"], default: "plan" },
         project: projectProp("Absolute local .uproject path (required for plan and check)."),
         engineRoot: { ...structuredClone(buildProps.engineRoot), description: "Optional absolute UE4.27 engine root override. Applies to plan. Defaults to UE427_ROOT when configured, else EngineAssociation registry lookup." }
       },
       if: { required: ["action"], properties: { action: { const: "diagnose_log" } } },
-      then: { required: ["logPath"] },
-      else: { required: ["project"] }
+      then: {
+        required: ["logPath"],
+        not: { anyOf: ["project", ...buildPlanKeys].map((key5) => ({ required: [key5] })) }
+      },
+      else: {
+        required: ["project"],
+        not: { required: ["logPath"] }
+      },
+      allOf: [
+        {
+          if: { required: ["action"], properties: { action: { const: "check" } } },
+          then: { not: { anyOf: buildPlanKeys.map((key5) => ({ required: [key5] })) } }
+        }
+      ]
     }
   },
   {
@@ -32098,7 +32039,7 @@ var rawMcpToolDefinitions = [
   // 9 side-effect / loading / execution tools (truthful annotations; configure personal allowlists in host)
   {
     name: "ue427_load",
-    description: "Load-capable fixed native UE4.27 inspections: blueprint.structure, data.structure, material.structure, and Blueprint graph discovery (content=graph). May load targets/dependencies and trigger PostLoad, compilation, or plugin callbacks. Does not save assets or execute dynamic native query DLLs.",
+    description: "Load-capable fixed native UE4.27 inspections: blueprint.structure, data.structure, material.structure, and Blueprint graph discovery (content=graph). May load targets/dependencies and trigger PostLoad, compilation, or plugin callbacks. Requires load authorization even for resident assets. Does not save assets or execute dynamic native query DLLs.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -32230,7 +32171,7 @@ var rawMcpToolDefinitions = [
   },
   {
     name: "ue427_python",
-    description: core.get("ue427_python").description,
+    description: coreParameterSchemas.pythonDescription,
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -32287,7 +32228,6 @@ function routeRequest(name6, rawArgs, options) {
   switch (name6) {
     case "ue427_read": {
       rejectKeys(args, ["queryCandidate", "asset", "row", "name", "kind", "association", "index"], "ue427_read");
-      if (args.recipe === "blueprint.structure" && args.content === void 0) args.content = args.recipe;
       if (!isOfflineRead(args)) {
         throw new TypeError("ue427_read only supports offline discovery, receipt expansion, validate_edit and validate_query. Use ue427_load for structure reads or ue427_native mode=query for live resident queries.");
       }
@@ -32325,6 +32265,10 @@ function routeRequest(name6, rawArgs, options) {
       args.action ??= "plan";
       if (!["plan", "check", "diagnose_log"].includes(args.action)) {
         throw new TypeError("ue427_build only accepts plan, check or diagnose_log. Use ue427_compile to compile.");
+      }
+      const allowed = BUILD_ACTION_ARGS[args.action];
+      for (const key5 of Object.keys(args)) {
+        if (!allowed.includes(key5)) throw new TypeError(`ue427_build action=${args.action} does not accept ${key5}`);
       }
       return { kind: "local_build", group: "build", opId: `build.${args.action}`, args, options: nextOptions };
     }
@@ -32395,7 +32339,7 @@ function routeRequest(name6, rawArgs, options) {
       validateOpsArgs(args);
       if ((args.reloadOps || args.recoverTransactionId) && options.ipc !== true)
         throw Object.assign(new Error("Ops activation and recovery require IPC"), { code: "approval_denied" });
-      if (args.closeEditor) throw new TypeError("Bridge deployment cannot close Editors");
+      if (args.closeEditor !== void 0) throw new TypeError("Bridge deployment cannot close Editors");
       if (args.action === "prepare") {
         rejectKeys(args, ["reopenEditor", "enableProject"], "ue427_bridge_maintain action=prepare");
       }
@@ -32507,11 +32451,9 @@ async function execute(route, signal) {
   const root = options.receiptRoot ?? (args.project ? dirname10(args.project) : options.root);
   if (kind === "performance") return performance(args, options.root, signal);
   if (route.opId === "build.diagnose_log") {
-    if (Object.keys(args).some((key5) => !["logPath", "action"].includes(key5))) throw new TypeError("diagnose_log only accepts logPath");
     args.logPath = await localPath(args.logPath, options.root);
     if (!(await stat3(args.logPath)).isFile()) throw new TypeError("Expected a regular build log file");
   }
-  if (route.opId === "build.plan" && args.session !== void 0) throw new TypeError("Offline plan does not accept a session");
   if (kind === "offline" || kind === "local_build") {
     const io = kind === "offline" && (args.source || group === "search") ? offlineIO(root) : {};
     const policy = { authorize: (req) => kind === "local_build" && req.opId === route.opId && req.viewOnly === true, assertWritable: () => false };
@@ -32609,7 +32551,7 @@ async function callTool(name6, input, options = {}) {
 }
 
 // mcp/server.mjs
-var SERVER_VERSION = "2.5.1" ? "2.5.1" : "0.0.0-dev";
+var SERVER_VERSION = "2.5.2" ? "2.5.2" : "0.0.0-dev";
 var { UE427_ROOT, UE427_IPC, UE427_MANIFEST, UE427_ARTIFACT_ROOT } = process.env;
 var engineRoot;
 if (UE427_ROOT !== void 0 && UE427_ROOT !== "") {
