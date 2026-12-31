@@ -10,7 +10,81 @@ import { createServer } from 'node:http';
 import { summarize } from '../../src/presentation.mjs';
 import { createRequest, statusRequest, withSession, isRequest } from '../../src/request.mjs';
 import { MAX_MODEL_BYTES, MAX_REQUEST_BYTES, operationEffect } from '../../src/contract/wire.mjs';
+import { QUERY_VERSION, queryEcho } from '../../src/reading/query-contract.mjs';
+import { OPS_DOMAINS } from '../../src/ops/ops-contract.mjs';
+import { queryArtifact } from '../fixtures/query-envelope.mjs';
 import { BUILD_ID } from '../fixtures/support.mjs';
+
+function makeQueryRequest(project, { session = 'session-A', asset = '/Game/A', recipeId = 'properties', parameters } = {}) {
+  return createRequest({
+    operation: 'query', view: 'query', project, asset, session,
+    query: { version: QUERY_VERSION, recipeId, queryHash: 'b'.repeat(64), artifact: queryArtifact },
+    parameters: parameters ?? {
+      operation: 'read', view: 'properties', loadIfNeeded: false,
+      target: { kind: 'object' }, discover: false, propertyNames: ['SRGB'],
+      readBudget: { max_depth: 8, max_elements: 2048, max_bytes: 262144 },
+    },
+  });
+}
+
+function queryWireReceipt(request, result, extra = {}) {
+  return {
+    operation: 'query', view: 'query', build_id: BUILD_ID, asset: request.asset,
+    capabilities: ['cpp_query_v1'], report_version: 'ue427-cpp-query-report-v1',
+    scope: 'approved-resident-cpp-query', complete_for_scope: result?.complete_for_scope ?? true,
+    limitations: ['Synthetic fixture.'],
+    query: request.query ? {
+      version: request.query.version,
+      recipeId: request.query.recipeId,
+      queryHash: request.query.queryHash,
+      artifactSha256: request.query.artifact?.sha256 ?? queryArtifact.sha256,
+      policy: request.query.artifact?.policy ?? queryArtifact.policy,
+    } : queryEcho({ version: QUERY_VERSION, recipeId: 'properties', queryHash: 'b'.repeat(64), artifact: queryArtifact }),
+    ...(result !== undefined ? { result } : {}),
+    ...extra,
+  };
+}
+
+function innerResultBase(request, extra = {}) {
+  const name = request.asset.slice(request.asset.lastIndexOf('/') + 1);
+  return {
+    schema: 'ue427-editor-receipt-v1',
+    request_id: request.request_id,
+    project: request.project,
+    session: request.session ?? 'session-A',
+    source: 'editor_memory',
+    status: 'ok',
+    asset: `${request.asset}.${name}`,
+    build_id: BUILD_ID,
+    load_if_needed: false,
+    was_loaded: true,
+    loaded_by_request: false,
+    ...extra,
+  };
+}
+
+function innerPropertyResult(request, extra = {}) {
+  const base = innerResultBase(request, { asset_class: '/Script/Engine.Texture2D', ...extra });
+  return {
+    view: 'properties',
+    report_version: 'ue427-property-report-v1',
+    capabilities: ['property_read_v1'],
+    scope: 'selected-resident-reflected-storage-properties',
+    limitations: ['fixture'],
+    complete_for_scope: true,
+    read: {
+      target: { kind: 'object', object_path: base.asset, class_path: '/Script/Engine.Texture2D' },
+      requested_target: request.parameters?.target ?? { kind: 'object' },
+      discover: request.parameters?.discover ?? false,
+      requested_fields: request.parameters?.property_names ?? ['SRGB'],
+      budget: request.parameters?.read_budget ?? { max_depth: 8, max_elements: 2048, max_bytes: 262144 },
+      schema_complete: true,
+      budget_exhausted: false,
+      fields: [{ name: 'SRGB', type: 'BoolProperty', declaration_owner: '/Script/Engine.Texture', array_dim: 1, state: 'present', value: false, partial: false, unordered: false }],
+    },
+    ...base,
+  };
+}
 
 async function fixture(t) {
   // Repo-local fixtures leak; keep the mailbox in the OS temporary directory.
@@ -32,7 +106,10 @@ async function nextRequest(mailbox) {
 }
 async function respond(mailbox, request, extra = {}) {
   const path = resolve(mailbox, 'receipts', `${request.request_id}.json`);
-  await writeFile(`${path}.tmp`, JSON.stringify({ schema: 'ue427-editor-receipt-v1', request_id: request.request_id, project: request.project, session: 'session-A', status: request.operation === 'status' ? 'ready' : 'ok', ...(request.operation === 'inspect' ? { capabilities: ['load_if_needed_v1'], load_if_needed: request.load_if_needed, was_loaded: true, loaded_by_request: false } : {}), ...extra }));
+  const queryEnvelopeFields = request.operation === 'query'
+    ? { operation: 'query', view: 'query', build_id: BUILD_ID, asset: request.asset }
+    : {};
+  await writeFile(`${path}.tmp`, JSON.stringify({ schema: 'ue427-editor-receipt-v1', request_id: request.request_id, project: request.project, session: 'session-A', status: request.operation === 'status' ? 'ready' : 'ok', ...queryEnvelopeFields, ...extra }));
   await rename(`${path}.tmp`, path);
   return path;
 }
@@ -110,24 +187,25 @@ test('mailbox enforces exact UTF-8 serialized request byte boundary', async (t) 
   assert.equal(MAX_REQUEST_BYTES, 65536);
   const { project, mailbox } = await fixture(t);
   const normalizedProject = resolve(project).replace(/\\/g, '/');
-  const wire = objectPath => ({ schema: 'ue427-editor-request-v1', request_id: '00000000-0000-4000-8000-000000000000', operation: 'inspect_niagara', project: normalizedProject, session: 'session-A', load_if_needed: false, asset: '/Game/Test', view: 'full', object_paths: [objectPath] });
-  const prefix = '/Game/Test.Test:节点';
-  const baseBytes = Buffer.byteLength(JSON.stringify(wire(prefix)), 'utf8');
-  const path = prefix + 'a'.repeat(MAX_REQUEST_BYTES - baseBytes);
-  const exact = createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/Test', objectPaths: [path] });
-  assert.equal(Buffer.byteLength(JSON.stringify(wire(path)), 'utf8'), MAX_REQUEST_BYTES);
-  assert.ok(Buffer.byteLength(JSON.stringify(wire(path)), 'utf8') > JSON.stringify(wire(path)).length);
+  const wire = code => ({ schema: 'ue427-editor-request-v1', request_id: '00000000-0000-4000-8000-000000000000', operation: 'exec_python', project: normalizedProject, session: 'session-A', python: { code } });
+  const multiBytePrefix = '界'.repeat(21000);
+  const baseBytes = Buffer.byteLength(JSON.stringify(wire(multiBytePrefix)), 'utf8');
+  const code = multiBytePrefix + 'a'.repeat(MAX_REQUEST_BYTES - baseBytes);
+  assert.ok(code.length < 32768);
+  const exact = createRequest({ project, session: 'session-A', operation: 'exec_python', python: { code } });
+  assert.equal(Buffer.byteLength(JSON.stringify(wire(code)), 'utf8'), MAX_REQUEST_BYTES);
+  assert.ok(Buffer.byteLength(JSON.stringify(wire(code)), 'utf8') > JSON.stringify(wire(code)).length);
   const pending = editorRequest(exact);
   const published = await nextRequest(mailbox);
   const raw = await readFile(resolve(mailbox, 'requests', `${published.request_id}.json`), 'utf8');
   assert.equal(Buffer.byteLength(JSON.stringify(JSON.parse(raw).request), 'utf8'), MAX_REQUEST_BYTES);
-  assert.deepEqual(published.object_paths, [path]);
+  assert.equal(published.python.code, code);
   const cancelled = assert.rejects(pending);
   await respond(mailbox, published, { status: 'error', error: 'fixture_failure' });
   await cancelled;
   const before = await readdir(resolve(mailbox, 'requests'));
-  const oversized = createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/Test', objectPaths: [path + 'a'] });
-  assert.equal(Buffer.byteLength(JSON.stringify(wire(path + 'a')), 'utf8'), MAX_REQUEST_BYTES + 1);
+  const oversized = createRequest({ project, session: 'session-A', operation: 'exec_python', python: { code: code + 'a' } });
+  assert.equal(Buffer.byteLength(JSON.stringify(wire(code + 'a')), 'utf8'), MAX_REQUEST_BYTES + 1);
   await assert.rejects(editorRequest(oversized), /request exceeds local limit/);
   assert.deepEqual(await readdir(resolve(mailbox, 'requests')), before);
 });
@@ -138,9 +216,13 @@ test('mailbox wire ignores toJSON added after request validation', async (t) => 
   endpoint.http_url = 'http://127.0.0.1:1'; endpoint.ws_url = 'ws://127.0.0.1:1'; await writeFile(endpointPath, JSON.stringify(endpoint));
   const clientUrl = new URL('../../src/client.js', import.meta.url).href;
   const requestUrl = new URL('../../src/request.mjs', import.meta.url).href;
+  const queryContractUrl = new URL('../../src/reading/query-contract.mjs', import.meta.url).href;
+  const queryFixtureUrl = new URL('../fixtures/query-envelope.mjs', import.meta.url).href;
   const script = `
     import { editorRequest } from ${JSON.stringify(clientUrl)};
     import { createRequest } from ${JSON.stringify(requestUrl)};
+    import { QUERY_VERSION } from ${JSON.stringify(queryContractUrl)};
+    import { queryArtifact } from ${JSON.stringify(queryFixtureUrl)};
     import { readdir, readFile } from 'node:fs/promises';
     import { resolve } from 'node:path';
     import assert from 'node:assert/strict';
@@ -148,10 +230,11 @@ test('mailbox wire ignores toJSON added after request validation', async (t) => 
     const batch = { expectedDirty: false, compileAfter: true, operations: [
       { opId: 'health', op: 'add_variable', name: 'Health', type: { category: 'int', container: 'none' } },
     ] };
+    const queryBase = { version: QUERY_VERSION, recipeId: 'blueprint.defaults', queryHash: 'b'.repeat(64), artifact: queryArtifact };
     const requests = [
       createRequest({ project, operation: 'status' }),
-      createRequest({ project, operation: 'inspect', asset: '/Game/Test', view: 'defaults', loadIfNeeded: false, propertyNames: ['Mass'] }),
-      createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/FX', sections: ['graphs'], objectPaths: ['/Game/FX.FX:Emitter'] }),
+      createRequest({ operation: 'query', view: 'query', project, asset: '/Game/Test', session: 'session-A', query: queryBase, parameters: { operation: 'inspect', view: 'defaults', loadIfNeeded: false, propertyNames: ['Mass'] } }),
+      createRequest({ operation: 'query', view: 'query', project, asset: '/Game/FX', session: 'session-A', query: { ...queryBase, recipeId: 'niagara.structure' }, parameters: { operation: 'inspect_niagara', view: 'full', loadIfNeeded: false, sections: ['graphs'], objectPaths: ['/Game/FX.FX:Emitter'] } }),
       createRequest({ project, operation: 'blueprint_batch', asset: '/Game/Test', session: 'session-A', batch }),
     ];
     let calls = 0;
@@ -175,8 +258,8 @@ test('mailbox wire ignores toJSON added after request validation', async (t) => 
     } finally { delete Object.prototype.toJSON; delete Array.prototype.toJSON; }
     assert.equal(calls, 0);
     assert.equal(bodies[0].operation, 'status'); assert.equal(bodies[0].session, 'session-A');
-    assert.equal(bodies[1].operation, 'inspect'); assert.equal(bodies[1].asset, '/Game/Test'); assert.equal(bodies[1].view, 'defaults'); assert.deepEqual(bodies[1].property_names, ['Mass']);
-    assert.equal(bodies[2].operation, 'inspect_niagara'); assert.equal(bodies[2].asset, '/Game/FX'); assert.deepEqual(bodies[2].sections, ['graphs']); assert.deepEqual(bodies[2].object_paths, ['/Game/FX.FX:Emitter']);
+    assert.equal(bodies[1].operation, 'query'); assert.equal(bodies[1].view, 'query'); assert.equal(bodies[1].asset, '/Game/Test'); assert.equal(bodies[1].parameters.view, 'defaults'); assert.deepEqual(bodies[1].parameters.property_names, ['Mass']);
+    assert.equal(bodies[2].operation, 'query'); assert.equal(bodies[2].view, 'query'); assert.equal(bodies[2].asset, '/Game/FX'); assert.deepEqual(bodies[2].parameters.sections, ['graphs']); assert.deepEqual(bodies[2].parameters.object_paths, ['/Game/FX.FX:Emitter']);
     assert.throws(() => createRequest({ project, operation: 'discover_registry', packagePath: '/Game' }), /registry_inspection_disabled_pending_synchronization/);
     assert.equal(bodies[3].operation, 'blueprint_batch'); assert.equal(bodies[3].session, 'session-A'); assert.deepEqual(bodies[3].batch, batch);
     assert.ok(!Object.hasOwn(bodies[3], 'operations'));
@@ -229,7 +312,7 @@ test('fresh atomic status request and legacy model metadata', async (t) => {
 
 test('rejected inspection includes the actual receipt location without replay', async (t) => {
   const { project, mailbox } = await fixture(t);
-  const pending = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/Missing', loadIfNeeded: false }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/Missing' }));
   const rejected = assert.rejects(pending, (error) => {
     assert.equal(error.code, 'inspection_rejected');
     assert.equal(error.receiptPath, resolve(mailbox, 'receipts', `${request.request_id}.json`));
@@ -243,66 +326,57 @@ test('rejected inspection includes the actual receipt location without replay', 
   assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${request.request_id}.json`]);
 });
 
-test('Blueprint inspection views default to resident-only and reject explicit loading before publication', async t => {
+test('Blueprint inspection views reject explicit loading and legacy resident reads before publication', async t => {
   for (const view of ['full', 'defaults', 'functions']) {
-    const { project, root, mailbox } = await fixture(t);
+    const { project, root } = await fixture(t);
     const loading = createRequest({ project, operation: 'inspect', asset: '/Game/A', view, loadIfNeeded: true });
     await assert.rejects(editorRequest(loading), { message: 'asset_loading_disabled_pending_registry_synchronization; request not published' });
+    const legacy = createRequest({ project, operation: 'inspect', asset: '/Game/A', view });
+    await assert.rejects(editorRequest(legacy), { message: 'legacy_read_operation_disabled; request not published' });
     assert.deepEqual(await readdir(root), ['Saved']);
-    const pending = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/A', view }));
-    const rejected = assert.rejects(pending, /fixture_failure/);
-    const published = await nextRequest(mailbox);
-    assert.equal(published.load_if_needed, false);
-    assert.equal(published.view ?? 'full', view);
-    await respond(mailbox, published, { status: 'error', error: 'fixture_failure' });
-    await rejected;
   }
 });
 
-test('data, material and Niagara default to resident-only and reject loading before filesystem access', async t => {
+test('data, material and Niagara reject loading and legacy resident reads before filesystem access', async t => {
   for (const input of [{ operation: 'inspect', view: 'data' }, { operation: 'inspect', view: 'material' }, { operation: 'inspect_niagara' }]) {
-    const { project, root, mailbox } = await fixture(t);
+    const { project, root } = await fixture(t);
     const loading = createRequest({ project, asset: '/Game/A', ...input, loadIfNeeded: true });
     await assert.rejects(editorRequest(loading), { message: 'asset_loading_disabled_pending_registry_synchronization; request not published' });
+    const legacy = createRequest({ project, asset: '/Game/A', ...input });
+    await assert.rejects(editorRequest(legacy), { message: 'legacy_read_operation_disabled; request not published' });
     assert.deepEqual(await readdir(root), ['Saved']);
-    const pending = editorRequest(createRequest({ project, asset: '/Game/A', ...input }));
-    const rejected = assert.rejects(pending, /fixture_failure/);
-    const published = await nextRequest(mailbox);
-    assert.equal(published.load_if_needed, false);
-    await respond(mailbox, published, { status: 'error', error: 'fixture_failure' });
-    await rejected;
   }
 });
 
-test('simulated mailbox preserves source refusals across views and loading flags without replay', async (t) => {
-  for (const input of [{ operation: 'inspect', view: 'data' }, { operation: 'inspect', view: 'material' }, { operation: 'inspect_niagara' }]) {
+test('simulated mailbox preserves source refusals across query logical views without replay', async (t) => {
+  for (const input of [{ operation: 'inspect', view: 'data' }, { operation: 'inspect', view: 'material' }, { operation: 'inspect_niagara', view: 'full' }]) {
     for (const sourceError of ['asset_loading_disabled_pending_registry_synchronization', 'asset_not_loaded']) {
-      for (const loadIfNeeded of [false]) {
-        const { project, mailbox } = await fixture(t);
-        const pending = editorRequest(createRequest({ project, ...input, asset: '/Game/A', loadIfNeeded }));
-        const rejected = assert.rejects(pending, (error) => {
-          const receiptPath = resolve(mailbox, 'receipts', `${request.request_id}.json`);
-          assert.equal(error.code, 'inspection_rejected');
-          assert.equal(error.requestId, request.request_id);
-          assert.equal(error.receiptPath, receiptPath);
-          assert.ok(error.message.includes(sourceError)); assert.ok(error.message.includes(receiptPath));
-          return true;
-        });
-        const request = await nextRequest(mailbox);
-        assert.equal(request.operation, input.operation);
-        assert.equal(request.view, input.view ?? 'full');
-        assert.equal(request.load_if_needed, loadIfNeeded);
-        await respond(mailbox, request, { status: 'unsupported', error: sourceError });
-        await rejected;
-        assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${request.request_id}.json`]);
-      }
+      const { project, mailbox } = await fixture(t);
+      const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/A', parameters: { ...input, loadIfNeeded: false } }));
+      const rejected = assert.rejects(pending, (error) => {
+        const receiptPath = resolve(mailbox, 'receipts', `${request.request_id}.json`);
+        assert.equal(error.code, 'inspection_rejected');
+        assert.equal(error.requestId, request.request_id);
+        assert.equal(error.receiptPath, receiptPath);
+        assert.ok(error.message.includes(sourceError)); assert.ok(error.message.includes(receiptPath));
+        return true;
+      });
+      const request = await nextRequest(mailbox);
+      assert.equal(request.operation, 'query');
+      assert.equal(request.view, 'query');
+      assert.equal(request.load_if_needed, false);
+      assert.equal(request.parameters.operation, input.operation);
+      assert.equal(request.parameters.view, input.view);
+      await respond(mailbox, request, { status: 'unsupported', error: sourceError });
+      await rejected;
+      assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${request.request_id}.json`]);
     }
   }
 });
 
 test('simulated Niagara unavailable refusal is preserved without replay', async (t) => {
   const { project, mailbox } = await fixture(t);
-  const pending = editorRequest(createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/A' }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/A', recipeId: 'niagara.structure', parameters: { operation: 'inspect_niagara', view: 'full', loadIfNeeded: false } }));
   const rejected = assert.rejects(pending, (error) => {
     const receiptPath = resolve(mailbox, 'receipts', `${request.request_id}.json`);
     assert.equal(error.code, 'inspection_rejected');
@@ -329,48 +403,53 @@ test('accepts a Windows backslash project path and normalizes it on the wire', a
   assert.equal((await pending).report.status, 'ready');
 });
 
-test('defaults publishes property filter snapshot without member names', async (t) => {
+test('defaults publishes property filter snapshot without member names on query', async (t) => {
   const { project, mailbox } = await fixture(t);
   const names = ['Mass'];
-  const pending = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/BP_Test', session: 'session-A', view: 'defaults', loadIfNeeded: false, propertyNames: names }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/BP_Test', recipeId: 'blueprint.defaults', parameters: { operation: 'inspect', view: 'defaults', loadIfNeeded: false, propertyNames: names } }));
   names.push('Late');
   const request = await nextRequest(mailbox);
-  assert.equal(request.view, 'defaults'); assert.equal(request.load_if_needed, false); assert.deepEqual(request.property_names, ['Mass']); assert.equal(request.member_names, undefined);
-  await respond(mailbox, request, { asset: '/Game/BP_Test', view: 'defaults', build_id: BUILD_ID, capabilities: ['load_if_needed_v1', 'blueprint_defaults_v1'], defaults: {}, complete_for_scope: true, scope: 'existing-generated-cdo-and-stored-scs-effective-templates-selected-properties-and-override-records', limitations: ['Not instances'], requested_property_names: ['Mass'], unmatched_property_names: [] });
-  assert.equal((await pending).report.view, 'defaults');
+  assert.equal(request.operation, 'query'); assert.equal(request.view, 'query'); assert.equal(request.load_if_needed, false);
+  assert.equal(request.parameters.view, 'defaults'); assert.deepEqual(request.parameters.property_names, ['Mass']); assert.equal(request.parameters.member_names, undefined);
+  const inner = innerResultBase(request, { asset: '/Game/BP_Test', view: 'defaults', capabilities: ['load_if_needed_v1', 'blueprint_defaults_v1'], defaults: {}, complete_for_scope: true, scope: 'existing-generated-cdo-and-stored-scs-effective-templates-selected-properties-and-override-records', limitations: ['Not instances'], requested_property_names: ['Mass'], unmatched_property_names: [] });
+  await respond(mailbox, request, queryWireReceipt(request, inner));
+  assert.equal((await pending).report.result.view, 'defaults');
 });
 
-test('data publishes snapshots of property and row filters on existing inspect operation', async (t) => {
+test('data publishes snapshots of property and row filters on query', async (t) => {
   const { project, mailbox } = await fixture(t);
   const properties = ['Mass'], rows = ['First'];
-  const pending = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/Table', session: 'session-A', view: 'data', loadIfNeeded: false, propertyNames: properties, rowNames: rows }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/Table', recipeId: 'data.rows', parameters: { operation: 'inspect', view: 'data', loadIfNeeded: false, propertyNames: properties, rowNames: rows } }));
   properties.push('Late'); rows.push('Late');
   const request = await nextRequest(mailbox);
-  assert.equal(request.operation, 'inspect'); assert.equal(request.view, 'data'); assert.equal(request.load_if_needed, false);
-  assert.deepEqual(request.property_names, ['Mass']); assert.deepEqual(request.row_names, ['First']);
-  await respond(mailbox, request, { asset: '/Game/Table', view: 'data', report_version: 'ue427-data-report-v1', build_id: BUILD_ID, capabilities: ['load_if_needed_v1', 'data_assets_v1'], asset_kind: 'data_table', data: { row_struct: '/Script/Test.Row', schema: [], rows: [] }, complete_for_scope: true, scope: 'data-asset-instance-or-ordinary-data-table-reflection', limitations: ['Omissions explicit'], requested_property_names: ['Mass'], unmatched_property_names: [], requested_row_names: ['First'], unmatched_row_names: [] });
-  assert.equal((await pending).report.asset_kind, 'data_table');
+  assert.equal(request.operation, 'query'); assert.equal(request.view, 'query'); assert.equal(request.parameters.operation, 'inspect'); assert.equal(request.parameters.view, 'data'); assert.equal(request.load_if_needed, false);
+  assert.deepEqual(request.parameters.property_names, ['Mass']); assert.deepEqual(request.parameters.row_names, ['First']);
+  const inner = innerResultBase(request, { asset: '/Game/Table', view: 'data', report_version: 'ue427-data-report-v1', capabilities: ['load_if_needed_v1', 'data_assets_v1'], asset_kind: 'data_table', data: { row_struct: '/Script/Test.Row', schema: [], rows: [] }, complete_for_scope: true, scope: 'data-asset-instance-or-ordinary-data-table-reflection', limitations: ['Omissions explicit'], requested_property_names: ['Mass'], unmatched_property_names: [], requested_row_names: ['First'], unmatched_row_names: [] });
+  await respond(mailbox, request, queryWireReceipt(request, inner));
+  assert.equal((await pending).report.result.asset_kind, 'data_table');
 });
 
-test('material publishes unfiltered inspect request and retains native truncation', async (t) => {
+test('material publishes unfiltered query request and retains native truncation', async (t) => {
   const { project, mailbox } = await fixture(t);
-  const pending = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/M', session: 'session-A', view: 'material', loadIfNeeded: false }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/M', recipeId: 'material.graph', parameters: { operation: 'inspect', view: 'material', loadIfNeeded: false } }));
   const request = await nextRequest(mailbox);
-  assert.equal(request.operation, 'inspect'); assert.equal(request.view, 'material'); assert.equal(request.load_if_needed, false);
-  for (const key of ['member_names', 'property_names', 'row_names']) assert.equal(request[key], undefined);
-  await respond(mailbox, request, { asset: '/Game/M', view: 'material', report_version: 'ue427-material-report-v1', build_id: BUILD_ID, capabilities: ['load_if_needed_v1', 'material_inspect_v1'], asset_kind: 'material', material: { properties: {}, expressions: [], inputs: [], truncated: true }, complete_for_scope: true, scope: 'local-material-properties-expression-inputs-or-instance-overrides', limitations: ['Omissions explicit'] });
-  const result = await pending; assert.equal(result.report.material.truncated, true);
-  assert.equal(JSON.parse(await readFile(result.receiptPath, 'utf8')).material.truncated, true);
+  assert.equal(request.operation, 'query'); assert.equal(request.view, 'query'); assert.equal(request.parameters.operation, 'inspect'); assert.equal(request.parameters.view, 'material'); assert.equal(request.load_if_needed, false);
+  for (const key of ['member_names', 'property_names', 'row_names']) assert.equal(request.parameters[key], undefined);
+  const inner = innerResultBase(request, { asset: '/Game/M', view: 'material', report_version: 'ue427-material-report-v1', capabilities: ['load_if_needed_v1', 'material_inspect_v1'], asset_kind: 'material', material: { properties: {}, expressions: [], inputs: [], truncated: true }, complete_for_scope: true, scope: 'local-material-properties-expression-inputs-or-instance-overrides', limitations: ['Omissions explicit'] });
+  await respond(mailbox, request, queryWireReceipt(request, inner));
+  const result = await pending; assert.equal(result.report.result.material.truncated, true);
+  assert.equal(JSON.parse(await readFile(result.receiptPath, 'utf8')).result.material.truncated, true);
 });
 
-test('Niagara publishes independent operation and full view with loading metadata', async (t) => {
+test('Niagara query publishes logical view and loading metadata', async (t) => {
   const { project, mailbox } = await fixture(t);
-  const promise = editorRequest(createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/NS_Test' }));
+  const promise = editorRequest(makeQueryRequest(project, { asset: '/Game/NS_Test', recipeId: 'niagara.structure', parameters: { operation: 'inspect_niagara', view: 'full', loadIfNeeded: false } }));
   const request = await nextRequest(mailbox);
-  assert.equal(request.operation, 'inspect_niagara'); assert.equal(request.view, 'full'); assert.equal(request.load_if_needed, false);
-  assert.equal(request.member_names, undefined);
-  await respond(mailbox, request, { asset: '/Game/NS_Test.NS_Test', report_version: 'ue427-niagara-report-v2', requested_sections: ['system', 'emitters', 'renderers'], requested_object_paths: [], unmatched_object_paths: [], build_id: BUILD_ID, capabilities: ['niagara_inspect_v1', 'niagara_selective_v1', 'load_if_needed_v1'], view: 'full', asset_kind: 'niagara_system', niagara: {}, complete_for_scope: true, scope: 'selected-authored-niagara-reflection-sections-and-reachable-objects', limitations: ['No simulation'], load_if_needed: false, was_loaded: true, loaded_by_request: false });
-  assert.equal((await promise).report.asset_kind, 'niagara_system');
+  assert.equal(request.operation, 'query'); assert.equal(request.view, 'query'); assert.equal(request.parameters.operation, 'inspect_niagara'); assert.equal(request.parameters.view, 'full'); assert.equal(request.load_if_needed, false);
+  assert.equal(request.parameters.member_names, undefined);
+  const inner = innerResultBase(request, { asset: '/Game/NS_Test.NS_Test', report_version: 'ue427-niagara-report-v2', requested_sections: ['system', 'emitters', 'renderers'], requested_object_paths: [], unmatched_object_paths: [], capabilities: ['niagara_inspect_v1', 'niagara_selective_v1', 'load_if_needed_v1'], view: 'full', asset_kind: 'niagara_system', niagara: {}, complete_for_scope: true, scope: 'selected-authored-niagara-reflection-sections-and-reachable-objects', limitations: ['No simulation'], load_if_needed: false, was_loaded: true, loaded_by_request: false });
+  await respond(mailbox, request, queryWireReceipt(request, inner));
+  assert.equal((await promise).report.result.asset_kind, 'niagara_system');
 });
 
 test('asset identity accepts UE case variations but rejects different packages and objects', async (t) => {
@@ -383,25 +462,34 @@ test('asset identity accepts UE case variations but rejects different packages a
     [42, false],
   ]) {
     const { project, mailbox } = await fixture(t);
-    const request = createRequest({ project, operation: 'inspect', loadIfNeeded: false, asset: '/Game/GameSeaplane/FX/FXS_SP_AirFlow' });
+    const request = makeQueryRequest(project, { asset: '/Game/GameSeaplane/FX/FXS_SP_AirFlow' });
     const pending = editorRequest(request);
     const result = accepted ? pending : assert.rejects(pending, (error) => {
-      assert.match(error.message, /receipt asset mismatch/);
-      assert.equal(error.code, 'receipt_mismatch');
+      if (typeof returned === 'string') {
+        assert.match(error.message, /receipt asset mismatch|Query receipt result or capability mismatch/);
+      } else {
+        assert.ok(error instanceof Error);
+      }
+      if (error.code !== undefined) assert.equal(error.code, 'receipt_mismatch');
       return true;
     });
     const published = await nextRequest(mailbox);
-    await respond(mailbox, published, { build_id: BUILD_ID, asset: returned });
+    const inner = innerPropertyResult(published);
+    await respond(mailbox, published, queryWireReceipt(published, inner, { asset: returned }));
     await result;
+    if (!accepted) {
+      assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${published.request_id}.json`]);
+    }
   }
 });
 
-for (const extra of [{ asset: '/Game/Wrong' }, { report_version: 'ue427-editor-report-v2' }, { status: 'unsupported', error: 'unsupported_operation' }]) test(`Niagara rejects mismatched or old receipt ${JSON.stringify(extra)}`, async (t) => {
+for (const extra of [{ asset: '/Game/Wrong' }, { report_version: 'ue427-editor-report-v2' }, { status: 'unsupported', error: 'unsupported_operation' }]) test(`query rejects mismatched or old Niagara receipt ${JSON.stringify(extra)}`, async (t) => {
   const { project, mailbox } = await fixture(t);
-  const promise = editorRequest(createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/NS_Test' }));
+  const promise = editorRequest(makeQueryRequest(project, { asset: '/Game/NS_Test', recipeId: 'niagara.structure', parameters: { operation: 'inspect_niagara', view: 'full', loadIfNeeded: false } }));
   const rejected = assert.rejects(promise);
   const request = await nextRequest(mailbox);
-  await respond(mailbox, request, { asset: '/Game/NS_Test', report_version: 'ue427-niagara-report-v2', requested_sections: ['system', 'emitters', 'renderers'], requested_object_paths: [], unmatched_object_paths: [], build_id: BUILD_ID, capabilities: ['niagara_inspect_v1', 'niagara_selective_v1', 'load_if_needed_v1'], view: 'full', asset_kind: 'niagara_system', niagara: {}, complete_for_scope: true, scope: 'selected-authored-niagara-reflection-sections-and-reachable-objects', limitations: ['No simulation'], load_if_needed: false, was_loaded: true, loaded_by_request: false, ...extra });
+  const inner = innerResultBase(request, { asset: '/Game/NS_Test', report_version: 'ue427-niagara-report-v2', requested_sections: ['system', 'emitters', 'renderers'], requested_object_paths: [], unmatched_object_paths: [], capabilities: ['niagara_inspect_v1', 'niagara_selective_v1', 'load_if_needed_v1'], view: 'full', asset_kind: 'niagara_system', niagara: {}, complete_for_scope: true, scope: 'selected-authored-niagara-reflection-sections-and-reachable-objects', limitations: ['No simulation'], load_if_needed: false, was_loaded: true, loaded_by_request: false });
+  await respond(mailbox, request, queryWireReceipt(request, inner, extra));
   await rejected;
   assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${request.request_id}.json`]);
 });
@@ -458,26 +546,27 @@ test('post-publication cancellation preserves single request without temp or rep
 
 for (const [name, extra, pattern, code] of [
   ['wrong session', { session: 'wrong' }, /identity is invalid; result unknown/, 'timeout'],
-  ['wrong asset', { asset: '/Game/Other' }, /asset mismatch/, 'receipt_mismatch'],
+  ['wrong asset', { asset: '/Game/Other' }, /Query receipt result or capability mismatch|asset mismatch/, undefined],
   ['native refusal', { status: 'unsupported', error: 'asset_not_loaded' }, /asset_not_loaded/, 'inspection_rejected'],
   ['stale nonce', { request_id: 'stale' }, /identity is invalid; result unknown/, 'timeout'],
 ]) test(name, async (t) => {
   const { project, mailbox } = await fixture(t);
-  const pending = editorRequest(createRequest({ project, operation: 'inspect', loadIfNeeded: false, asset: '/Game/A', session: 'session-A' }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/A', session: 'session-A' }));
   const rejected = assert.rejects(pending, (error) => {
     assert.match(error.message, pattern);
     if (code !== undefined) assert.equal(error.code, code);
     return true;
   });
   const request = await nextRequest(mailbox);
-  await respond(mailbox, request, { build_id: BUILD_ID, ...extra });
+  await respond(mailbox, request, queryWireReceipt(request, innerPropertyResult(request), extra));
   await rejected;
 });
 
-test('busy editor receipts map to the editor_busy code for status and inspect', async (t) => {
-  for (const operation of ['status', 'inspect']) {
+test('busy editor receipts map to the editor_busy code for status and query', async (t) => {
+  for (const operation of ['status', 'query']) {
     const { project, mailbox } = await fixture(t);
-    const pending = editorRequest(createRequest({ project, operation, ...(operation === 'inspect' ? { asset: '/Game/A', loadIfNeeded: false } : {}) }));
+    const req = operation === 'status' ? createRequest({ project, operation }) : makeQueryRequest(project, { asset: '/Game/A' });
+    const pending = editorRequest(req);
     const rejected = assert.rejects(pending, (error) => {
       assert.equal(error.code, 'editor_busy');
       assert.equal(error.nativeError, 'busy');
@@ -492,40 +581,51 @@ test('busy editor receipts map to the editor_busy code for status and inspect', 
   }
 });
 
-test('explicit false supports legacy native success', async (t) => {
-  const { project, mailbox } = await fixture(t);
-  const promise = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/A', loadIfNeeded: false }));
-  const request = await nextRequest(mailbox);
-  assert.equal(request.load_if_needed, false);
-  await respond(mailbox, request, { build_id: BUILD_ID, capabilities: undefined, load_if_needed: undefined, was_loaded: undefined, loaded_by_request: undefined });
-  assert.equal((await promise).report.status, 'ok');
-});
-
-test('simulated asset_not_loaded preserves the error without guessing an upgrade for either loading flag', async (t) => {
-  for (const load of [false]) {
-    const { project, mailbox } = await fixture(t);
-    const promise = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/A', loadIfNeeded: load }));
-    const rejected = assert.rejects(promise, (error) => {
-      assert.match(error.message, /asset_not_loaded/);
-      assert.equal(error.message.includes('asset_loading_disabled_pending_registry_synchronization'), false);
-      assert.equal(error.message.includes('upgrade'), false);
-      assert.equal(error.code, 'inspection_rejected');
-      assert.equal(error.requestId, request.request_id);
-      assert.equal(error.receiptPath, resolve(mailbox, 'receipts', `${request.request_id}.json`));
-      return true;
-    });
-    const request = await nextRequest(mailbox);
-    await respond(mailbox, request, { status: 'unsupported', error: 'asset_not_loaded', capabilities: undefined });
-    await rejected;
-    assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${request.request_id}.json`]);
+test('legacy direct-read operations are rejected before publication', async (t) => {
+  for (const input of [
+    { operation: 'inspect', asset: '/Game/A', loadIfNeeded: false },
+    { operation: 'inspect', asset: '/Game/A', view: 'functions', loadIfNeeded: false },
+    { operation: 'inspect', asset: '/Game/A', view: 'defaults', loadIfNeeded: false },
+    { operation: 'inspect', asset: '/Game/A', view: 'data', loadIfNeeded: false },
+    { operation: 'inspect', asset: '/Game/A', view: 'material', loadIfNeeded: false },
+    { operation: 'inspect', asset: '/Game/A', view: 'world', loadIfNeeded: false },
+    { operation: 'inspect_niagara', asset: '/Game/A', loadIfNeeded: false },
+    { operation: 'read', asset: '/Game/A', propertyNames: ['SRGB'] },
+  ]) {
+    const { project, root } = await fixture(t);
+    await assert.rejects(editorRequest(createRequest({ project, ...input })), { message: 'legacy_read_operation_disabled; request not published' });
+    assert.deepEqual(await readdir(root), ['Saved']);
   }
 });
 
-test('loading waits 120 seconds, status and loaded-only wait 15 seconds; timeout includes receipt path', async (t) => {
-  for (const [operation, load, timeout] of [['inspect', false, 15000], ['inspect_niagara', false, 15000], ['status', true, 15000]]) {
+test('simulated asset_not_loaded preserves the error without guessing an upgrade for query', async (t) => {
+  const { project, mailbox } = await fixture(t);
+  const promise = editorRequest(makeQueryRequest(project, { asset: '/Game/A' }));
+  const rejected = assert.rejects(promise, (error) => {
+    assert.match(error.message, /asset_not_loaded/);
+    assert.equal(error.message.includes('asset_loading_disabled_pending_registry_synchronization'), false);
+    assert.equal(error.message.includes('upgrade'), false);
+    assert.equal(error.code, 'inspection_rejected');
+    assert.equal(error.requestId, request.request_id);
+    assert.equal(error.receiptPath, resolve(mailbox, 'receipts', `${request.request_id}.json`));
+    return true;
+  });
+  const request = await nextRequest(mailbox);
+  await respond(mailbox, request, { status: 'unsupported', error: 'asset_not_loaded' });
+  await rejected;
+  assert.deepEqual(await readdir(resolve(mailbox, 'requests')), [`${request.request_id}.json`]);
+});
+
+test('loading waits 120 seconds, status and query wait 15 seconds; timeout includes receipt path', async (t) => {
+  for (const [kind, timeout] of [['query', 15000], ['load', 120000], ['status', 15000]]) {
     const { project, mailbox } = await fixture(t);
     let time = Date.now();
-    const promise = editorRequest(createRequest({ project, operation, ...(operation !== 'status' ? { asset: '/Game/A' } : {}), loadIfNeeded: load }), { now: () => time });
+    const req = kind === 'query'
+      ? makeQueryRequest(project, { asset: '/Game/A' })
+      : kind === 'load'
+        ? createRequest({ project, session: 'session-A', operation: 'read_blueprint_structure', asset: '/Game/A' })
+        : createRequest({ project, operation: 'status', loadIfNeeded: true });
+    const promise = editorRequest(req, { now: () => time });
     let settled = false;
     const rejected = assert.rejects(promise, (error) => {
       assert.match(error.message, /timed out.*not replayed.*may still complete.*receiptPath:/);
@@ -577,31 +677,33 @@ test('loading metadata survives bounded summary', () => {
   for (const key of ['load_if_needed', 'was_loaded', 'loaded_by_request']) assert.equal(summary[key], report[key]);
 });
 
-test('Niagara selectors are snapshotted into mailbox and echoed in full receipts', async (t) => {
+test('Niagara selectors are snapshotted into query mailbox and echoed in full receipts', async (t) => {
   const { project, mailbox } = await fixture(t);
   const sections = ['graphs'];
   const paths = ['/Game/NS_Test.NS_Test:Emitter'];
-  const request = createRequest({ project, operation: 'inspect_niagara', loadIfNeeded: false, asset: '/Game/NS_Test', session: 'session-A', sections, objectPaths: paths });
+  const request = makeQueryRequest(project, { asset: '/Game/NS_Test', recipeId: 'niagara.structure', parameters: { operation: 'inspect_niagara', view: 'full', loadIfNeeded: false, sections, objectPaths: paths } });
   sections.push('scripts'); paths.push('/Game/Changed.Changed');
   const promise = editorRequest(request);
   const published = await nextRequest(mailbox);
-  assert.deepEqual(published.sections, ['graphs']);
-  assert.deepEqual(published.object_paths, ['/Game/NS_Test.NS_Test:Emitter']);
-  await respond(mailbox, published, { asset: '/Game/NS_Test', asset_kind: 'niagara_system', report_version: 'ue427-niagara-report-v2', build_id: BUILD_ID, capabilities: ['niagara_inspect_v1', 'niagara_selective_v1', 'load_if_needed_v1'], view: 'full', complete_for_scope: false, scope: 'selected-authored-niagara-reflection-sections-and-reachable-objects', limitations: ['No simulation'], load_if_needed: false, was_loaded: true, loaded_by_request: false, requested_sections: published.sections, requested_object_paths: published.object_paths, unmatched_object_paths: published.object_paths, niagara: { graphs: [] } });
+  assert.deepEqual(published.parameters.sections, ['graphs']);
+  assert.deepEqual(published.parameters.object_paths, ['/Game/NS_Test.NS_Test:Emitter']);
+  const inner = innerResultBase(published, { asset: '/Game/NS_Test', asset_kind: 'niagara_system', report_version: 'ue427-niagara-report-v2', capabilities: ['niagara_inspect_v1', 'niagara_selective_v1', 'load_if_needed_v1'], view: 'full', complete_for_scope: false, scope: 'selected-authored-niagara-reflection-sections-and-reachable-objects', limitations: ['No simulation'], load_if_needed: false, was_loaded: true, loaded_by_request: false, requested_sections: published.parameters.sections, requested_object_paths: published.parameters.object_paths, unmatched_object_paths: published.parameters.object_paths, niagara: { graphs: [] } });
+  await respond(mailbox, published, queryWireReceipt(published, inner));
   const result = await promise;
-  assert.deepEqual(result.report.requested_sections, ['graphs']);
-  assert.equal(result.report.complete_for_scope, false);
+  assert.deepEqual(result.report.result.requested_sections, ['graphs']);
+  assert.equal(result.report.result.complete_for_scope, false);
 });
 
 test('receipt reader preserves data beyond the former 4 MiB cap while model output stays concise', async (t) => {
   const { project, mailbox } = await fixture(t);
-  const promise = editorRequest(createRequest({ project, operation: 'inspect', loadIfNeeded: false, asset: '/Game/Large' }));
+  const promise = editorRequest(makeQueryRequest(project, { asset: '/Game/Large', recipeId: 'blueprint', parameters: { operation: 'inspect', view: 'full', loadIfNeeded: false } }));
   const request = await nextRequest(mailbox);
   const payload = '界'.repeat(2 * 1024 * 1024);
-  const receiptPath = await respond(mailbox, request, { build_id: BUILD_ID, asset: '/Game/Large', graphs: [{ payload }] });
+  const inner = innerResultBase(request, { asset: '/Game/Large', graphs: [{ payload }] });
+  const receiptPath = await respond(mailbox, request, queryWireReceipt(request, inner));
   const result = await promise;
-  assert.equal(result.report.graphs[0].payload, payload);
-  assert.equal(JSON.parse(await readFile(receiptPath, 'utf8')).graphs[0].payload, payload);
+  assert.equal(result.report.result.graphs[0].payload, payload);
+  assert.equal(JSON.parse(await readFile(receiptPath, 'utf8')).result.graphs[0].payload, payload);
   const summary = summarize(result);
   assert.ok(Buffer.byteLength(summary) <= MAX_MODEL_BYTES);
   assert.equal(JSON.parse(summary).receiptPath, receiptPath);
@@ -610,7 +712,7 @@ test('receipt reader preserves data beyond the former 4 MiB cap while model outp
 test('oversized native error text is bounded while original code and receipt identity survive', async t => {
   const { project, mailbox } = await fixture(t);
   const nativeError = '错误'.repeat(10000);
-  const pending = editorRequest(createRequest({ project, operation: 'inspect', asset: '/Game/A', loadIfNeeded: false }));
+  const pending = editorRequest(makeQueryRequest(project, { asset: '/Game/A' }));
   const rejected = assert.rejects(pending, error => {
     assert.equal(error.code, 'inspection_rejected');
     assert.equal(error.nativeError, nativeError);
@@ -683,7 +785,7 @@ test('ops_reload binds one pre-recorded ID and keeps grant authority off the wir
     schema: 'ue427-editor-request-v1', transaction_id: transactionId, manifest_sha256: request.manifestSha256, expected_runtime_manifest_sha256: '' });
   await respond(mailbox, body, { build_id: BUILD_ID, transaction_id: transactionId, capabilities: ['ops_pack_v1'],
     ops_pack: { epoch: 'a'.repeat(32), activeManifestSha256: request.manifestSha256, abiVersion: 'ue427-ops-abi-v1', bridgeBuildId: BUILD_ID,
-      modules: { ActorOps: { generation: 1, dllSha256: 'b'.repeat(64) } } } });
+      modules: { ActorOps: { generation: 1, dllSha256: 'b'.repeat(64), operations: [...OPS_DOMAINS.ActorOps.operations], capabilities: [...OPS_DOMAINS.ActorOps.capabilities] } } } });
   assert.equal((await pending).report.transaction_id, transactionId);
   assert.equal(grants, 1);
   assert.equal(cleaned, 1);

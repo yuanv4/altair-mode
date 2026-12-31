@@ -25,6 +25,14 @@ const MODES = Object.freeze(['auto', 'ubt', 'live_coding']);
 
 export const BUILD_READ_ACTIONS = Object.freeze(['plan', 'check', 'diagnose_log']);
 
+const PLAN_ARGS = Object.freeze(['action', 'project', 'target', 'platform', 'configuration', 'mode', 'headerChanged', 'closeEditor', 'engineRoot']);
+export const BUILD_ACTION_ARGS = Object.freeze({
+  check: Object.freeze(['action', 'project']),
+  diagnose_log: Object.freeze(['action', 'logPath']),
+  plan: PLAN_ARGS,
+  compile: Object.freeze([...PLAN_ARGS, 'session', 'skipStaticCheck', 'reopenEditor', 'timeoutMs']),
+});
+
 export const buildToolSchema = Object.freeze({
   type: 'object',
   properties: {
@@ -90,6 +98,10 @@ export function parseBuildParams(input) {
   }
   const action = value.action ?? 'plan';
   if (!ACTIONS.includes(action)) throw new TypeError('invalid build action');
+  const actionAllowed = new Set(BUILD_ACTION_ARGS[action]);
+  for (const key of Object.keys(value)) {
+    if (!actionAllowed.has(key)) throw new TypeError(`Unsupported build argument for ${action}: ${key}`);
+  }
 
   if (action === 'diagnose_log') {
     if (!isSafeString(value.logPath, 1024) || !isStrictAbsolute(value.logPath, { rejectC1: true })) {
@@ -230,15 +242,19 @@ function samePath(a, b) {
 }
 
 /** Supplied policy hooks must approve explicitly. Resolve again inside the project lock before touching the Editor. */
-export async function runBuildTool(rawArgs, deps = {}, { signal, toolName = 'ue427_build', assertWritable, authorize } = {}) {
+export async function runBuildTool(rawArgs, deps = {}, { signal, toolName, assertWritable, authorize } = {}) {
   const args = parseBuildParams(rawArgs);
   const readOnly = BUILD_READ_ACTIONS.includes(args.action);
-  const context = { opId: `build.${args.action}`, toolName, operation: 'build', action: args.action };
+  const resolvedToolName = toolName ?? (readOnly ? 'ue427_build' : 'ue427_compile');
+  const context = { opId: `build.${args.action}`, toolName: resolvedToolName, operation: 'build', action: args.action };
   let approved;
   if (!readOnly) {
     signal?.throwIfAborted();
-    if (assertWritable !== undefined && await assertWritable({ ...context }) !== true) {
+    if (typeof assertWritable !== 'function' || await assertWritable({ ...context }) !== true) {
       fail(CODES.approvalDenied, 'UE4.27 build writes are unavailable');
+    }
+    if (typeof authorize !== 'function') {
+      fail(CODES.approvalDenied, 'UE4.27 build operation not approved');
     }
     signal?.throwIfAborted();
     args.project = await fs.realpath(args.project);
@@ -312,7 +328,7 @@ async function runBuild(args, deps, signal, lock, approved) {
 
   const liveRequest = action => createRequest({ operation: 'live_coding', project: args.project, session: args.session, liveCoding: { action } });
   let liveCodingStatus = null;
-  if (editorRunning && isEditorTarget && args.session) {
+  if (args.action === 'compile' && editorRunning && isEditorTarget && args.session) {
     // An explicitly selected session must still match before we can close its Editor.
     const live = (await ops.editorRequest?.(statusRequest(args.project, args.session), { signal }))?.report;
     if (!isCompatibleBridge(live) || live.session !== args.session) {

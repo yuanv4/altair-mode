@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { BUILD_ID, CAPABILITIES, mountFixture as mount, tool, domainReport } from '../fixtures/support.mjs';
+import { MCP_TOOL_ANNOTATIONS } from '../../src/core/index.js';
 
 const capabilities = [...CAPABILITIES, 'niagara_inspect_v1', 'niagara_selective_v1'];
 
 test('register tools with owned cleanup and render contracts', () => {
   const mounted = mount();
-  assert.deepEqual(mounted.definitions.map((d) => d.name), ['ue427_search', 'ue427_read', 'ue427_inspect_runtime', 'ue427_edit', 'ue427_play', 'ue427_python', 'ue427_bridge', 'ue427_build']);
-  assert.match(tool(mounted, 'ue427_bridge').description, /engine-wide shared/);
-  assert.match(tool(mounted, 'ue427_bridge').description, /all projects/);
+  assert.deepEqual(mounted.definitions.map((d) => d.name), Object.keys(MCP_TOOL_ANNOTATIONS));
+  assert.match(tool(mounted, 'ue427_bridge_maintain').description, /shared engine plugin/);
+  assert.match(tool(mounted, 'ue427_bridge_maintain').description, /ALL projects/);
   assert.equal(typeof mounted.run, 'function');
-  for (const d of mounted.definitions.slice(0, -1)) {
+  for (const d of mounted.definitions) {
     assert.equal(d.execute, undefined);
     assert.equal(d.output.schema.type, 'object');
     const result = d.output.render({}, { report: { status: 'ok' }, receiptPath: 'test', elapsedMs: 1 });
@@ -160,9 +161,13 @@ test('read description and denied approval retain resident-only policy', async (
   const calls = [];
   const mounted = mount('rejected', { manageBridge() { calls.push('manager'); }, editorRequest() { calls.push('editor'); } });
   const read = tool(mounted, 'ue427_read');
-  assert.match(read.description, /Fixed Blueprint structure reads can load the target and dependencies/);
-  assert.match(read.description, /require load authorization even for resident assets/);
+  const load = tool(mounted, 'ue427_load');
+  const native = tool(mounted, 'ue427_native');
+  assert.match(read.description, /Pure offline UE4\.27 read catalog discovery/);
   assert.match(read.description, /Registry and StaticMesh live reads remain disabled/);
+  assert.match(load.description, /May load targets\/dependencies/);
+  assert.match(load.description, /Requires load authorization even for resident assets/);
+  assert.match(native.description, /No automatic compilation/);
   for (const content of ['data.asset', 'material.graph', 'world.actors']) {
     const value = await mounted.run('native.query', { project: 'C:/Test.uproject', session: 'fresh', target: '/Game/Test', content }, { agent: { id: 'test' } });
     assert.equal(value.error.code, 'approval_denied');

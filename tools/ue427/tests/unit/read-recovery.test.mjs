@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { createUE427Service, toolDefinitions } from '../../src/core/index.js';
+import { createUE427Service } from '../../src/core/index.js';
+import { queryGapGuidance } from '../../src/reading/registry.mjs';
+import { toolDefinitions as mcpToolDefinitions } from '../../mcp/ue427/run.mjs';
 import { readArguments, contents } from '../../src/reading/registry.mjs';
 import { projectRead } from '../../src/reading/reader.mjs';
 import { parseReceipt } from '../../src/protocol.mjs';
@@ -244,10 +246,15 @@ function assertGap(recovery) {
   for (const phrase of ['checkpoint', 'missing facts', 'source', 'authorization', 'Classify', 'reuse', 'verify', 'resume', 'configuration gap', 'Compilation and deployment']) assert.ok(recovery.guidance.includes(phrase), phrase);
 }
 
-test('reader description exposes the gap workflow and authorization boundary', () => {
-  const description = toolDefinitions.find(tool => tool.name === 'ue427_read').description;
-  assert.ok(!description.includes('ue427-develop'));
-  for (const phrase of ['reading capability gap', 'checkpoint', 'missing facts', 'source', 'verify', 'resume', 'Classify', 'reuse', 'original authorization', 'configuration gap', 'Compilation and deployment']) assert.ok(description.includes(phrase), phrase);
+test('gap guidance and real read/load/native tool descriptions expose the authorization boundary', () => {
+  for (const name of ['ue427_read', 'ue427_load', 'ue427_native']) {
+    const description = mcpToolDefinitions.find(tool => tool.name === name).description;
+    assert.ok(!description.includes('ue427-develop'), name);
+  }
+  assert.match(mcpToolDefinitions.find(tool => tool.name === 'ue427_read').description, /Registry and StaticMesh live reads remain disabled/);
+  assert.match(mcpToolDefinitions.find(tool => tool.name === 'ue427_load').description, /Requires load authorization even for resident assets/);
+  assert.match(mcpToolDefinitions.find(tool => tool.name === 'ue427_native').description, /No automatic compilation/);
+  assertGap({ automaticRetry: false, ...queryGapGuidance });
 });
 
 test('missing property preserves facts, source and discovery recovery without extra I/O', async () => {

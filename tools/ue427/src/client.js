@@ -31,6 +31,11 @@ function wait(signal, delay) {
 export async function editorRequest(request, { signal, now = Date.now, beforeQueryPublish, beforeActionPublish, beforeOpsReloadPublish, requestId } = {}) {
   if (!isRequest(request)) throw new TypeError('editorRequest requires a request created by createRequest');
   rejectLive('publish', { operation: request.operation, view: request.view, loadIfNeeded: request.loadIfNeeded });
+  if (request.operation === 'query' &&
+      !(request.query?.recipeId === 'cpp.query' && request.parameters?.operation === 'cpp') &&
+      (request.parameters?.loadIfNeeded !== false || Object.hasOwn(request.parameters ?? {}, 'load_if_needed'))) {
+    throw new TypeError('query recipe requires parameters.loadIfNeeded=false and forbids load_if_needed alias');
+  }
   if (signal !== undefined && !(signal instanceof AbortSignal)) throw new TypeError('signal must be an AbortSignal');
   if (typeof now !== 'function') throw new TypeError('now must be a function');
   const effect = operationEffect(request.operation, request);

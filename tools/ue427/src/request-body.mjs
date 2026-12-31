@@ -22,7 +22,7 @@ export function requestBody(request, id = '0'.repeat(36), project = wireProject(
     operation: request.operation,
     project,
     session: request.session ?? null,
-    ...(!['status', 'ops_reload', 'search_assets', 'create_blueprint', 'blueprint_batch', 'data_batch', 'read_data_structure', 'material_batch', 'read_material_structure', 'actor_batch', 'inspect_runtime', 'play_control', 'native_action', 'exec_python', 'live_coding', 'save_packages', 'read_blueprint_structure', 'discover_blueprint_graph'].includes(request.operation) ? { load_if_needed: request.loadIfNeeded } : {}),
+    ...(request.operation === 'query' ? { load_if_needed: request.loadIfNeeded } : {}),
     ...(request.operation === 'inspect_runtime' ? { runtime: request.runtime } : {}),
     ...(request.operation === 'play_control' ? { play: request.play } : {}),
     ...(request.operation === 'ops_reload' ? { transaction_id: request.transactionId, manifest_sha256: request.manifestSha256,
@@ -37,17 +37,8 @@ export function requestBody(request, id = '0'.repeat(36), project = wireProject(
     ...(request.operation === 'read_material_structure' ? { name: request.name, kind: request.kind, association: request.association, index: request.index } : {}),
     ...(request.operation === 'read_data_structure' && request.row !== undefined ? { row: request.row } : {}),
     ...(request.operation === 'discover_blueprint_graph' ? { graph: request.graph, query: request.query, limit: request.limit, ...(request.owner === undefined ? {} : { owner: request.owner }) } : {}),
-    ...(['discover_registry', 'cached_registry_subpaths'].includes(request.operation) ? { package_path: request.packagePath, recursive: request.recursive, ...(request.assetClass !== undefined ? { asset_class: request.assetClass } : {}), ...(request.tagNames !== undefined ? { tag_names: request.tagNames } : {}) } : {}),
     ...(request.asset ? { asset: request.asset } : {}),
     ...(request.operation === 'query' ? { view: 'query', query: request.query, parameters: Object.fromEntries(Object.entries(request.parameters).filter(([, value]) => value !== undefined).map(([key, value]) => [({ loadIfNeeded: 'load_if_needed', propertyNames: 'property_names', rowNames: 'row_names', objectPaths: 'object_paths', readBudget: 'read_budget', fieldSets: 'field_sets', memberNames: 'member_names' })[key] ?? key, value])) } : {}),
-    ...(request.operation === 'read' || request.operation === 'inspect_niagara' || (request.operation === 'inspect' && request.view !== 'full') ? { view: request.view } : {}),
-    ...(request.operation === 'read' ? { target: request.target, discover: request.discover, read_budget: request.readBudget } : {}),
-    ...(request.fieldSets ? { field_sets: request.fieldSets } : {}),
-    ...(request.memberNames ? { member_names: request.memberNames } : {}),
-    ...(request.propertyNames ? { property_names: request.propertyNames } : {}),
-    ...(request.rowNames ? { row_names: request.rowNames } : {}),
-    ...(request.sections ? { sections: request.sections } : {}),
-    ...(request.objectPaths ? { object_paths: request.objectPaths } : {}),
   };
   if (Buffer.byteLength(encodeWire(body)) > MAX_REQUEST_BYTES) {
     fail(CODES.invalidArgs, `request exceeds local limit of ${MAX_REQUEST_BYTES} UTF-8 bytes for the complete request including metadata`);

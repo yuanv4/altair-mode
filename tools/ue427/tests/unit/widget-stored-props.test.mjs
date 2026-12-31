@@ -4,15 +4,17 @@ import { BUILD_ID, BLUEPRINT_WIDGET_CACHED_TEXT_CAPABILITY, contractFor, HISTORI
 import { makeRequest, makeReceipt, parseWith } from '../fixtures/support.mjs';
 import { parseOfflineReceipt } from '../../src/protocol.mjs';
 
+const loaded = { load_if_needed: false, was_loaded: true, loaded_by_request: false };
+
 // --- widget-cached-text.test.mjs ---
 {
 const request = makeRequest({ view: 'full', loadIfNeeded: false });
 const widget = () => ({ class: '/Script/UMG.TextBlock', cached_display_text: 'Widget persistence probe', value_source: 'asset_widget_tree' });
-const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [BLUEPRINT_WIDGET_CACHED_TEXT_CAPABILITY], widgets: [widget()] });
+const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [BLUEPRINT_WIDGET_CACHED_TEXT_CAPABILITY], widgets: [widget()], ...loaded });
 
 test('cached TextBlock display capability is optional for full receipts', () => {
   assert.ok(contractFor('inspect', 'full').optionalCapabilities.includes(BLUEPRINT_WIDGET_CACHED_TEXT_CAPABILITY));
-  const legacy = makeReceipt({ build_id: BUILD_ID, widgets: [{ class: '/Script/UMG.TextBlock', text_omitted: 'text_unavailable' }] });
+  const legacy = makeReceipt({ build_id: BUILD_ID, widgets: [{ class: '/Script/UMG.TextBlock', text_omitted: 'text_unavailable' }], ...loaded });
   assert.deepEqual(parseWith(legacy, request), legacy);
 });
 
@@ -66,7 +68,7 @@ for (const [name, mutate] of invalid) test(`cached display rejects ${name} befor
 {
 const request = makeRequest({ view: 'full', loadIfNeeded: false });
 const widget = value => ({ stored_is_enabled: value, stored_is_enabled_source: 'asset_widget_tree' });
-const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [ENABLED], widgets: [widget(false), widget(true)] });
+const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [ENABLED], widgets: [widget(false), widget(true)], ...loaded });
 
 test('enabled-only receipts preserve literal parent and child states and accept empty trees', () => {
   assert.ok(contractFor('inspect', 'full').optionalCapabilities.includes(ENABLED));
@@ -101,7 +103,7 @@ test('historical identity cannot spoof enabled and former current is rejected of
 {
 const request = makeRequest({ view: 'full', loadIfNeeded: false });
 const widget = (stored_visibility = 'visible') => ({ class: '/Script/UMG.CanvasPanel', stored_visibility, stored_visibility_source: 'asset_widget_tree' });
-const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [VISIBILITY], widgets: [widget()] });
+const receipt = () => makeReceipt({ build_id: BUILD_ID, capabilities: [VISIBILITY], widgets: [widget()], ...loaded });
 
 test('stored visibility accepts five values on each widget and empty trees', () => {
   assert.ok(contractFor('inspect', 'full').optionalCapabilities.includes(VISIBILITY));

@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { BRIDGE_SHARED_FILES, OWNED_SHARED, createBridgeManager, stageBridgeSource } from '../../src/bridge-manager.js';
+import { createUE427Service } from '../../src/core/index.js';
 import { runBuildTool } from '../../src/build/build-runner.mjs';
 import { BASE_CAPABILITIES, BUILD_ID, OPERATION_CAPABILITIES } from '../../src/contract/wire.mjs';
 import { assertNoPathLinks } from '../../src/path-safety.mjs';
@@ -232,7 +233,7 @@ test('DisableEnginePluginsByDefault requires separately approved explicit enable
   const original = { EngineAssociation: '4.27', DisableEnginePluginsByDefault: true, Keep: 7 };
   await fs.writeFile(f.project, JSON.stringify(original));
   assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
-  const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
+  const result = await f.manage({ ...f.args, action: 'deploy', enableProject: true }, { approve: f.approve });
   assert.equal(result.outcome, 'deployed', result.error);
   assert.equal(f.counters.approvals.length, 3);
   assert.equal(JSON.parse(await fs.readFile(f.project)).Plugins.find(x => x.Name === 'UE427EditorBridge').Enabled, true);
@@ -245,7 +246,7 @@ test('explicit project disable requires separate approval and writes only that o
   original.Plugins.push({ Name: 'UE427EditorBridge', Enabled: false, Extra: 'preserve' });
   await fs.writeFile(f.project, JSON.stringify(original));
   assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
-  const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
+  const result = await f.manage({ ...f.args, action: 'deploy', enableProject: true }, { approve: f.approve });
   assert.equal(result.outcome, 'deployed', result.error);
   assert.match(f.counters.approvals[2], /Enable UE427EditorBridge/);
   const after = JSON.parse(await fs.readFile(f.project));
@@ -315,15 +316,19 @@ test('duplicate appearing during approval blocks replacement', async t => {
   await assert.rejects(fs.stat(result.pluginPath), {code:'ENOENT'});
 });
 
-test('unknown Editor ownership blocks deployment, even closeEditor true; prepare remains cache-only', async t => {
+test('unknown Editor ownership blocks deployment and closeEditor is always rejected; prepare remains cache-only', async t => {
   const f = await fixture(t, { editors: async () => [{ ProcessId: 123, CommandLine: 'unrelated project' }] });
-  const result = await f.manage({ ...f.args, action: 'deploy', closeEditor: true }, { approve: f.approve });
+  const result = await f.manage({ ...f.args, action: 'deploy' }, { approve: f.approve });
   assert.equal(result.errorCode, 'editor_busy');
   assert.equal(result.editorScope.unknown, 1);
   assert.equal(result.deployment, 'deferred');
   assert.match(result.nextAction, /prepare now/);
   assert.equal(f.counters.builds, 0);
   assert.equal(f.counters.approvals.length, 0);
+  for (const closeEditor of [true, false]) {
+    const refused = await f.manage({ ...f.args, action: 'deploy', closeEditor }, { approve: f.approve });
+    assert.equal(refused.errorCode, 'invalid_args');
+  }
   assert.equal((await f.manage({ ...f.args, action: 'prepare' }, { approve: f.approve })).outcome, 'prepared');
 });
 
@@ -725,6 +730,89 @@ test('Bridge maintain enforces closeEditor refusal, independent sub-operation ga
   assert.equal((await invoke('deploy', 'ok', { enableProject: true, reopenEditor: true })).outcome, 'deployed');
   assert.equal(f.counters.reopens, 1);
   assert.equal(f.counters.builds, 1);
+  assert.equal(JSON.parse(await fs.readFile(f.project, 'utf8')).Plugins.find(p => p.Name === 'UE427EditorBridge').Enabled, true);
+});
+
+test('service.run and standalone manageBridge block enableProject false/omitted and closeEditor on real temp project', async t => {
+  const f = await fixture(t);
+  const original = { EngineAssociation: '4.27', DisableEnginePluginsByDefault: true, Keep: 'untouched' };
+  await f.put(f.project, original);
+  const rawOriginal = await fs.readFile(f.project, 'utf8');
+  const pluginDir = path.join(f.engineRoot, 'Engine/Plugins/UE427EditorBridge');
+
+  const seen = [];
+  const allowAll = createUE427Service({
+    manageBridge: f.manage,
+    editorRequest: () => assert.fail('Unexpected IPC'),
+    policy: {
+      assertWritable: () => true,
+      authorize: (ctx) => { seen.push(ctx.opId); return true; },
+    },
+  });
+
+  // closeEditor rejected on service.run before manageBridge or policy.
+  await assert.rejects(allowAll.run('bridge.prepare', { project: f.project, action: 'prepare', cacheRoot: f.cacheRoot, closeEditor: true }), TypeError);
+  await assert.rejects(allowAll.run('bridge.deploy', { project: f.project, action: 'deploy', cacheRoot: f.cacheRoot, closeEditor: true }), TypeError);
+  assert.deepEqual(seen, []);
+
+  // Standalone manageBridge rejects deploy-only flags on prepare/check.
+  assert.equal((await f.manage({ ...f.args, action: 'prepare', enableProject: true }, { approve: f.approve })).errorCode, 'invalid_args');
+  assert.equal((await f.manage({ ...f.args, action: 'prepare', reopenEditor: true }, { approve: f.approve })).errorCode, 'invalid_args');
+  assert.equal((await f.manage({ ...f.args, action: 'check', enableProject: false }, { approve: f.approve })).errorCode, 'invalid_args');
+
+  // Prepare cache once.
+  assert.equal((await allowAll.run('bridge.prepare', { project: f.project, action: 'prepare', engineRoot: f.engineRoot, cacheRoot: f.cacheRoot })).outcome, 'prepared');
+  assert.equal(f.counters.builds, 1);
+
+  // service.run bridge.deploy with enableProject: false or omitted refuses enable_project even under allow-all policy.
+  for (const extra of [{ enableProject: false }, {}]) {
+    seen.length = 0;
+    const res = await allowAll.run('bridge.deploy', { project: f.project, action: 'deploy', engineRoot: f.engineRoot, cacheRoot: f.cacheRoot, ...extra });
+    assert.equal(res.errorCode, 'approval_denied');
+    assert.deepEqual(seen, ['bridge.deploy']);
+    assert.equal(await fs.readFile(f.project, 'utf8'), rawOriginal);
+    await assert.rejects(fs.stat(pluginDir), { code: 'ENOENT' });
+  }
+
+  // Standalone manageBridge with explicit enableProject: false or omitted refuses without calling approve('enable_project').
+  for (const extra of [{ enableProject: false }, {}]) {
+    const standaloneSteps = [];
+    const standaloneRefused = await f.manage(
+      { ...f.args, action: 'deploy', ...extra },
+      { approve: (_reason, step) => { standaloneSteps.push(step); return true; } },
+    );
+    assert.equal(standaloneRefused.errorCode, 'approval_denied');
+    assert.deepEqual(standaloneSteps, ['deploy']);
+    assert.equal(await fs.readFile(f.project, 'utf8'), rawOriginal);
+    await assert.rejects(fs.stat(pluginDir), { code: 'ENOENT' });
+  }
+  // Standalone manageBridge rejects closeEditor regardless of Editor count (no running Editors here).
+  for (const closeEditor of [true, false]) {
+    const refusedClose = await f.manage({ ...f.args, action: 'deploy', closeEditor }, { approve: f.approve });
+    assert.equal(refusedClose.errorCode, 'invalid_args');
+    assert.equal((await f.manage({ ...f.args, action: 'prepare', closeEditor }, { approve: f.approve })).errorCode, 'invalid_args');
+  }
+
+  // Explicit enableProject: true with bridge.enable_project denied leaves .uproject untouched.
+  const denyEnable = createUE427Service({
+    manageBridge: f.manage,
+    editorRequest: () => assert.fail('Unexpected IPC'),
+    policy: {
+      assertWritable: () => true,
+      authorize: (ctx) => ctx.opId !== 'bridge.enable_project',
+    },
+  });
+  const deniedEnableRes = await denyEnable.run('bridge.deploy', { project: f.project, action: 'deploy', engineRoot: f.engineRoot, cacheRoot: f.cacheRoot, enableProject: true });
+  assert.equal(deniedEnableRes.errorCode, 'approval_denied');
+  assert.equal(await fs.readFile(f.project, 'utf8'), rawOriginal);
+  await assert.rejects(fs.stat(pluginDir), { code: 'ENOENT' });
+
+  // Explicit enableProject: true + reopenEditor: true still authorizes all three sub-actions and completes cleanly.
+  seen.length = 0;
+  const ok = await allowAll.run('bridge.deploy', { project: f.project, action: 'deploy', engineRoot: f.engineRoot, cacheRoot: f.cacheRoot, enableProject: true, reopenEditor: true });
+  assert.equal(ok.outcome, 'deployed');
+  assert.deepEqual(seen, ['bridge.deploy', 'bridge.enable_project', 'bridge.reopen']);
+  assert.equal(f.counters.reopens, 1);
   assert.equal(JSON.parse(await fs.readFile(f.project, 'utf8')).Plugins.find(p => p.Name === 'UE427EditorBridge').Enabled, true);
 });
 

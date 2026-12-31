@@ -91,20 +91,15 @@ export const queryGapGuidance = Object.freeze({
   kind: 'reading.capability_gap',
   guidance: 'For a reading capability gap, preserve the task checkpoint, missing facts, source and original authorization. Classify the gap and discover and reuse existing queries or recipes first. If needed, make the smallest new query or recipe within the original authorization, verify it, obtain the facts and resume the task. If required capability or configuration is unavailable, report a configuration gap. Compilation and deployment require separate authorization.',
 });
-export const readToolDefinition = Object.freeze({
-  name: 'ue427_read', effect: 'read',
-  description: `Discover and run approved UE4.27 C++ query recipes over resident objects, or submit a constrained scalar C++ query. Discover without target returns an offline index. Set content to see its schema and examples. Fixed Blueprint structure reads can load the target and dependencies. Data and material structure reads can do the same. All three can run PostLoad and callbacks and require load authorization even for resident assets. Other live reads run a compiled native query DLL approved for the session or by static manifest. Returns typed facts, bounded output, diagnostics and the complete expected source. Pass source unchanged for offline analysis, selection and pagination. Does not compile code, deploy the bridge, save assets or retry. Registry and StaticMesh live reads remain disabled. ${queryGapGuidance.guidance}`,
-  parameters: object({
-    ...readParameters.properties,
-    content: { type: 'string', enum: Object.keys(catalogContents), default: 'properties' },
-    asset: { type: 'string', description: 'Asset long package path for data.structure or material.structure (alias for target).' },
-    row: { type: 'string', minLength: 1, maxLength: 256, description: 'Optional DataTable row name for content=data.structure.' },
-    name: { type: 'string', minLength: 1, maxLength: 128, description: 'Parameter name for content=material.structure.' },
-    kind: { type: 'string', enum: ['scalar', 'vector', 'static_switch', 'texture'], description: 'Parameter kind for content=material.structure.' },
-    association: { type: 'string', enum: ['global', 'layer'], description: 'Global takes index -1. Layers take 0..3 and cannot use static_switch.' },
-    index: { type: 'integer', enum: [-1, 0, 1, 2, 3], description: 'Parameter layer index (-1 for global) for content=material.structure.' },
-  }),
-  output: { schema: { type: 'object', additionalProperties: true } },
+export const readCatalogParameters = Object.freeze({
+  ...readParameters.properties,
+  content: { type: 'string', enum: Object.keys(catalogContents), default: 'properties' },
+  asset: { type: 'string', description: 'Asset long package path for data.structure or material.structure (alias for target).' },
+  row: { type: 'string', minLength: 1, maxLength: 256, description: 'Optional DataTable row name for content=data.structure.' },
+  name: { type: 'string', minLength: 1, maxLength: 128, description: 'Parameter name for content=material.structure.' },
+  kind: { type: 'string', enum: ['scalar', 'vector', 'static_switch', 'texture'], description: 'Parameter kind for content=material.structure.' },
+  association: { type: 'string', enum: ['global', 'layer'], description: 'Global takes index -1. Layers take 0..3 and cannot use static_switch.' },
+  index: { type: 'integer', enum: [-1, 0, 1, 2, 3], description: 'Parameter layer index (-1 for global) for content=material.structure.' },
 });
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -281,13 +276,13 @@ export function readArguments(input) {
 }
 export function isOfflineRead(args) { return ['validate_edit', 'validate_query'].includes(args.action) || args.source !== undefined || args.action === 'discover' && args.target === undefined; }
 export function readCatalog(content) {
-  const common = content === undefined ? readToolDefinition.parameters.properties : {};
+  const common = content === undefined ? { ...readCatalogParameters } : {};
   const selectedRecipes = content === undefined ? recipes : Object.fromEntries(Object.entries(recipes).filter(([, recipe]) => recipe.content === content));
   return { action: 'discover', freshness: 'offline_catalog', common, contents: Object.entries(catalogContents).filter(([id]) => content === undefined || content === id).map(([id, spec]) => {
     if (Object.hasOwn(structures, id)) {
       const required = ['content', 'project', 'session', ...spec.required];
       const keys = [...required, ...spec.optional, 'target', 'asset'];
-      const fields = Object.fromEntries(keys.map(k => [k, readToolDefinition.parameters.properties[k]]));
+      const fields = Object.fromEntries(keys.map(k => [k, readCatalogParameters[k]]));
       const parameters = object({ ...fields, content: { const: id }, action: { const: 'read' } });
       const example = { project: 'C:/Demo/Demo.uproject', session: 'demo', content: id, ...spec.example };
       return { id, availability: 'enabled', mayLoad: true, examples: [example],

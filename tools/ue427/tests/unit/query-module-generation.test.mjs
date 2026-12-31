@@ -6,6 +6,11 @@ import os from 'node:os';
 import Ajv from 'ajv/dist/2019.js';
 import { generateRecipeModule, generateConstrainedQueryModule, RECIPE_DEFINITIONS } from '../../dev/generate-query-module.mjs';
 import { QUERY_SPEC_SCHEMA, queryIdentity, validateQuerySpec } from '../../src/query/index.mjs';
+import { planRead } from '../../src/reading/reader.mjs';
+import { QUERY_POLICY, QUERY_VERSION } from '../../src/reading/query-contract.mjs';
+import { createRequest } from '../../src/request.mjs';
+import { requestBody } from '../../src/request-body.mjs';
+import { BUILD_ID } from '../../src/contract/wire.mjs';
 
 const hash = 'a'.repeat(64);
 test('generates real UE plugin sources for a new constrained expression with an audited resident binding', async () => {
@@ -67,6 +72,34 @@ const families = [
 test('the 17 native recipes have an explicit dispatch family', () => {
   assert.equal(Object.keys(RECIPE_DEFINITIONS).length, 17);
   assert.deepEqual(Object.keys(RECIPE_DEFINITIONS).sort(), families.flatMap(([, ids]) => ids).sort());
+});
+test('all 17 official recipes send explicit boolean parameters.load_if_needed=false while cpp.query stays independent', () => {
+  const project = path.resolve('Fixture.uproject');
+  const artifact = { path: path.resolve('fixture.dll'), sha256: hash, engine: '4.27.2|fixture', bridge: BUILD_ID, toolchain: 'fixture', policy: QUERY_POLICY };
+  for (const [recipeId, def] of Object.entries(RECIPE_DEFINITIONS)) {
+    const input = { project, session: 'fixture-session', target: '/Game/Fixture', recipe: recipeId, ...(recipeId === 'properties' ? { fields: ['SRGB'] } : {}) };
+    const plan = planRead(input);
+    const parameters = Object.fromEntries(Object.entries(plan.request).filter(([k, v]) => !['project', 'asset', 'session'].includes(k) && v !== undefined));
+    const request = createRequest({
+      operation: 'query', view: 'query', project, asset: input.target, session: input.session,
+      query: { version: QUERY_VERSION, recipeId: plan.queryPlan.recipeId, queryHash: plan.queryPlan.queryHash, artifact },
+      parameters,
+    });
+    const wire = requestBody(request);
+    assert.strictEqual(wire.load_if_needed, false, `${recipeId}: top-level load_if_needed`);
+    assert.strictEqual(wire.parameters.load_if_needed, false, `${recipeId}: parameters.load_if_needed`);
+    assert.strictEqual(wire.parameters.operation, def.operation, `${recipeId}: parameters.operation`);
+    assert.strictEqual(wire.parameters.view, def.view, `${recipeId}: parameters.view`);
+  }
+  const cppSpec = { version: QUERY_VERSION, target: { type: 'UTexture2D' }, source: 'emit("w", target.GetSizeX());' };
+  const cppPlan = planRead({ project, session: 'fixture-session', target: '/Game/T_Fixture', query: cppSpec });
+  const cppWire = requestBody(createRequest({
+    operation: 'query', view: 'query', project, asset: '/Game/T_Fixture', session: 'fixture-session',
+    query: { version: QUERY_VERSION, recipeId: 'cpp.query', queryHash: cppPlan.queryPlan.queryHash, artifact },
+    parameters: { operation: 'cpp', view: 'query', querySpec: cppSpec },
+  }));
+  assert.strictEqual(cppWire.load_if_needed, false);
+  assert.strictEqual(cppWire.parameters.load_if_needed, undefined);
 });
 for (const [recipeId, recipe] of Object.entries(RECIPE_DEFINITIONS)) {
   test(`generates actual isolated source module for ${recipeId}`, async () => {

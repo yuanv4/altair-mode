@@ -8,6 +8,8 @@ import { parseReceipt, parseOfflineReceipt } from '../../src/protocol.mjs';
 import { editorRequest } from '../../src/client.js';
 import { installTransport } from '../fixtures/support-v2-transport.mjs';
 import { BUILD_ID, PREVIOUS_READ_BUILD_ID, contractFor } from '../../src/contract/wire.mjs';
+import { QUERY_VERSION } from '../../src/reading/query-contract.mjs';
+import { queryArtifact, queryEnvelope } from '../fixtures/query-envelope.mjs';
 import { propertyReadBudget } from '../../src/property-read-contract.mjs';
 
 const request = (extra = {}) => createRequest({ operation: 'read', project: 'C:/Fixture/Fixture.uproject', asset: '/Game/Textures/T_Read', propertyNames: ['SRGB', 'LODBias'], ...extra });
@@ -106,15 +108,37 @@ test('row receipt preserves UDS schema identity and explicitly incomplete identi
   assert.throws(() => parse(data, r), /identity budget/);
 });
 
-test('HTTP test endpoint receives normalized immutable property requests and returns the supplied fixture response', async t => {
+test('legacy top-level read is rejected before mailbox creation or publication', async t => {
+  const root = await mkdtemp(resolve(tmpdir(), 'ue427-property-wire-'));
+  assert.ok(isAbsolute(root) && root.startsWith(resolve(tmpdir(), 'ue427-property-wire-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const project = resolve(root, 'Fixture.uproject');
+  const r = request({ project, session: 'property-session' });
+  await assert.rejects(editorRequest(r), { message: 'legacy_read_operation_disabled; request not published' });
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('HTTP test endpoint receives normalized immutable query property requests and returns the supplied fixture response', async t => {
   const root = await mkdtemp(resolve(tmpdir(), 'ue427-property-wire-'));
   assert.ok(isAbsolute(root) && root.startsWith(resolve(tmpdir(), 'ue427-property-wire-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const project = resolve(root, 'Fixture.uproject');
   await installTransport(t, project, 'property-session');
-  const r = request({ project, session: 'property-session' });
+  const inputTarget = { kind: 'object' };
+  const inputNames = ['SRGB', 'LODBias'];
+  const inputBudget = { max_depth: 8, max_elements: 2048, max_bytes: 262144 };
+  const logical = request({ project, session: 'property-session', target: inputTarget, propertyNames: inputNames, readBudget: inputBudget });
+  const q = createRequest({
+    operation: 'query', view: 'query', project, asset: logical.asset, session: 'property-session', loadIfNeeded: false,
+    query: { version: QUERY_VERSION, recipeId: 'properties', queryHash: 'b'.repeat(64), artifact: queryArtifact },
+    parameters: { operation: 'read', view: 'properties', loadIfNeeded: false, target: inputTarget, discover: false, propertyNames: inputNames, readBudget: inputBudget },
+  });
+  // Mutate caller inputs after createRequest to verify snapshot immutability on the wire.
+  inputTarget.expected_class = '/Script/Engine.StaticMesh';
+  inputNames.push('LateField');
+  inputBudget.max_depth = 1;
   const controller = new AbortController();
-  const pending = editorRequest(r, { signal: controller.signal });
+  const pending = editorRequest(q, { signal: controller.signal });
   const handled = pending.catch(error => error);
   const mailbox = resolve(root, 'Saved', 'UE427EditorBridge');
   let wire;
@@ -127,19 +151,24 @@ test('HTTP test endpoint receives normalized immutable property requests and ret
       if (!wire) await new Promise(done => setTimeout(done, 5));
     }
     assert.ok(wire, 'isolated request published');
-    assert.equal(wire.operation, 'read');
-    assert.equal(wire.view, 'properties');
+    assert.equal(wire.operation, 'query');
+    assert.equal(wire.view, 'query');
     assert.equal(wire.load_if_needed, false);
-    assert.deepEqual(wire.target, { kind: 'object' });
-    assert.deepEqual(wire.property_names, ['SRGB', 'LODBias']);
-    assert.deepEqual(wire.read_budget, { max_depth: 8, max_elements: 2048, max_bytes: 262144 });
-    const response = receipt(r, { project: wire.project, request_id: wire.request_id });
+    assert.equal(wire.parameters.operation, 'read');
+    assert.equal(wire.parameters.view, 'properties');
+    assert.equal(wire.parameters.load_if_needed, false);
+    assert.deepEqual(wire.parameters.target, { kind: 'object' });
+    assert.deepEqual(wire.parameters.property_names, ['SRGB', 'LODBias']);
+    assert.deepEqual(wire.parameters.read_budget, { max_depth: 8, max_elements: 2048, max_bytes: 262144 });
+    const inner = receipt(logical, { project: wire.project, request_id: wire.request_id });
+    const response = queryEnvelope(q, inner);
     const destination = resolve(mailbox, 'receipts', `${wire.request_id}.json`);
     await writeFile(`${destination}.tmp`, JSON.stringify(response));
     await rename(`${destination}.tmp`, destination);
     const result = await pending;
-    assert.equal(result.report.read.fields[0].value, false);
-    assert.equal(result.report.read.fields[1].value, '0');
+    assert.equal(result.report.status, 'ok');
+    assert.equal(result.report.result.read.fields[0].value, false);
+    assert.equal(result.report.result.read.fields[1].value, '0');
     assert.equal(result.receiptPath, destination);
   } finally {
     controller.abort();

@@ -1,4 +1,4 @@
-import { isEpoch, isSha, OPS_ABI } from './ops/ops-contract.mjs';
+import { validateOpsPack } from './ops/ops-status.mjs';
 import { resolve } from 'node:path';
 import { assertQueryEcho, logicalQueryRequest, queryRequestData, QUERY_CAPABILITY } from './reading/query-contract.mjs';
 import { snapshot } from './snapshot.mjs';
@@ -100,15 +100,15 @@ function assertEnvelope(value, contract, request, expectedBuild, offline) {
   }
 }
 
-function assertLoadingFlags(value, request, view) {
+function assertLoadingFlags(value, request, view, offline) {
   const flags = LOADING_FLAGS;
   const capable = Array.isArray(value.capabilities) && value.capabilities.includes('load_if_needed_v1');
   if (request.loadIfNeeded === true && (!capable || !flags.every((key) => typeof value[key] === 'boolean'))) {
     throw new Error('native Editor bridge upgrade required for loadIfNeeded=true: missing load_if_needed_v1 capability or boolean loading metadata; request was not replayed');
   }
-  // Legacy loaded-only reports may omit the extension. Partial or advertised
-  // extensions must obey the new contract even when loading was not requested.
-  if (capable || flags.some((key) => key in value)) {
+  // Historical offline loaded-only reports may omit the extension. Live
+  // receipts and partial or advertised offline extensions must obey the contract.
+  if (!offline || capable || flags.some((key) => key in value)) {
     if (!flags.every((key) => typeof value[key] === 'boolean')) {
       throw new Error(LOADING_LABEL[view] ? `${LOADING_LABEL[view]} receipt requires boolean loading flags` : 'receipt loading flags must all be booleans');
     }
@@ -955,9 +955,8 @@ function validateReceiptValue(value, expected, expectedBuild, offline) {
   } else if (value.status === 'ok' && request.operation === 'ops_reload') {
     const pack = value.ops_pack;
     if (value.transaction_id !== request.transactionId || !value.capabilities?.includes(OPERATION_CAPABILITIES.ops_reload) ||
-        pack?.activeManifestSha256 !== request.manifestSha256 || pack.abiVersion !== OPS_ABI || pack.bridgeBuildId !== expectedBuild ||
-        !isEpoch(pack.epoch) || !isObject(pack.modules) || !Object.keys(pack.modules).length ||
-        Object.values(pack.modules).some(m => !isSha(m?.dllSha256) || !Number.isSafeInteger(m.generation) || m.generation <= 0))
+        !validateOpsPack(pack, expectedBuild).ok || pack.activeManifestSha256 !== request.manifestSha256 ||
+        !Object.keys(pack.modules).length)
       throw new Error('Ops activation receipt mismatch');
   } else if (value.status === 'ok' && request.operation === 'native_action') {
     if (value.operation !== request.operation || value.build_id !== expectedBuild ||
@@ -999,7 +998,8 @@ function validateReceiptValue(value, expected, expectedBuild, offline) {
     const payload = request.operation === 'inspect_niagara' ? 'niagara' : contract.view;
     PAYLOAD_VALIDATORS[payload](value, contract, request, expectedBuild);
     if (request.fieldSets !== undefined && !sameReadSelection(value.requested_field_sets, request.fieldSets)) throw new Error('Domain field selection echo mismatch');
-    if (!['registry', 'world', 'discovery', 'cached_subpaths'].includes(contract.view)) assertLoadingFlags(value, request, payload);
+    if (!buildIdOptional && value.build_id !== expectedBuild) throw buildMismatchError(expectedBuild, value.build_id);
+    if (!['registry', 'world', 'discovery', 'cached_subpaths'].includes(contract.view)) assertLoadingFlags(value, request, payload, offline);
   }
   if (request.memberNames && value.status === 'ok' &&
       (!Array.isArray(value.requested_member_names) || !sameJson(value.requested_member_names, request.memberNames) ||

@@ -409,6 +409,12 @@ test('request gate keeps the frozen ordered rule table and one name-filter parse
   // Nothing is appended once a name was found invalid.
   assert.match(gate, /if \(!bValid\) return false;\s*\n\s*Out\.Add\(Name\)/);
   assert.doesNotMatch(gate, /request_size_limit|invalid_request_json/);
+  // Recipe entry and parameter gate both require explicit boolean load_if_needed=false without legacy backfill.
+  const entry = files['RecipeEntry.cpp'];
+  assert.doesNotMatch(entry, /SetBoolField\s*\(\s*TEXT\("load_if_needed"\)/);
+  assert.match(entry, /HasTypedField<EJson::Boolean>\(TEXT\("load_if_needed"\)\)[^;]*TryGetBoolField\(TEXT\("load_if_needed"\),\s*\w+\)\s*\|\|\s*\w+\)\s*return\s+1;/);
+  assert.doesNotMatch(gate, /!LoadIfNeededValue\s*\|\|/);
+  assert.match(gate, /LoadIfNeededValue\s*!=\s*nullptr[^;]*Type\s*==\s*EJson::Boolean[^;]*TryGetBool\(bLoadIfNeeded\)\s*&&\s*!bLoadIfNeeded;/);
 });
 
 test('receipt publication preserves atomic size checks', () => {

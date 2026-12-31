@@ -119,16 +119,18 @@ test('full receipt is preserved while the model summary stays within byte budget
   assert.equal(summary.static_mesh.omitted, true);
 });
 
-test('branded static mesh request is rejected before mailbox creation while normal inspect publishes', async t => {
+test('branded static mesh and legacy inspect requests are rejected before mailbox creation while status publishes', async t => {
   const root = await mkdtemp(resolve(os.tmpdir(), 'ue-static-mesh-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const localProject = resolve(root, 'Test.uproject');
   const disabled = createRequest({ project: localProject, operation: 'inspect', asset, view: 'static_mesh' });
   await assert.rejects(editorRequest(disabled), { message: 'static_mesh_inspection_disabled_pending_synchronization' });
+  const legacy = createRequest({ project: localProject, operation: 'inspect', asset, loadIfNeeded: false });
+  await assert.rejects(editorRequest(legacy), { message: 'legacy_read_operation_disabled; request not published' });
   assert.deepEqual(await readdir(root), []);
   await installTransport(t, localProject);
   const controller = new AbortController();
-  const pending = editorRequest(createRequest({ project: localProject, operation: 'inspect', asset, loadIfNeeded: false }), { signal: controller.signal });
+  const pending = editorRequest(createRequest({ project: localProject, operation: 'status' }), { signal: controller.signal });
   const rejection = assert.rejects(pending, /cancelled/);
   const dir = resolve(root, 'Saved', 'UE427EditorBridge', 'requests');
   let files = [];

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { createUE427Service, OPERATIONS, toolDefinitions } from '../../src/core/index.js';
+import { createUE427Service, OPERATIONS } from '../../src/core/index.js';
+import { toolDefinitions as mcpToolDefinitions } from '../../mcp/ue427/run.mjs';
 import { planRead } from '../../src/reading/reader.mjs';
 import { BUILD_ID as WIRE_BUILD_ID } from '../../src/contract/wire.mjs';
 import { OPS_ABI, OPS_DOMAINS } from '../../src/ops/ops-contract.mjs';
@@ -127,10 +128,10 @@ export function mount(outcome = 'allowed-once', dependencies, preset) {
     }
     return service.run(opId, args, { signal: exec?.signal });
   };
-  for (const definition of toolDefinitions) {
+  for (const definition of mcpToolDefinitions) {
     ctx.effect(() => ctx.tools.register({
       ...definition,
-      output: { ...definition.output, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+      output: { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     }));
   }
   return { definitions, requests, disposers, run };
