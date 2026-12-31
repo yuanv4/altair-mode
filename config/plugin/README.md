@@ -1,6 +1,6 @@
 # Altair Mode Release
 
-此分支由 `main` 通过离线单遍构建发布，只提供唯一整体插件 `altair-mode`（符合 Agent Plugins 1.0.0 规范）。
+此分支由 `main` 通过离线单遍构建发布，只提供唯一整体插件 `altair-mode`（符合 Agent Plugins 1.0.0 规范，并随包派生 Claude Code / Magpie `Library › Claude plugins` 兼容清单）。
 
 ## 安装
 
@@ -18,6 +18,14 @@
   codex plugin marketplace add yuanv4/altair-mode --ref release
   codex plugin add altair-mode@altair-mode
   ```
+
+- **Magpie（`Library › Claude plugins`）**：
+
+  ```bash
+  magpie library plugin import https://github.com/yuanv4/altair-mode/tree/release
+  ```
+
+  > 也可在 Magpie 界面 **Library › Claude plugins** 中直接粘贴上述地址导入，由 Magpie 统一将 26 项技能与 `ue427` MCP 服务分发到各已检测宿主；切换为 Magpie 统一分发时请先卸载单独安装的 `agy` / `codex` 插件，避免双份技能与同名 `ue427` MCP 冲突。
 
 ## 内容与入口
 

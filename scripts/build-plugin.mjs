@@ -6,13 +6,33 @@ import { assertFreshOutputDir, repoRoot } from './build-paths.mjs';
 import { validateRepoPluginConfig } from './plugin-config.mjs';
 import { discoverSkills, validateSkillDirectory } from './skill-discovery.mjs';
 
+export function buildClaudeCompatManifests({ plugin, mcp }) {
+  const { $schema: _pluginSchema, ...claudePlugin } = plugin;
+  const claudeMcpServers = Object.fromEntries(
+    Object.entries(mcp.mcpServers ?? {}).map(([serverName, server]) => [
+      serverName,
+      {
+        ...server,
+        args: Array.isArray(server.args)
+          ? server.args.map(arg =>
+              typeof arg === 'string' ? arg.replaceAll('${PLUGIN_ROOT}', '${CLAUDE_PLUGIN_ROOT}') : arg
+            )
+          : server.args,
+      },
+    ])
+  );
+  const claudeMcp = { mcpServers: claudeMcpServers };
+  return { claudePlugin, claudeMcp };
+}
+
 export function buildPlugin({
   outputDir,
   configDir = join(repoRoot, 'config', 'plugin'),
   skillsRoots = ['skills'],
 } = {}) {
   const target = assertFreshOutputDir(outputDir, '--output');
-  const { plugin } = validateRepoPluginConfig(configDir);
+  const { plugin, mcp } = validateRepoPluginConfig(configDir);
+  const { claudePlugin, claudeMcp } = buildClaudeCompatManifests({ plugin, mcp });
   const skills = discoverSkills(skillsRoots, repoRoot);
 
   const parent = dirname(target);
@@ -27,6 +47,15 @@ export function buildPlugin({
     mkdirSync(join(pluginDir, 'skills'), { recursive: true });
     cpSync(join(configDir, 'plugin.json'), join(pluginDir, 'plugin.json'));
     cpSync(join(configDir, 'mcp.json'), join(pluginDir, 'mcp.json'));
+    mkdirSync(join(pluginDir, '.claude-plugin'), { recursive: true });
+    writeFileSync(
+      join(pluginDir, '.claude-plugin', 'plugin.json'),
+      JSON.stringify(claudePlugin, null, 2) + '\n'
+    );
+    writeFileSync(
+      join(pluginDir, '.mcp.json'),
+      JSON.stringify(claudeMcp, null, 2) + '\n'
+    );
     cpSync(join(repoRoot, 'LICENSE'), join(pluginDir, 'LICENSE'));
 
     for (const skill of skills) {

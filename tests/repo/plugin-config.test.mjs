@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../../scripts/build-paths.mjs';
+import { buildClaudeCompatManifests } from '../../scripts/build-plugin.mjs';
 import {
   validateMarketplaceConfig,
   validateMcpConfig,
@@ -70,4 +71,17 @@ test('marketplace.json rejects wrong source.path, plugin name, and extra plugins
     const res = validateMarketplaceConfig(candidate);
     assert.equal(res.ok, false, `expected marketplace.json rejection for ${JSON.stringify(candidate)}`);
   }
+});
+
+test('buildClaudeCompatManifests derives Claude Code and Magpie compatible manifests from single source of truth', () => {
+  const { plugin, mcp } = validateRepoPluginConfig(configDir);
+  const { claudePlugin, claudeMcp } = buildClaudeCompatManifests({ plugin, mcp });
+
+  assert.equal(claudePlugin.name, plugin.name);
+  assert.equal(claudePlugin.version, plugin.version);
+  assert.equal(Object.hasOwn(claudePlugin, '$schema'), false);
+
+  assert.equal(Object.hasOwn(claudeMcp, '$schema'), false);
+  assert.deepEqual(claudeMcp.mcpServers.ue427.args, ['${CLAUDE_PLUGIN_ROOT}/tools/ue427/bin/server.mjs']);
+  assert.equal(claudeMcp.mcpServers.ue427.command, 'node');
 });
