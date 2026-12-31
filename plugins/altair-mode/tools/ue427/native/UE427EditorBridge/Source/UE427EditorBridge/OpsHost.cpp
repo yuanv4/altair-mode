@@ -98,7 +98,6 @@ TSharedRef<FJsonObject> Pack()
             Modules->SetObjectField(Domain.Name, Module);
         }
     }
-    Result->SetArrayField(TEXT("builtinDomains"), FJsonValues{});
     Result->SetObjectField(TEXT("modules"), Modules);
     auto Issues = MakeShared<FJsonObject>();
     for (const auto& Issue : Diagnostics) Issues->SetStringField(Issue.Key, Issue.Value);

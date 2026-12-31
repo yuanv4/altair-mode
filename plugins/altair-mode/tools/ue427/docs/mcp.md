@@ -132,6 +132,10 @@ Windows 上的本机文件和目录使用带盘符的绝对路径，如 `C:/UE_4
 
 - `ActorOps`（`actor_batch`）、`DataOps`（`data_batch`、`read_data_structure`）、`MaterialOps`（`material_batch`、`read_material_structure`）、`BlueprintOps`（`create_blueprint`、`blueprint_batch`、`read_blueprint_structure`、`discover_blueprint_graph`）。
 
+`ue427_bridge` 返回的 `live_verified` 或 `ready` 只确认桥已响应并通过协议检查。查看各域时，`verify` 返回 `result.opsReadiness`，正常的 `status` 握手返回 `result.report.autoMaintenance.opsReadiness`。
+
+`state` 为 `complete` 时，四个域均已加载且能力齐全。`partial` 表示已有域加载，但仍有域缺失或能力不全。`empty` 表示未加载任何域，`unavailable` 表示缺少有效的 `ops_pack`，`unknown` 表示桥不兼容。`missingDomains` 列出未加载的域，`degradedDomains` 列出能力不全的已加载域。热切换失败后，`diagnosticKeys` 可能保留过去的诊断，判断当前可用性应查看域状态和所需能力。
+
 ### 部署、热更新与恢复
 
 1. **检查与准备**：`ue427_bridge`（`check`）查看内核与 `opsDeployment`；`ue427_bridge_maintain`（`prepare`）构建微内核缓存与 Ops 证明，审阅返回的 `candidateManifestSha256`、`approvedImports` 与 `addedImports`（禁止通过 MCP 传源码或 DLL 路径）。

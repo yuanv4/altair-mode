@@ -1,6 +1,6 @@
 {
   "name": "altair-mode",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "Cross-host engineering workflows with one manual /altair-mode entry point, on-demand UE4.27 playbooks, reusable skills and principles, and an offline-first UE4.27 stdio MCP server.",
   "author": {
     "name": "yuanv4"
